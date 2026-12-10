@@ -3,6 +3,7 @@ using Meety.Nexus.Server.AdminApi;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
+using Meety.Nexus.Server.Events;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -112,6 +113,9 @@ public static partial class NexusServer
         builder.Services.AddNexusStorage();
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
         builder.Services.AddSingleton<AccountService>();
+        builder.Services.AddSingleton(new EventTimes());
+        builder.Services.AddSingleton<Subscriptions>();
+        builder.Services.AddSingleton<INotifier>(provider => provider.GetRequiredService<Subscriptions>());
         builder.Services.AddSingleton<CallService>();
         builder.Services.AddHostedService<DeadlineTimer>();
         builder.Services.AddAuthentication(DeviceSignIn.SchemeName)

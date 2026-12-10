@@ -16,13 +16,15 @@ public static class ActingDevice
         ArgumentNullException.ThrowIfNull(change);
         ArgumentNullException.ThrowIfNull(device);
         change.RequireLocked(device.User.Id);
-        bool signedIn = await change.Database.Devices
-            .Where(row => row.Id == device.DeviceId && row.UserId == device.User.Id)
-            .Join(change.Database.Users.Where(user => !user.Disabled), row => row.UserId, user => user.Id, (row, _) => row.Id)
-            .AnyAsync(CancellationToken.None).ConfigureAwait(false);
-        if (!signedIn)
+        if (!await change.Database.IsSignedInAsync(device, CancellationToken.None).ConfigureAwait(false))
         {
             throw new SignedOutException();
         }
     }
+
+    internal static Task<bool> IsSignedInAsync(this NexusDbContext database, SignedInDevice device, CancellationToken cancellationToken) =>
+        database.Devices
+            .Where(row => row.Id == device.DeviceId && row.UserId == device.User.Id)
+            .Join(database.Users.Where(user => !user.Disabled), row => row.UserId, user => user.Id, (row, _) => row.Id)
+            .AnyAsync(cancellationToken);
 }

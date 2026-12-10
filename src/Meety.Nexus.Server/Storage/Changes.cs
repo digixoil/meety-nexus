@@ -12,6 +12,7 @@ namespace Meety.Nexus.Server.Storage;
 public sealed class Change
 {
     private readonly IReadOnlySet<Guid> _locked;
+    private readonly Dictionary<Guid, long> _revisions = [];
 
     internal Change(NexusDbContext database, IReadOnlySet<Guid> locked, DateTimeOffset now)
     {
@@ -25,6 +26,23 @@ public sealed class Change
     /// <summary>The time of the change, taken after waiting for the locks. Somebody who waited past
     /// a deadline is therefore too late.</summary>
     public DateTimeOffset Now { get; }
+
+    /// <summary>The new revisions so far. The notifiers get them after the commit.</summary>
+    internal IReadOnlyDictionary<Guid, long> Revisions => _revisions;
+
+    /// <summary>Call this with everybody for whom a call has changed. They get a new revision, and
+    /// after the commit their clients are told to look again.</summary>
+    public async Task RaiseRevisionsAsync(params Guid[] users)
+    {
+        RequireLocked(users);
+        await Database.Users.Where(user => users.Contains(user.Id))
+            .ExecuteUpdateAsync(set => set.SetProperty(user => user.Revision, user => user.Revision + 1), CancellationToken.None).ConfigureAwait(false);
+        foreach (var user in await Database.Users.Where(user => users.Contains(user.Id))
+            .Select(user => new { user.Id, user.Revision }).ToListAsync(CancellationToken.None).ConfigureAwait(false))
+        {
+            _revisions[user.Id] = user.Revision;
+        }
+    }
 
     /// <summary>Call this as soon as another user turns out to be involved, before deciding
     /// anything. If that user is not locked yet, the change begins again with all of them.</summary>
@@ -50,7 +68,8 @@ internal sealed class MoreUsersInvolvedException(Guid[] users) : Exception("More
 /// <list type="number">
 /// <item>proves that this server owns the database, and keeps another from taking over meanwhile;</item>
 /// <item>locks the rows of the users involved, in the order of their IDs;</item>
-/// <item>takes the time, does the work and commits.</item>
+/// <item>takes the time, does the work and commits;</item>
+/// <item>tells the notifiers whose calls have changed.</item>
 /// </list>
 /// The work may run more than once. It must not have effects outside the database, must not wait
 /// for anything else, and reads everything it decides on through <see cref="Change.Database"/>.
@@ -61,6 +80,7 @@ public sealed partial class Changes(
     DatabaseOwner owner,
     DatabaseOwnerTimes times,
     TimeProvider time,
+    IEnumerable<INotifier> notifiers,
     ILogger<Changes> logger)
 {
     private const int MaxAttempts = 3;
@@ -118,7 +138,8 @@ public sealed partial class Changes(
         Ownership ownership = owner.Current ?? throw new ChangeRefusedException(ChangeRefusal.NotOwner);
         string transactionId;
         T result;
-        Exception broken;
+        Change change;
+        Exception? broken = null;
 
         NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (database.ConfigureAwait(false))
@@ -140,17 +161,22 @@ public sealed partial class Changes(
                         .ConfigureAwait(false);
                 }
 
-                Change change = new(database, involved, time.GetUtcNow().ToStoredPrecision());
+                change = new Change(database, involved, time.GetUtcNow().ToStoredPrecision());
                 result = await work(change).ConfigureAwait(false);
                 await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
                 try
                 {
                     await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
-                    return result;
                 }
                 catch (Exception exception) when (DatabaseFailures.LeavesCommitOpen(exception))
                 {
                     broken = exception;
+                }
+
+                if (broken is null)
+                {
+                    Tell(change.Revisions);
+                    return result;
                 }
             }
         }
@@ -160,12 +186,51 @@ public sealed partial class Changes(
         {
             case true:
                 CommitConfirmed(logger);
+                Tell(change.Revisions);
                 return result;
             case false:
                 throw broken; // Rolled back: the same as losing the connection before the commit.
             default:
                 ResultUnknown(logger, broken);
+                Tell(change.Revisions, uncertain: true);
                 throw new ChangeUncertainException(broken);
+        }
+    }
+
+    /// <summary>Runs after the commit and whether or not the request still waits for its answer.</summary>
+    private void Tell(IReadOnlyDictionary<Guid, long> revisions, bool uncertain = false)
+    {
+        if (revisions.Count == 0)
+        {
+            return;
+        }
+
+        Guid[] users = [.. revisions.Keys];
+        foreach (INotifier notifier in notifiers)
+        {
+#pragma warning disable CA1031 // The change is saved. Nobody can undo it because telling has failed.
+            try
+            {
+                if (!uncertain)
+                {
+                    notifier.Changed(revisions);
+                    continue;
+                }
+            }
+            catch (Exception exception)
+            {
+                CannotTell(logger, exception);
+            }
+
+            try
+            {
+                notifier.Uncertain(users);
+            }
+            catch (Exception exception)
+            {
+                CannotTell(logger, exception);
+            }
+#pragma warning restore CA1031
         }
     }
 
@@ -242,6 +307,9 @@ public sealed partial class Changes(
 
     [LoggerMessage(EventId = 1102, Level = LogLevel.Error, Message = "The connection was lost during a commit, and the result is unknown")]
     private static partial void ResultUnknown(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 1103, Level = LogLevel.Error, Message = "A change was saved, but telling the clients has failed")]
+    private static partial void CannotTell(ILogger logger, Exception exception);
 }
 
 internal static class StoredTime

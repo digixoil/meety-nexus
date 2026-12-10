@@ -51,6 +51,7 @@ public sealed class TelemetryTests(PostgresServer postgres)
             using HttpResponseMessage response = await server.Client.SendAsync(request, Cancelled);
             response.EnsureSuccessStatusCode();
             using HttpResponseMessage unknown = await server.Client.GetAsync(new Uri($"/{Secret}?x={Secret}", UriKind.Relative), Cancelled);
+            await server.StatusAsync("/api/v1/events");
             await server.StatusAsync("/health/ready");
             await Task.Delay(RunningServer.ShortTimes.Check * 3, Cancelled); // the server looks at its ownership
         }
@@ -65,7 +66,7 @@ public sealed class TelemetryTests(PostgresServer postgres)
         Activity started = Assert.Single(spans, span => span.DisplayName == "nexus.database.start");
         Assert.Contains(spans, span => span.Kind == ActivityKind.Client && span.TraceId == started.TraceId);
 
-        // Nothing else: no health checks and no database calls that belong to no work.
+        // Nothing else: no health checks, no event stream and no database calls that belong to no work.
         Assert.Equal(2, spans.Count(span => span.Kind == ActivityKind.Server));
         Assert.All(spans.Where(span => span.Kind == ActivityKind.Client), span => Assert.Contains(span.TraceId, (ActivityTraceId[])[answered.TraceId, started.TraceId]));
 

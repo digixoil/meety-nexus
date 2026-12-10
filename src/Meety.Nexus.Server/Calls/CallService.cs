@@ -333,8 +333,7 @@ public sealed partial class CallService(
         public async Task ChangedAsync(Guid call, CallState state, params Guid[] people)
         {
             Changed.Add((call, state));
-            await Change.Database.Users.Where(user => people.Contains(user.Id))
-                .ExecuteUpdateAsync(set => set.SetProperty(user => user.Revision, user => user.Revision + 1), CancellationToken.None).ConfigureAwait(false);
+            await Change.RaiseRevisionsAsync(people).ConfigureAwait(false);
         }
     }
 

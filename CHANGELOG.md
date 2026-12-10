@@ -18,4 +18,6 @@ All notable changes are recorded here. The format follows
   and programs sign in with a one-time code and can search for other users.
 - Calls between two users: start, ring, accept, decline, cancel and hang up, with
   time limits. Only through the API, and without a meeting yet.
+- Event stream that tells clients when a call has changed, and the part of the
+  web client that follows it and reconnects by itself.
 - Logs, traces and metrics with OpenTelemetry. Off unless a receiver is set.

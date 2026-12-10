@@ -1,0 +1,220 @@
+import { ApiError, type Api } from './api';
+import { CallOnScreen } from './callOnScreen';
+import { Connection } from './connection';
+import type { ActionResult, Call, CallAction, StartOrder } from './types';
+import { waitAfter } from './waits';
+
+export interface Snapshot {
+  /** Only with `connected` can the user be reached. */
+  connection: 'connecting' | 'connected' | 'signedOut';
+  /** False while something newer is known to exist. */
+  upToDate: boolean;
+  call: Call | null;
+}
+
+/** The connection of one signed-in device: it listens, fetches what has changed, and passes on what
+ * the user does. */
+export class Session {
+  readonly #api: Api;
+  readonly #random: () => number;
+  readonly #connection: Connection;
+  readonly #screen = new CallOnScreen();
+  readonly #listeners = new Set<() => void>();
+  #snapshot: Snapshot = { connection: 'connecting', upToDate: false, call: null };
+  #round: Round | null = null;
+
+  constructor(api: Api, random: () => number = Math.random) {
+    this.#api = api;
+    this.#random = random;
+    this.#connection = new Connection(
+      (signal) => api.events(signal),
+      {
+        sync: () => {
+          this.#round?.end();
+          this.#screen.forgetRevision();
+          this.#round = new Round(
+            (signal) => this.#fetch(signal),
+            () => this.#update({ upToDate: this.#snapshot.connection === 'connected' }),
+            this.#signedOut,
+            this.#random,
+          );
+          this.#update({ connection: 'connected', upToDate: false });
+          this.#round.fetch();
+        },
+        call: (revision) => {
+          if (this.#screen.isNews(revision)) {
+            this.#update({ upToDate: false });
+            this.#round?.fetch();
+          }
+        },
+        lost: () => this.#update({ connection: 'connecting', upToDate: false }),
+        signedOut: () => this.#signedOut(),
+      },
+      random,
+    );
+  }
+
+  start = () => this.#connection.start();
+
+  /** Final for this object. */
+  stop = () => {
+    this.#connection.stop();
+    this.#round?.end();
+  };
+
+  check = () => this.#connection.check();
+
+  getSnapshot = () => this.#snapshot;
+
+  subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  call = (order: StartOrder) =>
+    this.#act(
+      () => this.#api.start(order),
+      (result) => this.#screen.started(result),
+    );
+
+  act = (id: string, action: CallAction) =>
+    this.#act(
+      () => this.#api.act(id, action),
+      (result) => this.#screen.action(result),
+    );
+
+  dismiss = (id: string) => {
+    this.#screen.dismiss(id);
+    this.#update({});
+  };
+
+  /** The answer changes the screen only if no new stream has begun since the request. The caller
+   * gets it in any case. */
+  async #act(send: () => Promise<ActionResult>, apply: (result: ActionResult) => void) {
+    const round = this.#round;
+    try {
+      const result = await send();
+      if (round && !round.ended) {
+        apply(result);
+        this.#update({});
+      }
+      return result;
+    } catch (error) {
+      if (error instanceof ApiError && error.signedOut) {
+        this.#signedOut();
+      }
+      throw error;
+    }
+  }
+
+  async #fetch(signal: AbortSignal) {
+    const situation = await this.#api.current(signal);
+    if (signal.aborted) {
+      return;
+    }
+    this.#screen.situation(situation);
+    this.#update({});
+
+    const unclear = this.#screen.unclear;
+    if (unclear) {
+      try {
+        const call = await this.#api.call(unclear, signal);
+        if (!signal.aborted) {
+          this.#screen.one(call);
+        }
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) {
+          throw error;
+        }
+        this.#screen.dismiss(unclear);
+      }
+    }
+    this.#update({});
+  }
+
+  #signedOut = () => {
+    this.stop();
+    this.#update({ connection: 'signedOut', upToDate: false });
+  };
+
+  #update(change: Partial<Omit<Snapshot, 'call'>>) {
+    const next = { ...this.#snapshot, ...change, call: this.#screen.call };
+    const { connection, upToDate, call } = this.#snapshot;
+    if (next.connection !== connection || next.upToDate !== upToDate || next.call !== call) {
+      this.#snapshot = next;
+      this.#listeners.forEach((listener) => listener());
+    }
+  }
+}
+
+/** The fetches that belong to one stream: one at a time, and repeated until one succeeds. */
+class Round {
+  readonly #work: (signal: AbortSignal) => Promise<void>;
+  readonly #done: () => void;
+  readonly #signedOut: () => void;
+  readonly #random: () => number;
+  readonly #end = new AbortController();
+  #running = false;
+  #again = false;
+
+  /** @param done Nothing newer is known any more. */
+  constructor(
+    work: (signal: AbortSignal) => Promise<void>,
+    done: () => void,
+    signedOut: () => void,
+    random: () => number,
+  ) {
+    this.#work = work;
+    this.#done = done;
+    this.#signedOut = signedOut;
+    this.#random = random;
+  }
+
+  get ended() {
+    return this.#end.signal.aborted;
+  }
+
+  end() {
+    this.#end.abort();
+  }
+
+  fetch() {
+    this.#again = true;
+    if (!this.#running) {
+      this.#running = true;
+      void this.#run();
+    }
+  }
+
+  async #run() {
+    let failures = 0;
+    while (this.#again && !this.ended) {
+      this.#again = false;
+      try {
+        await this.#work(this.#end.signal);
+        failures = 0;
+      } catch (error) {
+        if (this.ended) {
+          return;
+        }
+        if (error instanceof ApiError && error.signedOut) {
+          this.#signedOut();
+          return;
+        }
+        this.#again = true;
+        const wait = Math.max(
+          waitAfter(failures, this.#random),
+          error instanceof ApiError ? error.retryAfter : 0,
+        );
+        failures++;
+        await new Promise((resolve) => setTimeout(resolve, wait));
+      }
+    }
+    this.#running = false;
+    if (!this.ended) {
+      this.#done();
+    }
+  }
+}

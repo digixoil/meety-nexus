@@ -167,7 +167,7 @@ ci/gates.sh web      # web client
 |---|---|
 | `Meety.Nexus.UnitTests` | Rules without a database, and which folder may use which |
 | `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections |
-| `Meety.Nexus.E2E` | A browser signs in; two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
+| `Meety.Nexus.E2E` | A browser signs in; two browsers follow a call; two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
 
 The integration tests start PostgreSQL with Docker. To use an existing server
 instead, put its connection string into `NEXUS_IT_POSTGRES`. The account must

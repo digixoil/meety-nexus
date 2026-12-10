@@ -13,6 +13,8 @@ namespace Meety.Nexus.Server.Diagnostics;
 /// tokens, search texts, links and addresses never do.</para></summary>
 public static class Telemetry
 {
+    private const string EventStreamPath = "/api/v1/events";
+
     private static readonly string[] Endpoints =
     [
         "OTEL_EXPORTER_OTLP_ENDPOINT",
@@ -75,7 +77,8 @@ public static class Telemetry
                 .AddAspNetCoreInstrumentation(options =>
                 {
                     options.RecordException = false;
-                    options.Filter = context => !context.Request.Path.StartsWithSegments("/health");
+                    // A stream of events would be recorded when the page is closed, hours later.
+                    options.Filter = context => !context.Request.Path.StartsWithSegments("/health") && context.Request.Path != EventStreamPath;
                 })
                 .AddSource(Traces.SourceName, StorageRegistration.TelemetryName)
                 .SetSampler(new ParentBasedSampler(new OwnWorkOnly()))

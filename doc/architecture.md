@@ -19,9 +19,10 @@ that it uses only what it may.
 |---|---|
 | `Accounts` | Users, devices, one-time codes, search |
 | `Calls` | States and rules of calls, deadlines |
+| `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
 | `AdminApi` | Requests of operators, and the commands that send them |
-| `Storage` | Tables, migrations, ownership of the database, changes |
+| `Storage` | Tables, migrations, ownership of the database, changes, and the interface that is told about them |
 | `Hosting` | Start, settings, entrances, errors, exit codes |
 | `Diagnostics` | Health, version, logs, traces and metrics |
 
@@ -115,6 +116,59 @@ like calls that do not exist.
 | `POST /api/v1/calls/{id}/ringing` | This device rings |
 | `POST /api/v1/calls/{id}/accept`, `decline`, `cancel`, `hang-up` | As named |
 
+## Events
+
+A client learns about changes from an event stream (Server-Sent Events),
+`GET /api/v1/events`. An event only says that there is something to fetch; it
+contains no names and no state.
+
+| Event | Data | The client |
+|---|---|---|
+| `sync` | `{}` | First event of every stream. Forgets the known revision and all requests that still run, and fetches the current state |
+| `call` | `{"revision":44}` | Fetches the current state if the number is higher than the known one |
+| `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event |
+
+```mermaid
+sequenceDiagram
+    participant A as Caller
+    participant N as Nexus
+    participant B as Recipient
+    B->>N: Open the stream
+    N-->>B: sync
+    B->>N: Current state?
+    A->>N: Start a call
+    Note over N: Save, then tell
+    N-->>B: call, revision 44
+    B->>N: Current state?
+    N-->>B: Revision 44, connecting
+    B->>N: ringing
+```
+
+**Rules for clients:**
+
+1. After `sync`, accept the first current state whatever its revision is.
+2. One fetch at a time. If news arrive meanwhile, fetch once more. Repeat a fetch that has failed.
+3. Replace the shown state only with a higher revision. `call` in the answer to an action, and an answer about one call, say something about that call only.
+4. If the shown call is no longer the current one, fetch it once by its ID to see how it ended.
+5. Close a stream that was silent for 12 seconds, or that sends no `sync` within 5 seconds, and open a new one. Wait up to 1 second before the first attempt, then about 1, 2, 4, 8 and 10 seconds. Begin anew after a stream has sent `sync` and a heartbeat.
+6. Respect `Retry-After`. After `401`, stop and ask for a new sign-in.
+7. Count `secondsLeft` from the moment of sending the request.
+
+**What the server promises:** every saved change is either passed to each open
+stream of the users involved, or the stream is closed. A stream keeps only the
+newest number, so nothing can overflow. Streams are closed when a client takes
+nothing for 10 seconds, when the server stops, loses the database or does not
+know the result of a commit, and when a device opens more than 10: then the
+oldest one goes.
+
+A reverse proxy must pass events on at once. Use HTTP/2 there, because
+browsers allow only about six connections per server otherwise.
+
+The times are part of this protocol and therefore not settings.
+
+`src/protocol` in the web client implements these rules. It knows neither
+React nor the page.
+
 ## Errors
 
 Errors are `application/problem+json`. The `type`, for example
@@ -164,6 +218,8 @@ transaction:
    that two changes cannot block each other.
 3. Take the time. Somebody who waited past a deadline is too late.
 4. Decide, save and commit.
+5. Tell the notifiers whose calls have changed. The result stays the same if
+   this fails.
 
 The row of a user is the lock for everything that belongs to that user.
 
@@ -200,5 +256,6 @@ The server exports them with OpenTelemetry if a receiver is configured.
 - Every request begins a new trace. Trace IDs sent by a client are ignored.
 - Database calls are recorded with the text of the command, without values,
   and only as part of a request or other named work. Health checks and the
-  regular check of the ownership are left out.
+  regular check of the ownership are left out, and so are event streams,
+  which last for hours.
 - A receiver that is away does not delay requests.

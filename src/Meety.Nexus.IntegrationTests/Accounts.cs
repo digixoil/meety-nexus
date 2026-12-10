@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -88,12 +89,15 @@ internal static class Accounts
     { BaseAddress = new Uri("http://localhost") };
 }
 
-/// <summary>A clock that a test sets forward.</summary>
+/// <summary>A clock that a test sets forward. It reads the system time only once, because that can
+/// jump back during a test, for example on a virtual machine.</summary>
 internal sealed class AdjustableClock : TimeProvider
 {
+    private readonly DateTimeOffset _start = System.GetUtcNow();
+    private readonly long _started = Stopwatch.GetTimestamp();
     private long _ahead;
 
-    public override DateTimeOffset GetUtcNow() => base.GetUtcNow().AddTicks(Interlocked.Read(ref _ahead));
+    public override DateTimeOffset GetUtcNow() => _start + Stopwatch.GetElapsedTime(_started) + TimeSpan.FromTicks(Interlocked.Read(ref _ahead));
 
     public void Forward(TimeSpan time) => Interlocked.Add(ref _ahead, time.Ticks);
 }

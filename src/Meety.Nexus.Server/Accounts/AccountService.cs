@@ -182,6 +182,21 @@ public sealed partial class AccountService(
         }
     }
 
+    /// <summary>Checks a device again that was found earlier in the same request.</summary>
+    /// <exception cref="SignedOutException">It was removed meanwhile, or its user disabled.</exception>
+    public async Task RequireSignedInAsync(SignedInDevice device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            if (!await database.IsSignedInAsync(device, cancellationToken).ConfigureAwait(false))
+            {
+                throw new SignedOutException();
+            }
+        }
+    }
+
     /// <summary>Everybody can find everybody. A narrower rule would belong here.</summary>
     /// <param name="searcher">Is not in the result.</param>
     /// <param name="text">Part of a display name or login name.</param>

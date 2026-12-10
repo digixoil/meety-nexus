@@ -386,75 +386,10 @@ public sealed class CallTests(PostgresServer postgres)
     }
 
     /// <summary>Without the timer, so that each test shows that nothing depends on it.</summary>
-    private async Task<Scene> SceneAsync(string? connection = null, int startsPerMinute = 1000)
-    {
-        connection ??= await postgres.CreateDatabaseAsync();
-        AdjustableClock clock = new();
-        RunningServer server = await RunningServer.StartReadyAsync(connection, configure: builder =>
+    private async Task<Scene> SceneAsync(string? connection = null, int startsPerMinute = 1000) =>
+        await Scene.CreateAsync(connection ?? await postgres.CreateDatabaseAsync(), builder =>
         {
-            builder.Services.AddSingleton<TimeProvider>(clock);
             builder.Services.Remove(builder.Services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == typeof(DeadlineTimer)));
             builder.Configuration.AddInMemoryCollection([new("Nexus:Calls:StartsPerMinute", $"{startsPerMinute}")]);
         });
-        return new Scene(connection, server, clock, await SignInAsync("alice", "Alice Ahl"), await SignInAsync("bob", "Bob Berg"), await SignInAsync("carol", "Carol Dahl"));
-
-        async Task<Device> SignInAsync(string login, string name)
-        {
-            string token = await server.SignInAsync(login, name);
-            return new Device(server, token, (await server.SendAsync(HttpMethod.Get, "/api/v1/me", token: token)).Body.GetProperty("user").GetProperty("id").GetGuid());
-        }
-    }
-
-    private sealed record Scene(string Connection, RunningServer Server, AdjustableClock Clock, Device Alice, Device Bob, Device Carol) : IAsyncDisposable
-    {
-        public async Task<Device> SecondDeviceAsync(string login, Device first) =>
-            new(Server, (await Server.EnrolAsync(await Server.CreateCodeAsync(login), "Phone")).Body.GetProperty("token").GetString()!, first.User);
-
-        public Task<string> StoredStateAsync(Guid call) => PostgresServer.ReadAsync<string>(Connection, $"SELECT state FROM calls WHERE id = '{call}'");
-
-        public Task<long> CountAsync(string table) => PostgresServer.ReadAsync<long>(Connection, $"SELECT count(*) FROM {table}");
-
-        /// <summary>What the creation of the meeting will do.</summary>
-        public async Task MakeReadyAsync(Guid call) => Assert.Equal(1, await PostgresServer.ExecuteAsync(
-            Connection, $"UPDATE calls SET state = 'ready', version = version + 1, deadline = deadline + interval '2 hours' WHERE id = '{call}' AND state = 'provisioning'"));
-
-        public async Task UntilSomebodyWaitsAsync()
-        {
-            using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
-            while (await PostgresServer.ReadAsync<long>(
-                Connection, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0)
-            {
-                await Task.Delay(20, limit.Token);
-            }
-        }
-
-        public ValueTask DisposeAsync() => Server.DisposeAsync();
-    }
-
-    private sealed record Device(RunningServer Server, string Token, Guid User)
-    {
-        public Task<Accounts.Answer> GetAsync(string path) => Server.SendAsync(HttpMethod.Get, path, token: Token);
-
-        public Task<Accounts.Answer> PostAsync(string path, object? content = null) => Server.SendAsync(HttpMethod.Post, path, content, Token);
-
-        public Task<Accounts.Answer> CallAsync(Device other, string type = "audio", Guid? request = null, Guid? endCall = null) =>
-            PostAsync("/api/v1/calls", new { requestId = request ?? Guid.NewGuid(), userId = other.User, type, endCall });
-
-        public Task<Accounts.Answer> ActAsync(Guid call, string action) => PostAsync($"/api/v1/calls/{call}/{action}");
-
-        public async Task<JsonElement> SituationAsync()
-        {
-            Accounts.Answer answer = await GetAsync("/api/v1/calls/current");
-            Assert.Equal(HttpStatusCode.OK, answer.Status);
-            return answer.Body;
-        }
-
-        public async Task<long> RevisionAsync() => (await SituationAsync()).GetProperty("revision").GetInt64();
-
-        public async Task<string?> StateAsync() =>
-            (await SituationAsync()).GetProperty("current") is { ValueKind: JsonValueKind.Object } call ? call.GetProperty("state").GetString() : null;
-
-        public async Task<string?> StateAsync(Guid call) =>
-            (await GetAsync($"/api/v1/calls/{call}")).Body.GetProperty("call").GetProperty("state").GetString();
-    }
 }

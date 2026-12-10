@@ -1,0 +1,172 @@
+import type { ActionResult, Call, CallAction, CallData, Situation, StartOrder } from './types';
+
+/** An answer that is no success, or no answer at all (`status` 0). */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly type: string;
+  /** How long the server wants to be left alone. */
+  readonly retryAfter: number;
+
+  constructor(status: number, type: string, retryAfter = 0) {
+    super(`${status} ${type}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.type = type;
+    this.retryAfter = retryAfter;
+  }
+
+  get signedOut() {
+    return this.status === 401;
+  }
+}
+
+export interface ApiOptions {
+  /** Empty for the own address, as in a browser. */
+  baseUrl?: string;
+  /** For programs. A browser uses its cookie. */
+  token?: string;
+  fetch?: typeof fetch;
+}
+
+const answerTimeout = 10_000;
+
+export class Api {
+  readonly #baseUrl: string;
+  readonly #token: string | undefined;
+  readonly #fetch: typeof fetch;
+
+  constructor(options: ApiOptions = {}) {
+    this.#baseUrl = options.baseUrl ?? '';
+    this.#token = options.token;
+    this.#fetch = options.fetch ?? ((...request) => fetch(...request));
+  }
+
+  async current(signal?: AbortSignal): Promise<Situation> {
+    const { body, sentAt } = await this.#json('GET', '/calls/current', { signal });
+    const { revision, current } = body as { revision: number; current: CallData | null };
+    return { revision, current: withDeadline(current, sentAt) };
+  }
+
+  async call(id: string, signal?: AbortSignal): Promise<Call> {
+    const { body, sentAt } = await this.#json('GET', `/calls/${encodeURIComponent(id)}`, {
+      signal,
+    });
+    return withDeadline((body as { call: CallData }).call, sentAt);
+  }
+
+  start(order: StartOrder, signal?: AbortSignal): Promise<ActionResult> {
+    return this.#action('/calls', { content: order, signal });
+  }
+
+  act(id: string, action: CallAction, signal?: AbortSignal): Promise<ActionResult> {
+    return this.#action(`/calls/${encodeURIComponent(id)}/${action}`, { signal });
+  }
+
+  /** The stream stays open until `signal` ends it. */
+  async events(signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const response = await this.#send('GET', '/events', { signal });
+    if (!response.ok || !response.body) {
+      throw await problem(response);
+    }
+    return response.body;
+  }
+
+  async #action(
+    path: string,
+    request: { content?: unknown; signal?: AbortSignal | undefined },
+  ): Promise<ActionResult> {
+    const { body, sentAt, refused } = await this.#json('POST', path, request);
+    const { revision, current, call } = body as {
+      revision: number;
+      current: CallData | null;
+      call: CallData | null;
+    };
+    return {
+      revision,
+      current: withDeadline(current, sentAt),
+      call: withDeadline(call, sentAt),
+      refused,
+    };
+  }
+
+  async #json(
+    method: string,
+    path: string,
+    request: { content?: unknown; signal?: AbortSignal | undefined },
+  ) {
+    const limit = new AbortController();
+    const stop = () => limit.abort();
+    const timer = setTimeout(stop, answerTimeout);
+    request.signal?.addEventListener('abort', stop);
+    if (request.signal?.aborted) {
+      stop();
+    }
+    try {
+      const sentAt = performance.now();
+      const response = await this.#send(method, path, { ...request, signal: limit.signal });
+      if (response.ok) {
+        return { body: (await response.json()) as unknown, sentAt, refused: null };
+      }
+      // A refusal of an action also says what is true now.
+      const body = (await response.json().catch(() => ({}))) as {
+        type?: string;
+        revision?: number;
+      };
+      if (response.status === 409 && body.revision !== undefined) {
+        return { body, sentAt, refused: body.type ?? '' };
+      }
+      throw errorFrom(response, body.type);
+    } catch (error) {
+      throw error instanceof ApiError ? error : new ApiError(0, 'unreachable');
+    } finally {
+      clearTimeout(timer);
+      request.signal?.removeEventListener('abort', stop);
+    }
+  }
+
+  #send(
+    method: string,
+    path: string,
+    request: { content?: unknown; signal?: AbortSignal | undefined },
+  ) {
+    const headers: Record<string, string> = {};
+    if (this.#token) {
+      headers.Authorization = `Bearer ${this.#token}`;
+    }
+    if (request.content !== undefined) {
+      headers['Content-Type'] = 'application/json';
+    }
+    return this.#fetch(`${this.#baseUrl}/api/v1${path}`, {
+      method,
+      headers,
+      body: request.content === undefined ? null : JSON.stringify(request.content),
+      signal: request.signal ?? null,
+      cache: 'no-store',
+    });
+  }
+}
+
+async function problem(response: Response) {
+  const body = (await response.json().catch(() => ({}))) as { type?: string };
+  return errorFrom(response, body.type);
+}
+
+function errorFrom(response: Response, type = 'unknown') {
+  const seconds = Number(response.headers.get('Retry-After') ?? 0);
+  return new ApiError(
+    response.status,
+    type,
+    Number.isFinite(seconds) ? Math.max(0, seconds) * 1000 : 0,
+  );
+}
+
+/** Counts from the moment of sending, so that the client is never later than the server. */
+function withDeadline(call: CallData, sentAt: number): Call;
+function withDeadline(call: CallData | null, sentAt: number): Call | null;
+function withDeadline(call: CallData | null, sentAt: number): Call | null {
+  if (!call) {
+    return null;
+  }
+  const { secondsLeft, ...rest } = call;
+  return { ...rest, endsAt: secondsLeft === null ? null : sentAt + secondsLeft * 1000 };
+}

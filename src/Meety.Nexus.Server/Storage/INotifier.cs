@@ -1,0 +1,15 @@
+namespace Meety.Nexus.Server.Storage;
+
+/// <summary>Learns after the commit whose data has changed, and tells somebody else. It returns at
+/// once and waits for nothing. Work that takes longer needs a queue of its own. Nothing that goes
+/// wrong here changes the result of the change.</summary>
+public interface INotifier
+{
+    /// <param name="revisions">The users whose calls have changed, each with the new revision. Two
+    /// changes can arrive in the wrong order; the higher number is the newer one.</param>
+    void Changed(IReadOnlyDictionary<Guid, long> revisions);
+
+    /// <summary>Something may have changed, or <see cref="Changed"/> has failed. Whoever listens for
+    /// these users has to look again.</summary>
+    void Uncertain(IReadOnlyCollection<Guid> users);
+}
