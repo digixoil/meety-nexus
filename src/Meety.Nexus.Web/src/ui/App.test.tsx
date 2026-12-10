@@ -178,19 +178,43 @@ const caller = { role: 'caller' } as const;
 const full = { ...caller, failure: 'noFreeMeeting' } as const;
 const away = { ...caller, failure: 'unavailable' } as const;
 test.each([
-  ['busy', caller, 'Bob is in a call'],
-  ['unavailable', caller, 'Bob cannot be reached'],
-  ['missed', caller, 'No answer'],
-  ['missed', {}, 'Missed call'],
-  ['unavailable', {}, 'Missed call'],
-  ['declined', caller, 'Declined'],
-  ['cancelled', {}, 'Cancelled'],
-  ['failed', full, 'No free meeting. Try again later.'],
-  ['failed', away, 'The meeting could not be created'],
-] as const)('a call that is %s %o: %s', async (state, details, text) => {
+  ['busy', caller, 'Bob is in a call', 'Call again'],
+  ['unavailable', caller, 'Bob cannot be reached', 'Call again'],
+  ['missed', caller, 'No answer', 'Call again'],
+  ['missed', {}, 'Missed call', 'Call back'],
+  ['unavailable', {}, 'Missed call', 'Call back'],
+  ['declined', caller, 'Declined', 'Call again'],
+  ['declined', {}, 'Declined', 'Call back'],
+  ['cancelled', {}, 'Cancelled', 'Call back'],
+  ['ended', {}, 'Call ended', 'Call again'],
+  ['failed', full, 'No free meeting. Try again later.', 'Call again'],
+  ['failed', away, 'The meeting could not be created', 'Call again'],
+] as const)('a call that is %s %o: %s, %s', async (state, details, text, again) => {
   await connect({ ...call('1', 'ringing', 2), ...details, failure: null });
   await news(2, null, { ...call('1', state, 3, null), ...details });
   expect(within(screen.getByRole('region')).getByRole('status')).toHaveTextContent(text);
-  expect(buttons()).toEqual(['Close']);
+  expect(buttons()).toEqual([again, 'Close']);
   expect(screen.getByLabelText('Find people')).toBeInTheDocument();
+});
+
+test('calling again: the same person and type, and the reason if it does not work', async () => {
+  const video = { type: 'video' as CallType };
+  await connect({ ...call('1', 'ringing', 2), ...video });
+  await news(2, null, { ...call('1', 'missed', 3, null), ...video });
+  await press('Call back');
+  expect(server.requests[0]?.content).toMatchObject({ userId: 'u', type: 'video' });
+  expect(screen.getByRole('button', { name: 'Call back' })).toBeDisabled();
+  await answer({ type: 'urn:meety-nexus:user-not-found' }, 404);
+  expect(within(screen.getByRole('region')).getByRole('alert')).toHaveTextContent(
+    'This person is no longer here.',
+  );
+
+  await press('Call back');
+  const started = { ...call('2', 'connecting', 1), ...video, role: 'caller' as const };
+  await answer({ revision: 3, current: started, call: started });
+  expect(buttons()).toEqual(['Cancel']);
+
+  await news(4, null, { ...started, state: 'missed', version: 2 });
+  await act(() => vi.advanceTimersByTimeAsync(20_000)); // The stream is silent: not connected.
+  expect(screen.getByRole('button', { name: 'Call again' })).toBeDisabled();
 });

@@ -156,9 +156,7 @@ test('Two people call each other and are connected at once', async ({ browser })
   await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Call ended');
 
   // Without a meeting the caller's second page closes by itself.
-  await press(caller, 'Close');
-  await caller.getByLabel('Find people').fill('check-recip');
-  const inVain = await opens(caller, `Audio call to ${recipientName}`);
+  const inVain = await opens(caller, 'Call again');
   const closed = inVain.waitForEvent('close');
   await press(recipient, 'Decline');
   await closed;

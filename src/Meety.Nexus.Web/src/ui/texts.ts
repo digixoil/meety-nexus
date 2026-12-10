@@ -12,6 +12,12 @@ export const problemText = (error: unknown) =>
 
 export const typeText = (call: Call) => (call.type === 'video' ? 'Video call' : 'Audio call');
 
+/** Whoever did not answer calls back. The type stays the same. */
+export const againText = (call: Call) =>
+  call.role === 'recipient' && !['ended', 'failed'].includes(call.state)
+    ? 'Call back'
+    : 'Call again';
+
 /** What is going on, or how it ended, for the person who looks at it. */
 export function stateText(call: Call) {
   const name = call.otherUser.displayName;

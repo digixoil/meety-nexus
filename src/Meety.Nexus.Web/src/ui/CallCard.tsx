@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { isOver, type Call, type Client } from '../app';
-import { stateText, typeText } from './texts';
+import { againText, stateText, typeText } from './texts';
 import { useAction } from './useAction';
 
 const actions = { accept: 'Accept', decline: 'Decline', cancel: 'Cancel', 'hang-up': 'Hang up' };
@@ -23,13 +23,15 @@ export function CallCard({
   client,
   call,
   link,
+  connected,
 }: {
   client: Client;
   call: Call;
   link: string | null;
+  connected: boolean;
 }) {
   const { busy, problem, run } = useAction();
-  const { id, state, role } = call;
+  const { id, state, role, type, otherUser } = call;
 
   // The card is on the page now; that is what the report says.
   const incoming = role === 'recipient' && state === 'connecting';
@@ -38,7 +40,7 @@ export function CallCard({
   return (
     <section className="card call" aria-label={typeText(call)}>
       <p>{typeText(call)}</p>
-      <h2>{call.otherUser.displayName}</h2>
+      <h2>{otherUser.displayName}</h2>
       <p role="status">{stateText(call)}</p>
       {state === 'ready' && call.onThisDevice && (
         <>
@@ -68,7 +70,18 @@ export function CallCard({
             {actions[action]}
           </button>
         ))}
-        {isOver(call) && <button onClick={() => client.close(id)}>Close</button>}
+        {isOver(call) && (
+          <>
+            <button
+              className="accept"
+              disabled={busy || !connected}
+              onClick={() => void run(() => client.call(otherUser.id, type))}
+            >
+              {againText(call)}
+            </button>
+            <button onClick={() => client.close(id)}>Close</button>
+          </>
+        )}
       </div>
     </section>
   );

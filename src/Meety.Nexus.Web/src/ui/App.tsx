@@ -30,7 +30,7 @@ export function App({ client }: { client: Client }) {
           </p>
           {becomesMeeting && (!call || unanswered) && <p>Starting the call…</p>}
           {call && !(becomesMeeting && unanswered) && (
-            <CallCard key={call.id} client={client} call={call} link={link} />
+            <CallCard key={call.id} client={client} call={call} link={link} connected={connected} />
           )}
           {!becomesMeeting && (!call || isOver(call)) && (
             <People client={client} connected={connected} />
