@@ -7,12 +7,22 @@ namespace Meety.Nexus.Server.Storage;
 
 public static class StorageRegistration
 {
+    /// <summary>Under this name Npgsql writes traces and metrics: the text of a command, never its
+    /// values.</summary>
+    public const string TelemetryName = "Npgsql";
+
     private const int DefaultPoolSize = 20;
 
     public static IServiceCollection AddNexusStorage(this IServiceCollection services)
     {
-        services.AddSingleton(provider => NpgsqlDataSource.Create(
-            PooledConnectionString(provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString)));
+        services.AddSingleton(provider =>
+        {
+            // The name replaces the connection string in traces and metrics.
+            NpgsqlDataSourceBuilder builder = new(
+                PooledConnectionString(provider.GetRequiredService<IOptions<DatabaseOptions>>().Value.ConnectionString))
+            { Name = "nexus" };
+            return builder.Build();
+        });
         services.AddDbContextFactory<NexusDbContext>((provider, options) =>
             options.UseNpgsql(provider.GetRequiredService<NpgsqlDataSource>()));
         services.AddSingleton(new DatabaseOwnerTimes());
@@ -37,6 +47,10 @@ public static class StorageRegistration
         AddServerSettings(builder, "-c lock_timeout=3000 -c idle_in_transaction_session_timeout=10000");
         return builder.ConnectionString;
     }
+
+    /// <summary>Named for the same reason as the other connections.</summary>
+    internal static NpgsqlDataSource OwnerConnections(string configured) =>
+        new NpgsqlDataSourceBuilder(OwnerConnectionString(configured)) { Name = "nexus-owner" }.Build();
 
     /// <summary>The connection that holds the instance lock. PostgreSQL notices within about 25
     /// seconds when its other end has disappeared, and frees the lock.</summary>

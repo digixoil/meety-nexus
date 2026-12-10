@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/Meety.Nexus.AppHost/Meety.Nexus.AppHost.csproj"
+  }
+}

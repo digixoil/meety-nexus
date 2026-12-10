@@ -55,6 +55,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<ServerExit>();
         builder.Services.AddProblemDetails();
+        builder.AddNexusTelemetry();
 
         // First: hosted services stop in reverse order, so ownership is given up last.
         builder.Services.AddNexusStorage();

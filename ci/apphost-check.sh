@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Check of the development stack (Aspire AppHost): starts it in the background as a developer would,
+# checks it from outside, lets two browsers talk to each other, stops it and checks that nothing is
+# left behind. Run it after changing src/Meety.Nexus.AppHost or an image version. Needs Docker, the
+# .NET SDK and Node.js; not part of CI, which only builds the AppHost.
+#
+# Usage: ci/apphost-check.sh
+#   Meety__Image, Meety__Tag       another Meety image
+#   Meety__ApiUrl, Meety__PublicUrl, Meety__ApiKey
+#                                  a Meety that runs already
+#   NEXUS_CHECK_BROWSER=container  use the browser of the Playwright image instead of the local one
+#                                  (npx playwright install chromium)
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root"
+version="$(sed -nE 's/.*"Aspire.Hosting.AppHost" Version="([^"]+)".*/\1/p' src/Directory.Packages.props)"
+web=http://127.0.0.1:5183
+server=http://127.0.0.1:8090
+meety="${Meety__ApiUrl:-http://127.0.0.1:8180}"
+meety_public="${Meety__PublicUrl:-$meety}"
+status=0
+
+export ASPIRE_CLI_TELEMETRY_OPTOUT=true DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+# The Aspire CLI of the AppHost's version, without installing it. It refuses to work with CI set.
+aspire() { env -u CI dotnet dnx --yes "aspire.cli@$version" -- "$@" --nologo --non-interactive; }
+code() { curl -s -o /dev/null -w '%{http_code}' "$@" || true; }
+expect() { if [ "$2" = "$3" ]; then echo "ok    $1 ($3)"; else echo "FAIL  $1: expected $2, got $3"; status=1; fi; }
+# Containers by port: their names are not only ours.
+containers() { for port in 5442 8180 7980; do docker ps -aq --filter "publish=$port"; done; }
+
+all_gone() { [ -z "$(containers)" ] && [ "$(code "$web/")" = 000 ] && [ "$(code "$server/version")" = 000 ]; }
+# "aspire stop" returns early: after a meeting LiveKit needs a while to end.
+until_gone() { for _ in $(seq 1 120); do all_gone && return 0; sleep 1; done; return 1; }
+
+if ! all_gone && echo "Waiting for the ports of the development stack" && ! until_gone; then
+  echo "The development stack, or something else on its ports, is running. Stop it first." >&2
+  exit 2
+fi
+
+trap 'aspire stop >/dev/null 2>&1 || true' EXIT
+
+printf '== start (Aspire %s)\n' "$version"
+aspire start
+aspire wait web --status healthy --timeout 300
+
+printf '\n== every part answers\n'
+expect "web page from Vite" 200 "$(code "$web/")"
+expect "server ready (database reachable)" 200 "$(code "$server/health/ready")"
+expect "server through Vite" 200 "$(code "$web/version")"
+expect "Meety alive" 200 "$(code "$meety/health/live")"
+expect "integration API refuses a missing key" 401 "$(code -X POST "$meety/integration/v1/meetings")"
+
+printf '\n== telemetry reaches the dashboard, without connection strings\n'
+spans=""
+for _ in $(seq 1 20); do
+  spans="$(aspire otel spans server --format Json 2>/dev/null || true)"
+  [[ "$spans" == *nexus.database.start* && "$spans" == *'INSERT INTO instance'* && "$spans" == */version* ]] && break
+  sleep 1
+done
+for wanted in nexus.database.start 'INSERT INTO instance' /version; do
+  if grep -qF -- "$wanted" <<<"$spans"; then echo "ok    $wanted"; else echo "FAIL  no trace with: $wanted"; status=1; fi
+done
+if grep -qiE 'password|username=' <<<"$spans"; then echo "FAIL  a trace holds a connection string"; status=1; else echo "ok    no connection string"; fi
+
+printf '\n== two people hear each other in a meeting from the integration API\n'
+if [ -n "${Meety__ApiUrl:-}" ]; then key="${Meety__ApiKey:-}"; else key="$(aspire secret get Parameters:meety-api-key)"; fi
+export NEXUS_E2E_MEETY_API_URL="$meety" NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public" NEXUS_E2E_MEETY_API_KEY="$key"
+results="$(mktemp -d)"
+(
+  cd src/Meety.Nexus.E2E
+  npm ci --no-audit >/dev/null
+  if [ "${NEXUS_CHECK_BROWSER:-}" = container ]; then
+    playwright="$(sed -nE 's/.*"@playwright\/test": "([^"]+)".*/\1/p' package.json)"
+    docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
+      -e NEXUS_E2E_MEETY_API_URL -e NEXUS_E2E_MEETY_PUBLIC_URL -e NEXUS_E2E_MEETY_API_KEY \
+      -v "$PWD:/work:ro" -v "$results:/results" -w /work "mcr.microsoft.com/playwright:v$playwright-noble" \
+      node_modules/.bin/playwright test --reporter=line --output /results/run
+  else
+    npx playwright test --reporter=line --output "$results"
+  fi
+) || { status=1; echo "FAIL  see $results"; }
+
+printf '\n== stop; nothing is left behind\n'
+aspire stop >/dev/null
+until_gone || true
+expect "containers removed" "" "$(containers)"
+expect "Vite stopped" 000 "$(code "$web/")"
+expect "server stopped" 000 "$(code "$server/version")"
+
+exit "$status"

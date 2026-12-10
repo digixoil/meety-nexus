@@ -1,0 +1,19 @@
+{
+  "name": "meety-nexus-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Browser tests with simulated cameras and microphones against a running stack.",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc -p ."
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "@types/node": "24.19.4",
+    "typescript": "6.0.3"
+  }
+}

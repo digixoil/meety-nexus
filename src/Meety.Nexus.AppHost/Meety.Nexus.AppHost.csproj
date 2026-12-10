@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Development stack (Aspire). Only for development: nothing refers to this project, and Nexus
+    builds, tests and runs without it. The build fetches Aspire's dashboard and orchestrator on
+    first use. CI only compiles it: see the property group below.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>$(AppTargetFramework)</TargetFramework>
+    <UserSecretsId>meety-nexus-apphost-dev</UserSecretsId>
+  </PropertyGroup>
+
+  <!-- CI never runs it: placeholder paths skip the download. CI systems set CI to true or to their
+       name. -->
+  <PropertyGroup Condition="'$(CI)' != '' and '$(CI)' != 'false'">
+    <DcpDir>$(MSBuildProjectDirectory)/obj/not-run-in-ci/</DcpDir>
+    <AspireDashboardDir>$(MSBuildProjectDirectory)/obj/not-run-in-ci/</AspireDashboardDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Aspire.Hosting.AppHost" />
+    <PackageReference Include="Aspire.Hosting.Dotnet" />
+    <PackageReference Include="Aspire.Hosting.JavaScript" />
+  </ItemGroup>
+
+</Project>

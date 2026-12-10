@@ -1,12 +1,14 @@
 <Project>
   <!--
     Central package versions. Projects write <PackageReference Include="X" /> without Version.
-    Test projects (*Tests) have their own scope, so test tooling never reaches the application.
+    Test projects (*Tests) have their own scope, so test tooling never reaches the application, and
+    so does the development stack (*.AppHost).
   -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
     <PackageScope Condition="$(MSBuildProjectName.EndsWith('Tests'))">Tests</PackageScope>
+    <PackageScope Condition="$(MSBuildProjectName.EndsWith('.AppHost'))">AppHost</PackageScope>
     <PackageScope Condition="'$(PackageScope)' == ''">App</PackageScope>
   </PropertyGroup>
 
@@ -16,6 +18,16 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.15" />
     <!-- Only for `dotnet ef` (.config/dotnet-tools.json has the same version). -->
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.21.0" />
+    <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.21.0" />
+  </ItemGroup>
+
+  <!-- Development stack scope: one Aspire version for all three. -->
+  <ItemGroup Condition="'$(PackageScope)' == 'AppHost'">
+    <PackageVersion Include="Aspire.Hosting.AppHost" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.Dotnet" Version="17.0.1" />
+    <PackageVersion Include="Aspire.Hosting.JavaScript" Version="17.0.1" />
   </ItemGroup>
 
   <!-- Tests scope. -->
@@ -24,5 +36,6 @@
     <PackageVersion Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <!-- Reads the compiled server to check which folder uses which. -->
     <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
+    <PackageVersion Include="OpenTelemetry.Exporter.InMemory" Version="1.21.0" />
   </ItemGroup>
 </Project>

@@ -19,7 +19,7 @@ that it uses only what it may.
 |---|---|
 | `Storage` | Tables, migrations, ownership of the database, changes |
 | `Hosting` | Start, settings, commands, exit codes |
-| `Diagnostics` | Health and version |
+| `Diagnostics` | Health, version, logs, traces and metrics |
 
 ## One server per database
 
@@ -89,3 +89,16 @@ effects outside the database.
 | `/health/live` | The process answers |
 | `/health/ready` | The database answers, and this server owns it. Checked every 5 seconds |
 | `/version` | Product, version and commit |
+
+## Logs, traces and metrics
+
+The server exports them with OpenTelemetry if a receiver is configured.
+`Telemetry` in `Diagnostics` decides in one place what may leave the server:
+
+- A request is recorded with its route, for example `/api/people/{id}`, never
+  with its real path, search text, browser or the address of the caller.
+- Every request begins a new trace. Trace IDs sent by a client are ignored.
+- Database calls are recorded with the text of the command, without values,
+  and only as part of a request or other named work. Health checks and the
+  regular check of the ownership are left out.
+- A receiver that is away does not delay requests.

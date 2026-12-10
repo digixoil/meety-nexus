@@ -39,9 +39,11 @@ public sealed class RunningServer : IAsyncDisposable
     public HttpClient Client => _client;
 
     /// <summary>Starts without waiting for the database.</summary>
-    public static async Task<RunningServer> StartAsync(string connectionString, DatabaseOwnerTimes? times = null, bool migrate = true)
+    public static async Task<RunningServer> StartAsync(
+        string connectionString, DatabaseOwnerTimes? times = null, bool migrate = true,
+        string[]? arguments = null, Action<WebApplicationBuilder>? configure = null, Action<WebApplication>? map = null)
     {
-        WebApplication app = NexusServer.Create([], builder =>
+        WebApplication app = NexusServer.Create(arguments ?? [], builder =>
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
             builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -50,7 +52,9 @@ public sealed class RunningServer : IAsyncDisposable
                 ["Nexus:Database:MigrateAtStart"] = migrate.ToString(),
             });
             builder.Services.AddSingleton(times ?? ShortTimes);
+            configure?.Invoke(builder);
         });
+        map?.Invoke(app);
         await app.StartAsync();
         return new RunningServer(app);
     }

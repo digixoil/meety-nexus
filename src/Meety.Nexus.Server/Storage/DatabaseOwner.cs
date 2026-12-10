@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -65,6 +66,7 @@ public sealed partial class DatabaseOwner(
     internal const long LockKey = 0x4E_45_58_55_53; // "NEXUS"
 
     private readonly SemaphoreSlim _checkNow = new(0, 1);
+    private readonly Lazy<NpgsqlDataSource> _connections = new(() => StorageRegistration.OwnerConnections(options.Value.ConnectionString));
     private Ownership? _current;
 
     /// <summary><c>null</c> while this server may not change the database.</summary>
@@ -106,6 +108,11 @@ public sealed partial class DatabaseOwner(
     public override void Dispose()
     {
         _checkNow.Dispose();
+        if (_connections.IsValueCreated)
+        {
+            _connections.Value.Dispose();
+        }
+
         base.Dispose();
     }
 
@@ -139,6 +146,7 @@ public sealed partial class DatabaseOwner(
 
     private async Task<NpgsqlConnection> StartAsOwnerAsync(CancellationToken cancellationToken)
     {
+        using Activity? trace = Traces.Source.StartActivity("nexus.database.start");
         long deadline = Deadline(times.DatabaseAtStart);
         while (true)
         {
@@ -207,7 +215,7 @@ public sealed partial class DatabaseOwner(
         string? lastProblem = null;
         while (true)
         {
-            NpgsqlConnection connection = new(StorageRegistration.OwnerConnectionString(options.Value.ConnectionString));
+            NpgsqlConnection connection = _connections.Value.CreateConnection();
             try
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);
@@ -249,7 +257,7 @@ public sealed partial class DatabaseOwner(
         string? lastProblem = null;
         while (true)
         {
-            NpgsqlConnection connection = new(StorageRegistration.OwnerConnectionString(options.Value.ConnectionString));
+            NpgsqlConnection connection = _connections.Value.CreateConnection();
             try
             {
                 await connection.OpenAsync(cancellationToken).ConfigureAwait(false);

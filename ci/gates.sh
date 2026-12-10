@@ -4,7 +4,8 @@
 # Usage: ci/gates.sh [all|dotnet|web] [branch] [repository-url]
 #   dotnet  restore (locked), build, format check, tests. Needs the .NET SDK and a PostgreSQL for the
 #           tests: Docker, or a server named by NEXUS_IT_POSTGRES
-#   web     npm ci, format check, lint, type check, unit tests, production build, audit
+#   web     npm ci, format check, lint, type check, unit tests, production build, audit; type check
+#           of the browser tests (ci/apphost-check.sh runs them)
 set -euo pipefail
 
 section="${1:-all}"
@@ -23,10 +24,12 @@ run_dotnet() {
   step "dotnet build";            dotnet build Meety.Nexus.slnx -c Release --no-restore "${props[@]}"
   step "dotnet format";           dotnet format Meety.Nexus.slnx --verify-no-changes --no-restore
   step "dotnet test";             dotnet test --solution Meety.Nexus.slnx -c Release --no-build
-  # Tests and CI run the same PostgreSQL.
+  # Tests, CI and the development stack run the same PostgreSQL.
   step "PostgreSQL image pins agree"
   local pins
-  pins="$(grep -rhoE 'postgres:[0-9][0-9.]*' "$root/.woodpecker" "$root/src" --include='*.yaml' --include='*.cs' | sort -u)"
+  # The AppHost writes image and tag as two values.
+  pins="$(grep -rhoE 'postgres(:|", ")[0-9][0-9.]*' "$root/.woodpecker" "$root/src" --include='*.yaml' --include='*.cs' \
+    | sed 's/", "/:/' | sort -u)"
   if [ "$(printf '%s\n' "$pins" | grep -c .)" -ne 1 ]; then
     printf 'PostgreSQL images differ:\n%s\n' "$pins" >&2
     exit 1
@@ -43,6 +46,9 @@ run_web() {
   step "unit tests"; npm test
   step "build";      npx vite build --outDir dist
   step "npm audit";  npm audit --omit=dev --audit-level=high
+  cd "$root/src/Meety.Nexus.E2E"
+  step "browser tests: npm ci";    npm ci --no-audit
+  step "browser tests: typecheck"; npm run typecheck
 }
 
 case "$section" in
