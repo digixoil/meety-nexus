@@ -27,6 +27,7 @@ public static class AccountEndpoints
         api.MapPost("/devices", EnrolAsync).AllowAnonymous().RequireRateLimiting(RequestLimits.Enrolment);
         api.MapGet("/me", Me);
         api.MapGet("/users", SearchAsync).RequireRateLimiting(RequestLimits.Search);
+        api.MapCallEndpoints();
     }
 
     private static async Task<IResult> EnrolAsync(EnrolRequest request, AccountService accounts, HttpContext context)

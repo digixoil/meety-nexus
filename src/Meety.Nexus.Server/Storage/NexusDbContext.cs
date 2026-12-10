@@ -1,11 +1,14 @@
 using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Meety.Nexus.Server.Storage;
 
 public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> options) : DbContext(options)
 {
+    private const int MaxWordLength = 16;
+
     public DbSet<Instance> Instances => Set<Instance>();
 
     public DbSet<User> Users => Set<User>();
@@ -13,6 +16,14 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
     public DbSet<Device> Devices => Set<Device>();
 
     public DbSet<EnrolmentCode> Codes => Set<EnrolmentCode>();
+
+    public DbSet<Call> Calls => Set<Call>();
+
+    public DbSet<ActiveCall> ActiveCalls => Set<ActiveCall>();
+
+    public DbSet<RingingReport> RingingReports => Set<RingingReport>();
+
+    public DbSet<StartRequest> StartRequests => Set<StartRequest>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -52,6 +63,52 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             code.HasOne<User>().WithOne().HasForeignKey<EnrolmentCode>(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<Call>(call =>
+        {
+            const string Open = "state IN ('connecting', 'ringing', 'provisioning', 'ready')";
+            call.ToTable("calls", table =>
+            {
+                table.HasCheckConstraint("ck_calls_state", $"{Open} OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");
+                table.HasCheckConstraint("ck_calls_type", "type IN ('audio', 'video')");
+                table.HasCheckConstraint("ck_calls_two_people", "caller_id <> recipient_id");
+                table.HasCheckConstraint("ck_calls_open_until_deadline", $"({Open}) = (deadline IS NOT NULL) AND ({Open}) = (ended_at IS NULL)");
+            });
+            call.Property(row => row.Id).ValueGeneratedNever();
+            call.Property(row => row.State).HasConversion(Word<CallState>()).HasMaxLength(MaxWordLength);
+            call.Property(row => row.Type).HasConversion(Word<CallType>()).HasMaxLength(MaxWordLength);
+            call.HasIndex(row => row.Deadline).HasFilter("deadline IS NOT NULL");
+            call.HasOne<User>().WithMany().HasForeignKey(row => row.CallerId).OnDelete(DeleteBehavior.Cascade);
+            call.HasOne<User>().WithMany().HasForeignKey(row => row.RecipientId).OnDelete(DeleteBehavior.Cascade);
+            call.HasOne<Device>().WithMany().HasForeignKey(row => row.CallingDeviceId).OnDelete(DeleteBehavior.SetNull);
+            call.HasOne<Device>().WithMany().HasForeignKey(row => row.AcceptingDeviceId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ActiveCall>(active =>
+        {
+            active.ToTable("active_calls");
+            active.HasKey(row => row.UserId);
+            active.Property(row => row.UserId).ValueGeneratedNever();
+            active.HasOne<User>().WithOne().HasForeignKey<ActiveCall>(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+            active.HasOne<Call>().WithMany().HasForeignKey(row => row.CallId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<RingingReport>(report =>
+        {
+            report.ToTable("ringing_reports");
+            report.HasKey(row => new { row.CallId, row.DeviceId });
+            report.HasOne<Call>().WithMany().HasForeignKey(row => row.CallId).OnDelete(DeleteBehavior.Cascade);
+            report.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<StartRequest>(request =>
+        {
+            request.ToTable("start_requests");
+            request.HasKey(row => new { row.DeviceId, row.RequestId });
+            request.Property(row => row.Type).HasConversion(Word<CallType>()).HasMaxLength(MaxWordLength);
+            request.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId).OnDelete(DeleteBehavior.Cascade);
+            request.HasOne<Call>().WithMany().HasForeignKey(row => row.CallId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         // PostgreSQL folds unquoted names to lower case; snake_case keeps queries by hand readable.
         foreach (IMutableEntityType entity in modelBuilder.Model.GetEntityTypes())
         {
@@ -61,6 +118,10 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             }
         }
     }
+
+    /// <summary>Stored as a word instead of a number, so that the order in the code does not matter.</summary>
+    private static ValueConverter<T, string> Word<T>() where T : struct, Enum =>
+        new(value => value.ToString().ToLowerInvariant(), text => Enum.Parse<T>(text, true));
 
     private static string SnakeCase(string name) => WordStart().Replace(name, "_").ToLowerInvariant();
 

@@ -18,6 +18,7 @@ that it uses only what it may.
 | Folder | Responsible for |
 |---|---|
 | `Accounts` | Users, devices, one-time codes, search |
+| `Calls` | States and rules of calls, deadlines |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
 | `AdminApi` | Requests of operators, and the commands that send them |
 | `Storage` | Tables, migrations, ownership of the database, changes |
@@ -64,6 +65,55 @@ sequenceDiagram
 - A browser gets the token in a cookie that pages cannot read and that is sent only to this address. A program sends it as `Authorization: Bearer`. If that header is present, the cookie does not count.
 - A browser names the page that a request comes from (`Origin`). Changes are accepted only from Nexus' own address, so other pages cannot use somebody's sign-in. A request without `Origin` comes from a program and may not use the cookie.
 - Attempts to sign in are limited per address, searches per user.
+
+## Calls
+
+A call is one attempt of a user to reach another one. The server alone decides
+its state; clients show it and ask for changes.
+
+```mermaid
+stateDiagram-v2
+    [*] --> connecting
+    [*] --> busy
+    connecting --> ringing: a device reports that it rings
+    connecting --> provisioning: accept
+    ringing --> provisioning: accept
+    provisioning --> ready: the meeting exists
+    connecting --> unavailable: 20 s
+    ringing --> missed: 45 s
+    provisioning --> failed: 30 s
+    ready --> ended: hang up, or 2 h
+```
+
+The recipient can also decline until the call is accepted (`declined`). The
+caller can cancel until it is `ready`; hanging up before that has the same
+effect (`cancelled`). `busy`, `unavailable`, `missed`, `declined`, `cancelled`,
+`failed` and `ended` are final.
+
+Creating the meeting is not built yet. Until then, an accepted call ends as
+`failed`.
+
+- **One call per user.** The table `active_calls` has the user as its key, so the database prevents a second one. Whoever calls somebody in a call gets `busy`.
+- **Every state that is not final has a deadline.** It is applied before every look at a call and every action, so an action at the deadline or later is too late. A timer ends the calls that nobody asks about, also those that passed their deadline while the server was not running.
+- **Repeating is safe.** An action that has been done already succeeds again without changing anything. A start carries a request ID chosen by the client; the same ID gives the same call until 10 minutes after its end.
+- **One device accepts.** For the others the call has moved on.
+- **Two who call each other** with the same type meet in one call: the second start accepts the first call.
+- **A forgotten call** in the state `ready` can be named in the next start and is then ended by it.
+- **Signed out means out.** Every action checks the device again while its user is locked.
+
+Every answer contains the `revision` of the user, which grows with every
+change to a call of this user. A client ignores an answer with a lower
+revision than it already knows. A refusal (`409`) contains the same data as a
+success, so the client can continue from there. Calls of other people look
+like calls that do not exist.
+
+| Request | Effect |
+|---|---|
+| `POST /api/v1/calls` | Start: `requestId`, `userId`, `type` (`audio` or `video`), optional `endCall` |
+| `GET /api/v1/calls/current` | Revision and present call |
+| `GET /api/v1/calls/{id}` | One call, also if it is over |
+| `POST /api/v1/calls/{id}/ringing` | This device rings |
+| `POST /api/v1/calls/{id}/accept`, `decline`, `cancel`, `hang-up` | As named |
 
 ## Errors
 

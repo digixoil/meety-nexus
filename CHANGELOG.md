@@ -16,4 +16,6 @@ All notable changes are recorded here. The format follows
   web client with one command.
 - Users, created by the operator with `user create` and `code create`. Browsers
   and programs sign in with a one-time code and can search for other users.
+- Calls between two users: start, ring, accept, decline, cancel and hang up, with
+  time limits. Only through the API, and without a meeting yet.
 - Logs, traces and metrics with OpenTelemetry. Off unless a receiver is set.

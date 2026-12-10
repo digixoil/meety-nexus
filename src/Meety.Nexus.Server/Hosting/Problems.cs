@@ -1,3 +1,6 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -24,6 +27,11 @@ public static class Problems
     public const string LoginNameTaken = Prefix + "login-name-taken";
     public const string UserNotFound = Prefix + "user-not-found";
     public const string UserDisabled = Prefix + "user-disabled";
+    public const string InvalidCall = Prefix + "invalid-call";
+    public const string CallNotFound = Prefix + "call-not-found";
+    public const string CallMovedOn = Prefix + "call-moved-on";
+    public const string InACall = Prefix + "in-a-call";
+    public const string RequestIdReused = Prefix + "request-id-reused";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);
@@ -41,13 +49,22 @@ public static class Problems
 
         // The same answer in every environment; otherwise development reports bad input as a crash.
         services.Configure<RouteHandlerOptions>(options => options.ThrowOnBadRequest = false);
+        services.ConfigureHttpJsonOptions(options =>
+            options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false)));
     }
 
-    /// <summary>A database that is busy or away is no mistake of the server.</summary>
+    /// <summary>A database that is busy or away is no mistake of the server, and neither is a device
+    /// that was removed meanwhile.</summary>
     private sealed class StorageProblems : IExceptionHandler
     {
         public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
         {
+            if (exception is SignedOutException)
+            {
+                await Create(StatusCodes.Status401Unauthorized, SignInRequired, "Sign in first.").ExecuteAsync(httpContext).ConfigureAwait(false);
+                return true;
+            }
+
             (string Type, string Title)? problem = exception switch
             {
                 ChangeRefusedException { Refusal: ChangeRefusal.Busy } => (Busy, "Busy. Try again."),

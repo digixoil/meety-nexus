@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.RateLimiting;
 using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Hosting;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
@@ -15,6 +16,7 @@ internal static class RequestLimits
 {
     public const string Enrolment = "enrolment";
     public const string Search = "search";
+    public const string Calls = "calls";
 
     private const int Segments = 6;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
@@ -23,6 +25,8 @@ internal static class RequestLimits
     {
         limiter.AddPolicy(Enrolment, context => PerMinute(Network(context.Connection.RemoteIpAddress), Settings(context).EnrolmentsPerMinute));
         limiter.AddPolicy(Search, context => PerMinute(context.Device().User.Id, Settings(context).SearchesPerMinute));
+        limiter.AddPolicy(Calls, context => PerMinute(
+            context.Device().User.Id, context.RequestServices.GetRequiredService<IOptions<CallOptions>>().Value.StartsPerMinute));
         limiter.OnRejected = async (rejected, _) =>
         {
             TimeSpan wait = rejected.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan known) ? known : Window / Segments;

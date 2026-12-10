@@ -22,6 +22,102 @@ namespace Meety.Nexus.Server.Storage.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.ActiveCall", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<Guid>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("CallId");
+
+                    b.ToTable("active_calls", (string)null);
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Call", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<Guid?>("AcceptingDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("accepting_device_id");
+
+                    b.Property<Guid>("CallerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("caller_id");
+
+                    b.Property<Guid?>("CallingDeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("calling_device_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("Deadline")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deadline");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_id");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("state");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcceptingDeviceId");
+
+                    b.HasIndex("CallerId");
+
+                    b.HasIndex("CallingDeviceId");
+
+                    b.HasIndex("Deadline")
+                        .HasFilter("deadline IS NOT NULL");
+
+                    b.HasIndex("RecipientId");
+
+                    b.ToTable("calls", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_calls_open_until_deadline", "(state IN ('connecting', 'ringing', 'provisioning', 'ready')) = (deadline IS NOT NULL) AND (state IN ('connecting', 'ringing', 'provisioning', 'ready')) = (ended_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_calls_state", "state IN ('connecting', 'ringing', 'provisioning', 'ready') OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");
+
+                            t.HasCheckConstraint("ck_calls_two_people", "caller_id <> recipient_id");
+
+                            t.HasCheckConstraint("ck_calls_type", "type IN ('audio', 'video')");
+                        });
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Device", b =>
                 {
                     b.Property<Guid>("Id")
@@ -102,6 +198,62 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.RingingReport", b =>
+                {
+                    b.Property<Guid>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.HasKey("CallId", "DeviceId");
+
+                    b.HasIndex("DeviceId");
+
+                    b.ToTable("ringing_reports", (string)null);
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.StartRequest", b =>
+                {
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_id");
+
+                    b.Property<Guid>("CallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("call_id");
+
+                    b.Property<Guid?>("EndedCallId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ended_call_id");
+
+                    b.Property<Guid>("RecipientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("recipient_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.HasKey("DeviceId", "RequestId");
+
+                    b.HasIndex("CallId");
+
+                    b.ToTable("start_requests", (string)null);
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -146,6 +298,46 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.ActiveCall", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Call", null)
+                        .WithMany()
+                        .HasForeignKey("CallId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithOne()
+                        .HasForeignKey("Meety.Nexus.Server.Storage.ActiveCall", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Call", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Device", null)
+                        .WithMany()
+                        .HasForeignKey("AcceptingDeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("CallerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Meety.Nexus.Server.Storage.Device", null)
+                        .WithMany()
+                        .HasForeignKey("CallingDeviceId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("RecipientId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Device", b =>
                 {
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
@@ -160,6 +352,36 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithOne()
                         .HasForeignKey("Meety.Nexus.Server.Storage.EnrolmentCode", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.RingingReport", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Call", null)
+                        .WithMany()
+                        .HasForeignKey("CallId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Meety.Nexus.Server.Storage.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.StartRequest", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Call", null)
+                        .WithMany()
+                        .HasForeignKey("CallId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Meety.Nexus.Server.Storage.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

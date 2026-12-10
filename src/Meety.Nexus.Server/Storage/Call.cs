@@ -1,0 +1,100 @@
+using System.Diagnostics.CodeAnalysis;
+
+namespace Meety.Nexus.Server.Storage;
+
+public enum CallType
+{
+    Audio,
+    Video,
+}
+
+public enum CallState
+{
+    /// <summary>No device of the recipient has reported yet that it rings.</summary>
+    Connecting,
+
+    Ringing,
+
+    /// <summary>Accepted; the meeting is being created.</summary>
+    Provisioning,
+
+    /// <summary>The link to the meeting is there. It does not say that anybody is in the meeting.</summary>
+    Ready,
+
+    // From here on final.
+    Busy,
+    Unavailable,
+    Missed,
+    Declined,
+    Cancelled,
+    Failed,
+    Ended,
+}
+
+/// <summary>One attempt to reach somebody. Once it is final, only the people, type, times and
+/// outcome are left.</summary>
+[SuppressMessage("Naming", "CA1716", Justification = "A keyword in Visual Basic only.")]
+public sealed class Call
+{
+    public required Guid Id { get; init; }
+
+    public required CallType Type { get; init; }
+
+    public required Guid CallerId { get; init; }
+
+    public required Guid RecipientId { get; init; }
+
+    public required CallState State { get; set; }
+
+    /// <summary>Grows with every change of the state.</summary>
+    public required int Version { get; set; }
+
+    public required DateTimeOffset CreatedAt { get; init; }
+
+    public DateTimeOffset? AcceptedAt { get; set; }
+
+    public DateTimeOffset? EndedAt { get; set; }
+
+    /// <summary>When the present state ends by itself. Every state that is not final has one.</summary>
+    public DateTimeOffset? Deadline { get; set; }
+
+    public Guid? CallingDeviceId { get; set; }
+
+    public Guid? AcceptingDeviceId { get; set; }
+}
+
+/// <summary>The call that keeps a user busy. The user is the key, so the database itself prevents
+/// two at once.</summary>
+public sealed class ActiveCall
+{
+    public required Guid UserId { get; init; }
+
+    public required Guid CallId { get; init; }
+}
+
+/// <summary>A device has said that it presents the call to its user.</summary>
+public sealed class RingingReport
+{
+    public required Guid CallId { get; init; }
+
+    public required Guid DeviceId { get; init; }
+
+    public required DateTimeOffset At { get; init; }
+}
+
+/// <summary>Recognizes a start that a device sends again because it got no answer.</summary>
+public sealed class StartRequest
+{
+    public required Guid DeviceId { get; init; }
+
+    /// <summary>Chosen by the device.</summary>
+    public required Guid RequestId { get; init; }
+
+    public required Guid CallId { get; init; }
+
+    public required Guid RecipientId { get; init; }
+
+    public required CallType Type { get; init; }
+
+    public Guid? EndedCallId { get; init; }
+}

@@ -1,0 +1,343 @@
+using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace Meety.Nexus.Server.Calls;
+
+/// <param name="RequestId">The same for every repetition of one attempt.</param>
+/// <param name="Recipient">Who is called.</param>
+/// <param name="Type">What the caller has in mind. It switches nothing on.</param>
+/// <param name="EndCall">A call of the own user that was forgotten and shall end first.</param>
+public sealed record StartOrder(Guid RequestId, Guid Recipient, CallType Type, Guid? EndCall);
+
+public enum CallOutcome
+{
+    Done,
+
+    /// <summary>There is no such call for this user.</summary>
+    UnknownCall,
+
+    /// <summary>Something else was first.</summary>
+    Refused,
+
+    UnknownUser,
+
+    /// <summary>The own user is in a call.</summary>
+    InACall,
+
+    /// <summary>The request ID was used for something else.</summary>
+    RequestIdReused,
+}
+
+/// <param name="Outcome">What became of the action.</param>
+/// <param name="Situation">The own user afterwards.</param>
+/// <param name="Call">The call the action was about, also if it has ended.</param>
+public sealed record CallResult(CallOutcome Outcome, Situation? Situation = null, CallView? Call = null);
+
+/// <summary>The only place that writes calls. Every change locks both people, applies a passed
+/// deadline, asks <see cref="CallRules"/> and saves.</summary>
+public sealed partial class CallService(
+    Changes changes, IDbContextFactory<NexusDbContext> contexts, IOptions<CallOptions> options, TimeProvider time, ILogger<CallService> logger)
+{
+    /// <summary>A start that is repeated later than this after the end of its call is a new one.</summary>
+    private static readonly TimeSpan RequestIdLifetime = TimeSpan.FromMinutes(10);
+
+    public Task<CallResult> StartAsync(SignedInDevice device, StartOrder order, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        ArgumentNullException.ThrowIfNull(order);
+        Guid id = Guid.NewGuid();
+        return RunAsync([device.User.Id, order.Recipient], async work =>
+        {
+            await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
+            (CallOutcome outcome, Guid? call) = await StartAsync(work, device, order, id).ConfigureAwait(false);
+            return await ResultAsync(work, device, outcome, call).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    public Task<CallResult> ActAsync(SignedInDevice device, Guid callId, CallAction action, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        return RunAsync([me], async work =>
+        {
+            await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
+            await CurrentAsync(work, me).ConfigureAwait(false); // The answer also contains the present call, which can be another one.
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call || (call.CallerId != me && call.RecipientId != me))
+            {
+                return new CallResult(CallOutcome.UnknownCall);
+            }
+
+            (CallProgress next, Verdict verdict) = CallRules.Apply(
+                Progress(call), action, call.CallerId == me ? CallRole.Caller : CallRole.Recipient, device.DeviceId, work.Change.Now, options.Value);
+            if (verdict is Verdict.Done)
+            {
+                await SaveAsync(work, call, next).ConfigureAwait(false);
+            }
+
+            if (action is CallAction.ReportRinging && verdict is not Verdict.Refused)
+            {
+                await SaveReportAsync(work, call.Id, device.DeviceId).ConfigureAwait(false);
+            }
+
+            return await ResultAsync(work, device, verdict is Verdict.Refused ? CallOutcome.Refused : CallOutcome.Done, call.Id).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    /// <summary>What a device shows. A passed deadline is applied first, so nobody reads a state that
+    /// is over.</summary>
+    public async Task<Situation> SituationAsync(SignedInDevice device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        while (true)
+        {
+            Situation situation = await ReadAsync(
+                database => database.SituationAsync(device.User.Id, device.DeviceId, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (situation.Current is not { } call || !IsOver(call))
+            {
+                return situation;
+            }
+
+            await ApplyDeadlineAsync(call.Id, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <returns><c>null</c> if the user does not take part in such a call.</returns>
+    public async Task<CallView?> FindAsync(SignedInDevice device, Guid callId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        while (true)
+        {
+            CallView? call = await ReadAsync(
+                database => database.CallAsync(callId, device.User.Id, device.DeviceId, cancellationToken), cancellationToken).ConfigureAwait(false);
+            if (call is null || !IsOver(call))
+            {
+                return call;
+            }
+
+            await ApplyDeadlineAsync(callId, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Calls whose time is over, oldest first.</summary>
+    internal Task<List<Guid>> OverdueAsync(int limit, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        return ReadAsync(
+            database => database.Calls.Where(call => call.Deadline <= now).OrderBy(call => call.Deadline).Select(call => call.Id).Take(limit).ToListAsync(cancellationToken),
+            cancellationToken);
+    }
+
+    internal Task ApplyDeadlineAsync(Guid callId, CancellationToken cancellationToken) =>
+        RunAsync([], async work => await LoadAsync(work, callId).ConfigureAwait(false) is not null, cancellationToken);
+
+    private async Task<(CallOutcome Outcome, Guid? Call)> StartAsync(Work work, SignedInDevice device, StartOrder order, Guid id)
+    {
+        NexusDbContext database = work.Change.Database;
+        Guid me = device.User.Id;
+        Call? current = await CurrentAsync(work, me).ConfigureAwait(false); // First: also a repetition must not answer with a call that is over.
+        if (await KnownRequestAsync(work, device.DeviceId, order.RequestId).ConfigureAwait(false) is { } known)
+        {
+            return known.RecipientId == order.Recipient && known.Type == order.Type && known.EndedCallId == order.EndCall
+                ? (CallOutcome.Done, known.CallId)
+                : (CallOutcome.RequestIdReused, null);
+        }
+
+        if (order.Recipient == me
+            || !await database.Users.AnyAsync(user => user.Id == order.Recipient && !user.Disabled, CancellationToken.None).ConfigureAwait(false))
+        {
+            return (CallOutcome.UnknownUser, null);
+        }
+
+        if (current is not null)
+        {
+            if (current.Id == order.EndCall && current.State is CallState.Ready)
+            {
+                (CallProgress ended, _) = CallRules.Apply(
+                    Progress(current), CallAction.HangUp, current.CallerId == me ? CallRole.Caller : CallRole.Recipient, device.DeviceId, work.Change.Now, options.Value);
+                await SaveAsync(work, current, ended).ConfigureAwait(false);
+            }
+            else if (current.CallerId == order.Recipient && current.Type == order.Type && current.State is (CallState.Connecting or CallState.Ringing))
+            {
+                // Both call each other: the second call answers the first.
+                (CallProgress accepted, _) = CallRules.Apply(Progress(current), CallAction.Accept, CallRole.Recipient, device.DeviceId, work.Change.Now, options.Value);
+                await SaveAsync(work, current, accepted).ConfigureAwait(false);
+                Remember(current.Id);
+                return (CallOutcome.Done, current.Id);
+            }
+            else
+            {
+                return (CallOutcome.InACall, null);
+            }
+        }
+
+        bool busy = await CurrentAsync(work, order.Recipient).ConfigureAwait(false) is not null;
+        CallProgress progress = busy ? CallRules.NewBusy(work.Change.Now) : CallRules.New(work.Change.Now, options.Value);
+        database.Calls.Add(new Call
+        {
+            Id = id,
+            Type = order.Type,
+            CallerId = me,
+            RecipientId = order.Recipient,
+            State = progress.State,
+            Version = progress.Version,
+            CreatedAt = work.Change.Now,
+            Deadline = progress.Deadline,
+            EndedAt = progress.EndedAt,
+            CallingDeviceId = busy ? null : device.DeviceId,
+        });
+        if (!busy)
+        {
+            database.ActiveCalls.Add(new ActiveCall { UserId = me, CallId = id });
+            database.ActiveCalls.Add(new ActiveCall { UserId = order.Recipient, CallId = id });
+        }
+
+        Remember(id);
+        await work.ChangedAsync(id, progress.State, me, order.Recipient).ConfigureAwait(false);
+        return (CallOutcome.Done, id);
+
+        void Remember(Guid call) => database.StartRequests.Add(new StartRequest
+        {
+            DeviceId = device.DeviceId,
+            RequestId = order.RequestId,
+            CallId = call,
+            RecipientId = order.Recipient,
+            Type = order.Type,
+            EndedCallId = order.EndCall,
+        });
+    }
+
+    private static async Task<StartRequest?> KnownRequestAsync(Work work, Guid device, Guid requestId)
+    {
+        NexusDbContext database = work.Change.Database;
+        StartRequest? known = await database.StartRequests
+            .SingleOrDefaultAsync(row => row.DeviceId == device && row.RequestId == requestId, CancellationToken.None).ConfigureAwait(false);
+        if (known is null)
+        {
+            return null;
+        }
+
+        DateTimeOffset forgotten = work.Change.Now - RequestIdLifetime;
+        if (!await database.Calls.AnyAsync(call => call.Id == known.CallId && call.EndedAt <= forgotten, CancellationToken.None).ConfigureAwait(false))
+        {
+            return known;
+        }
+
+        database.StartRequests.Remove(known);
+        await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        return null;
+    }
+
+    private static async Task SaveReportAsync(Work work, Guid call, Guid device)
+    {
+        if (!await work.Change.Database.RingingReports.AnyAsync(row => row.CallId == call && row.DeviceId == device, CancellationToken.None).ConfigureAwait(false))
+        {
+            work.Change.Database.RingingReports.Add(new RingingReport { CallId = call, DeviceId = device, At = work.Change.Now });
+        }
+    }
+
+    /// <returns>The call that keeps the user busy, after applying a passed deadline.</returns>
+    private static async Task<Call?> CurrentAsync(Work work, Guid user)
+    {
+        Guid id = await work.Change.Database.ActiveCalls
+            .Where(active => active.UserId == user).Select(active => active.CallId)
+            .SingleOrDefaultAsync(CancellationToken.None).ConfigureAwait(false);
+        return id == Guid.Empty || await LoadAsync(work, id).ConfigureAwait(false) is not { } call || CallRules.IsFinal(call.State) ? null : call;
+    }
+
+    /// <summary>Loads a call with both people locked and applies a passed deadline.</summary>
+    private static async Task<Call?> LoadAsync(Work work, Guid id)
+    {
+        Call? call = await work.Change.Database.Calls.SingleOrDefaultAsync(row => row.Id == id, CancellationToken.None).ConfigureAwait(false);
+        if (call is null)
+        {
+            return null;
+        }
+
+        work.Change.RequireLocked(call.CallerId, call.RecipientId);
+        CallProgress progress = Progress(call);
+        CallProgress now = CallRules.AtTime(progress, work.Change.Now);
+        if (now != progress)
+        {
+            await SaveAsync(work, call, now).ConfigureAwait(false);
+        }
+
+        return call;
+    }
+
+    private static CallProgress Progress(Call call) => new(call.State, call.Version, call.Deadline)
+    {
+        AcceptingDevice = call.AcceptingDeviceId,
+        AcceptedAt = call.AcceptedAt,
+        EndedAt = call.EndedAt,
+    };
+
+    private static async Task SaveAsync(Work work, Call call, CallProgress next)
+    {
+        (call.State, call.Version, call.Deadline) = (next.State, next.Version, next.Deadline);
+        (call.AcceptingDeviceId, call.AcceptedAt, call.EndedAt) = (next.AcceptingDevice, next.AcceptedAt, next.EndedAt);
+        if (next.IsFinal)
+        {
+            call.CallingDeviceId = null;
+            NexusDbContext database = work.Change.Database;
+            await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.ActiveCalls.Where(active => active.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await database.RingingReports.Where(report => report.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
+        await work.ChangedAsync(call.Id, next.State, call.CallerId, call.RecipientId).ConfigureAwait(false);
+    }
+
+    private static async Task<CallResult> ResultAsync(Work work, SignedInDevice device, CallOutcome outcome, Guid? call)
+    {
+        NexusDbContext database = work.Change.Database;
+        await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+        return new CallResult(
+            outcome,
+            await database.SituationAsync(device.User.Id, device.DeviceId, CancellationToken.None).ConfigureAwait(false),
+            call is { } id ? await database.CallAsync(id, device.User.Id, device.DeviceId, CancellationToken.None).ConfigureAwait(false) : null);
+    }
+
+    private bool IsOver(CallView call) => call.Deadline <= time.GetUtcNow();
+
+    private async Task<T> ReadAsync<T>(Func<NexusDbContext, Task<T>> read, CancellationToken cancellationToken)
+    {
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            return await read(database).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Work, Task<T>> work, CancellationToken cancellationToken)
+    {
+        Work? done = null;
+        T result = await changes.RunAsync(users, change => work(done = new Work(change)), cancellationToken).ConfigureAwait(false);
+        foreach ((Guid call, CallState state) in done!.Changed)
+        {
+            CallChanged(logger, call, state);
+        }
+
+        return result;
+    }
+
+    /// <summary>One run of a change, with what it has changed so far.</summary>
+    private sealed class Work(Change change)
+    {
+        public Change Change { get; } = change;
+
+        public List<(Guid Call, CallState State)> Changed { get; } = [];
+
+        /// <summary>Both people get a new revision, so that their clients know to look again.</summary>
+        public async Task ChangedAsync(Guid call, CallState state, params Guid[] people)
+        {
+            Changed.Add((call, state));
+            await Change.Database.Users.Where(user => people.Contains(user.Id))
+                .ExecuteUpdateAsync(set => set.SetProperty(user => user.Revision, user => user.Revision + 1), CancellationToken.None).ConfigureAwait(false);
+        }
+    }
+
+    [LoggerMessage(EventId = 3000, Level = LogLevel.Information, Message = "Call {CallId} is now {State}")]
+    private static partial void CallChanged(ILogger logger, Guid callId, CallState state);
+}

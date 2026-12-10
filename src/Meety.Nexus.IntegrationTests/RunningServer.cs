@@ -31,7 +31,7 @@ public sealed class RunningServer : IAsyncDisposable
     {
         _app = app;
         SocketPath = socketPath;
-        _client = new HttpClient { BaseAddress = new Uri(app.Urls.Single(url => !url.Contains("unix:", StringComparison.Ordinal))) };
+        _client = new HttpClient { BaseAddress = new Uri(app.Urls.First(url => !url.Contains("unix:", StringComparison.Ordinal))) };
     }
 
     public Changes Changes => _app.Services.GetRequiredService<Changes>();
@@ -66,7 +66,15 @@ public sealed class RunningServer : IAsyncDisposable
             configure?.Invoke(builder);
         });
         map?.Invoke(app);
-        await app.StartAsync();
+        try
+        {
+            await app.StartAsync();
+        }
+        catch (OperationCanceledException) when (app.Lifetime.ApplicationStopping.IsCancellationRequested)
+        {
+            // It had a reason to stop before it had started completely. The test asks for the reason.
+        }
+
         return new RunningServer(app, app.Configuration["Nexus:Admin:SocketPath"]!);
     }
 

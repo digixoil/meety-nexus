@@ -115,6 +115,11 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:Accounts:CodeHours` | How long a code from the operator is valid. Default 24 |
 | `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
 | `Nexus:Accounts:SearchesPerMinute` | Searches per user. Default 60 |
+| `Nexus:Calls:ConnectingSeconds` | Time for a device to report that it rings. Default 20 |
+| `Nexus:Calls:RingingSeconds` | Time to answer. Default 45 |
+| `Nexus:Calls:ProvisioningSeconds` | Time to create the meeting. Default 30 |
+| `Nexus:Calls:ReadyMinutes` | After this time a call ends by itself; the meeting does not. Default 120 |
+| `Nexus:Calls:StartsPerMinute` | Calls that a user may start. Default 10 |
 
 As environment variables, write two underscores instead of the colon:
 `Nexus__Database__ConnectionString`.

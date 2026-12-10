@@ -1,6 +1,9 @@
 using System.Net;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Storage;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Npgsql;
 
 namespace Meety.Nexus.IntegrationTests;
@@ -206,6 +209,33 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
 
         Directory.Delete(folder, recursive: true);
         Assert.Equal(ExitCodes.SchemaMismatch, code);
+    }
+
+    [Fact]
+    public async Task RunAsync_HasToStopWhileItStarts_EndsWithTheReason()
+    {
+        string folder = Directory.CreateTempSubdirectory("nexus-").FullName;
+        WebApplication app = NexusServer.Create(
+            ["--urls=http://127.0.0.1:0", $"--Nexus:Database:ConnectionString={await postgres.CreateDatabaseAsync()}",
+             "--Nexus:PublicBaseUrl=https://nexus.test", $"--Nexus:Admin:SocketPath={folder}/admin.sock"],
+            builder => builder.Services.Insert(0, ServiceDescriptor.Singleton<IHostedService, StopsAtOnce>()));
+        await using (app)
+        {
+            Assert.Equal(ExitCodes.SchemaMismatch, await NexusServer.RunAsync(app));
+        }
+
+        Directory.Delete(folder, recursive: true);
+    }
+
+    private sealed class StopsAtOnce(ServerExit exit) : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken)
+        {
+            exit.Stop(ExitCodes.SchemaMismatch);
+            return Task.CompletedTask;
+        }
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     /// <summary>Ends the connection that holds the instance lock, as a broken network would.</summary>

@@ -1,5 +1,6 @@
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.AdminApi;
+using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
@@ -46,6 +47,7 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<NexusOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AdminOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AccountOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<CallOptions>>().Value;
                 }
             }
             catch (OptionsValidationException refused)
@@ -60,19 +62,31 @@ public static partial class NexusServer
                 return await app.Services.GetRequiredService<DatabaseOwner>().MigrateAsync(CancellationToken.None).ConfigureAwait(false);
             }
 
-            ServerExit exit = app.Services.GetRequiredService<ServerExit>(); // Running disposes the services.
-            try
-            {
-                await app.RunAsync().ConfigureAwait(false);
-            }
-            catch (LocalSocketException refused)
-            {
-                SocketRefused(app.Logger, refused.Message);
-                return refused.ExitCode;
-            }
-
-            return exit.Code;
+            return await RunAsync(app).ConfigureAwait(false);
         }
+    }
+
+    /// <returns>The exit code, also if the server has to stop before it has started completely.</returns>
+    internal static async Task<int> RunAsync(WebApplication app)
+    {
+        // Running disposes the services.
+        ServerExit exit = app.Services.GetRequiredService<ServerExit>();
+        CancellationToken stopping = app.Lifetime.ApplicationStopping;
+        try
+        {
+            await app.RunAsync().ConfigureAwait(false);
+        }
+        catch (LocalSocketException refused)
+        {
+            SocketRefused(app.Logger, refused.Message);
+            return refused.ExitCode;
+        }
+        catch (OperationCanceledException) when (stopping.IsCancellationRequested)
+        {
+            // The start was cut off. That is no failure of its own.
+        }
+
+        return exit.Code;
     }
 
     /// <summary>Builds the server; tests replace settings and services with <paramref name="configure"/>.</summary>
@@ -86,6 +100,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<IValidateOptions<AdminOptions>, AdminOptionsValidator>();
         builder.Services.AddOptions<AdminOptions>().Bind(builder.Configuration.GetSection(AdminOptions.SectionName));
         builder.Services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.SectionName)).ValidateDataAnnotations();
+        builder.Services.AddOptions<CallOptions>().Bind(builder.Configuration.GetSection(CallOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddSingleton<PublicAddress>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<ServerExit>();
@@ -97,6 +112,8 @@ public static partial class NexusServer
         builder.Services.AddNexusStorage();
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
         builder.Services.AddSingleton<AccountService>();
+        builder.Services.AddSingleton<CallService>();
+        builder.Services.AddHostedService<DeadlineTimer>();
         builder.Services.AddAuthentication(DeviceSignIn.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, DeviceSignIn>(DeviceSignIn.SchemeName, null)
             .AddScheme<AuthenticationSchemeOptions, LocalOperatorSignIn>(LocalOperatorSignIn.SchemeName, null);
