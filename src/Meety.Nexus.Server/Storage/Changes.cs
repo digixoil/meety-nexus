@@ -1,0 +1,252 @@
+using System.Data;
+using System.Data.Common;
+using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+
+namespace Meety.Nexus.Server.Storage;
+
+/// <summary>One running change: the database inside its transaction and the users whose rows are
+/// locked.</summary>
+public sealed class Change
+{
+    private readonly IReadOnlySet<Guid> _locked;
+
+    internal Change(NexusDbContext database, IReadOnlySet<Guid> locked, DateTimeOffset now)
+    {
+        Database = database;
+        _locked = locked;
+        Now = now;
+    }
+
+    public NexusDbContext Database { get; }
+
+    /// <summary>The time of the change, taken after waiting for the locks. Somebody who waited past
+    /// a deadline is therefore too late.</summary>
+    public DateTimeOffset Now { get; }
+
+    /// <summary>Call this as soon as another user turns out to be involved, before deciding
+    /// anything. If that user is not locked yet, the change begins again with all of them.</summary>
+    public void RequireLocked(params ReadOnlySpan<Guid> users)
+    {
+        foreach (Guid user in users)
+        {
+            if (!_locked.Contains(user))
+            {
+                throw new MoreUsersInvolvedException(users.ToArray());
+            }
+        }
+    }
+}
+
+internal sealed class MoreUsersInvolvedException(Guid[] users) : Exception("More users are involved than were locked.")
+{
+    public Guid[] Users { get; } = users;
+}
+
+/// <summary>
+/// The only way to change data. Each change is one short transaction that
+/// <list type="number">
+/// <item>proves that this server owns the database, and keeps another from taking over meanwhile;</item>
+/// <item>locks the rows of the users involved, in the order of their IDs;</item>
+/// <item>takes the time, does the work and commits.</item>
+/// </list>
+/// The work may run more than once. It must not have effects outside the database, must not wait
+/// for anything else, and reads everything it decides on through <see cref="Change.Database"/>.
+/// </summary>
+public sealed partial class Changes(
+    IDbContextFactory<NexusDbContext> contexts,
+    NpgsqlDataSource connections,
+    DatabaseOwner owner,
+    DatabaseOwnerTimes times,
+    TimeProvider time,
+    ILogger<Changes> logger)
+{
+    private const int MaxAttempts = 3;
+    private const int MaxWidenings = 3;
+
+    /// <param name="users">The users involved as far as they are known; see <see cref="Change.RequireLocked"/>.</param>
+    /// <param name="work">Decides and changes. Saving and committing happen afterwards.</param>
+    /// <param name="cancellationToken">Counts only until the transaction begins. After that the
+    /// change is completed, even if the caller has gone.</param>
+    /// <exception cref="ChangeRefusedException">Nothing was changed.</exception>
+    /// <exception cref="ChangeUncertainException">The result is unknown.</exception>
+    public async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Change, Task<T>> work, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(users);
+        ArgumentNullException.ThrowIfNull(work);
+        HashSet<Guid> involved = [.. users];
+        int attempt = 1;
+        int widenings = 0;
+        while (true)
+        {
+            try
+            {
+                return await RunOnceAsync(involved, work, cancellationToken).ConfigureAwait(false);
+            }
+            catch (MoreUsersInvolvedException more) when (widenings < MaxWidenings)
+            {
+                widenings++;
+                involved.UnionWith(more.Users);
+            }
+            catch (MoreUsersInvolvedException more)
+            {
+                throw new ChangeRefusedException(ChangeRefusal.Busy, more);
+            }
+            catch (Exception exception) when (exception is not (ChangeRefusedException or ChangeUncertainException)
+                && DatabaseFailures.Classify(exception) is not DatabaseFailure.None)
+            {
+                DatabaseFailure failure = DatabaseFailures.Classify(exception);
+                bool repeat = failure is DatabaseFailure.Conflict or DatabaseFailure.ConnectionLost;
+                if (!repeat || attempt == MaxAttempts)
+                {
+                    throw new ChangeRefusedException(
+                        failure is DatabaseFailure.Conflict or DatabaseFailure.LockTimeout ? ChangeRefusal.Busy : ChangeRefusal.DatabaseUnavailable,
+                        exception);
+                }
+
+                Repeating(logger, failure, attempt);
+                await Task.Delay(TimeSpan.FromMilliseconds((100 * attempt) + Random.Shared.Next(50)), CancellationToken.None).ConfigureAwait(false);
+                attempt++;
+            }
+        }
+    }
+
+    private async Task<T> RunOnceAsync<T>(HashSet<Guid> involved, Func<Change, Task<T>> work, CancellationToken cancellationToken)
+    {
+        Ownership ownership = owner.Current ?? throw new ChangeRefusedException(ChangeRefusal.NotOwner);
+        string transactionId;
+        T result;
+        Exception broken;
+
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            await database.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+
+            // From here on nothing can be cancelled by the caller.
+            IDbContextTransaction transaction = await database.Database
+                .BeginTransactionAsync(IsolationLevel.ReadCommitted, CancellationToken.None)
+                .ConfigureAwait(false);
+            await using (transaction.ConfigureAwait(false))
+            {
+                transactionId = await ProveOwnershipAsync(database, transaction, ownership).ConfigureAwait(false);
+                if (involved.Count > 0)
+                {
+                    Guid[] ids = [.. involved];
+                    await database.Database
+                        .ExecuteSqlAsync($"SELECT 1 FROM users WHERE id = ANY ({ids}) ORDER BY id FOR NO KEY UPDATE", CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+
+                Change change = new(database, involved, time.GetUtcNow().ToStoredPrecision());
+                result = await work(change).ConfigureAwait(false);
+                await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
+                    return result;
+                }
+                catch (Exception exception) when (DatabaseFailures.LeavesCommitOpen(exception))
+                {
+                    broken = exception;
+                }
+            }
+        }
+
+        // Here the broken connection is closed, so PostgreSQL ends the transaction if it is still open.
+        switch (await AskForResultAsync(transactionId).ConfigureAwait(false))
+        {
+            case true:
+                CommitConfirmed(logger);
+                return result;
+            case false:
+                throw broken; // Rolled back: the same as losing the connection before the commit.
+            default:
+                ResultUnknown(logger, broken);
+                throw new ChangeUncertainException(broken);
+        }
+    }
+
+    /// <summary>Holds a shared lock on the owner's row until the end of the transaction. A new owner
+    /// has to change that row, so it waits for this change; afterwards the check fails here.</summary>
+    /// <returns>The ID under which PostgreSQL can tell the result later.</returns>
+    private async Task<string> ProveOwnershipAsync(NexusDbContext database, IDbContextTransaction transaction, Ownership ownership)
+    {
+        DbCommand command = database.Database.GetDbConnection().CreateCommand();
+        await using (command.ConfigureAwait(false))
+        {
+            command.Transaction = transaction.GetDbTransaction();
+            command.CommandText = "SELECT owner, pg_current_xact_id()::text FROM instance WHERE id = 1 FOR SHARE";
+            DbDataReader reader = await command.ExecuteReaderAsync(CancellationToken.None).ConfigureAwait(false);
+            await using (reader.ConfigureAwait(false))
+            {
+                if (await reader.ReadAsync(CancellationToken.None).ConfigureAwait(false) && reader.GetGuid(0) == ownership.Id)
+                {
+                    return reader.GetString(1);
+                }
+            }
+        }
+
+        owner.Doubt(ownership);
+        throw new ChangeRefusedException(ChangeRefusal.NotOwner);
+    }
+
+    /// <returns><c>true</c> committed, <c>false</c> rolled back, <c>null</c> unknown.</returns>
+    private async Task<bool?> AskForResultAsync(string transactionId)
+    {
+        long started = Stopwatch.GetTimestamp();
+        do
+        {
+            try
+            {
+                NpgsqlCommand command = connections.CreateCommand("SELECT pg_xact_status($1::xid8)");
+                await using (command.ConfigureAwait(false))
+                {
+                    command.Parameters.Add(new NpgsqlParameter<string> { TypedValue = transactionId });
+                    switch (await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false) as string)
+                    {
+                        case "committed":
+                            return true;
+                        case "aborted":
+                            return false;
+                        case "in progress":
+                            break;
+                        default:
+                            return null;
+                    }
+                }
+            }
+            catch (NpgsqlException exception) when (DatabaseFailures.Classify(exception) is not DatabaseFailure.None)
+            {
+                // Not reachable yet.
+            }
+            catch (PostgresException)
+            {
+                return null; // For example an ID from the future: a different database answers.
+            }
+
+            await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken.None).ConfigureAwait(false);
+        }
+        while (Stopwatch.GetElapsedTime(started) < times.AskForResult);
+
+        return null;
+    }
+
+    [LoggerMessage(EventId = 1100, Level = LogLevel.Information, Message = "Repeating a change after {Failure} (attempt {Attempt})")]
+    private static partial void Repeating(ILogger logger, DatabaseFailure failure, int attempt);
+
+    [LoggerMessage(EventId = 1101, Level = LogLevel.Information, Message = "The connection was lost during a commit; the database confirms that the change was saved")]
+    private static partial void CommitConfirmed(ILogger logger);
+
+    [LoggerMessage(EventId = 1102, Level = LogLevel.Error, Message = "The connection was lost during a commit, and the result is unknown")]
+    private static partial void ResultUnknown(ILogger logger, Exception exception);
+}
+
+internal static class StoredTime
+{
+    /// <summary>Milliseconds, so that a saved and a calculated time are equal.</summary>
+    public static DateTimeOffset ToStoredPrecision(this DateTimeOffset value) =>
+        new(value.UtcTicks - (value.UtcTicks % TimeSpan.TicksPerMillisecond), TimeSpan.Zero);
+}

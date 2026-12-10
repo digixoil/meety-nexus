@@ -1,0 +1,94 @@
+using System.Net;
+using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Storage;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
+namespace Meety.Nexus.IntegrationTests;
+
+/// <summary>The real server on a free port, with short waiting times.</summary>
+public sealed class RunningServer : IAsyncDisposable
+{
+    public static readonly DatabaseOwnerTimes ShortTimes = new()
+    {
+        DatabaseAtStart = TimeSpan.FromSeconds(5),
+        OtherInstance = TimeSpan.FromSeconds(1),
+        Check = TimeSpan.FromMilliseconds(200),
+        Retry = TimeSpan.FromMilliseconds(100),
+        AskForResult = TimeSpan.FromSeconds(2),
+    };
+
+    private readonly WebApplication _app;
+    private readonly HttpClient _client;
+
+    private RunningServer(WebApplication app)
+    {
+        _app = app;
+        _client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+    }
+
+    public Changes Changes => _app.Services.GetRequiredService<Changes>();
+
+    public DatabaseOwner Owner => _app.Services.GetRequiredService<DatabaseOwner>();
+
+    public int ExitCode => _app.Services.GetRequiredService<ServerExit>().Code;
+
+    public HttpClient Client => _client;
+
+    /// <summary>Starts without waiting for the database.</summary>
+    public static async Task<RunningServer> StartAsync(string connectionString, DatabaseOwnerTimes? times = null, bool migrate = true)
+    {
+        WebApplication app = NexusServer.Create([], builder =>
+        {
+            builder.WebHost.UseUrls("http://127.0.0.1:0");
+            builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Nexus:Database:ConnectionString"] = connectionString,
+                ["Nexus:Database:MigrateAtStart"] = migrate.ToString(),
+            });
+            builder.Services.AddSingleton(times ?? ShortTimes);
+        });
+        await app.StartAsync();
+        return new RunningServer(app);
+    }
+
+    public static async Task<RunningServer> StartReadyAsync(string connectionString, DatabaseOwnerTimes? times = null)
+    {
+        RunningServer server = await StartAsync(connectionString, times);
+        await server.UntilAsync(() => server.Owner.Current is not null);
+        return server;
+    }
+
+    public async Task<HttpStatusCode> StatusAsync(string path)
+    {
+        using HttpResponseMessage response = await _client.GetAsync(new Uri(path, UriKind.Relative));
+        return response.StatusCode;
+    }
+
+    public async Task UntilAsync(Func<bool> condition)
+    {
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
+        while (!condition())
+        {
+            Assert.False(limit.IsCancellationRequested, $"Did not happen in time (exit code {ExitCode}).");
+            await Task.Delay(20);
+        }
+    }
+
+    /// <summary>Waits until the server has stopped by itself.</summary>
+    public async Task<int> UntilStoppedAsync()
+    {
+        await _app.WaitForShutdownAsync().WaitAsync(TimeSpan.FromSeconds(20));
+        return ExitCode;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _client.Dispose();
+        await _app.StopAsync();
+        await _app.DisposeAsync();
+    }
+}

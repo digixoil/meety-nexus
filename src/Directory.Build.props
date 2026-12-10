@@ -1,0 +1,55 @@
+<Project>
+  <!--
+    Shared build settings for every project under src/. Single source of the product version.
+    The release tag v<Version> must equal `dotnet msbuild Meety.Nexus.Server -getProperty:Version`
+    (checked by ci/check-version.sh in tag pipelines).
+  -->
+
+  <!-- Target framework: projects opt in with <TargetFramework>$(AppTargetFramework)</TargetFramework>. -->
+  <PropertyGroup>
+    <AppTargetFramework>net10.0</AppTargetFramework>
+  </PropertyGroup>
+
+  <!-- Product version (SemVer). The suffix is empty for releases. -->
+  <PropertyGroup>
+    <VersionPrefix>0.1.0</VersionPrefix>
+    <VersionSuffix>dev</VersionSuffix>
+    <AssemblyVersion>$(VersionPrefix)</AssemblyVersion>
+    <FileVersion>$(VersionPrefix)</FileVersion>
+    <Product>Meety Nexus</Product>
+    <Company>Meety Nexus contributors</Company>
+    <Authors>Meety Nexus contributors</Authors>
+    <Copyright>Copyright (c) 2026 Meety Nexus contributors</Copyright>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+
+  <!-- Compiler and build settings. -->
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- CS1591: public members of an application need no XML docs. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <IncludeSourceRevisionInInformationalVersion>true</IncludeSourceRevisionInInformationalVersion>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
+    <IsPackable>false</IsPackable>
+    <!-- Marker checked by Directory.Build.targets. -->
+    <RepoBuildPropsImported>true</RepoBuildPropsImported>
+  </PropertyGroup>
+
+  <!-- Build identity: CI passes -p:SourceRevisionId=<sha> -p:SourceBranch=<branch>
+       -p:RepositoryUrl=<url> (the Docker build has no .git directory). -->
+  <ItemGroup>
+    <AssemblyMetadata Include="SourceRevisionId" Value="$(SourceRevisionId)" Condition="'$(SourceRevisionId)' != ''" />
+    <AssemblyMetadata Include="SourceBranch" Value="$(SourceBranch)" Condition="'$(SourceBranch)' != ''" />
+    <AssemblyMetadata Include="RepositoryUrl" Value="$(RepositoryUrl)" Condition="'$(RepositoryUrl)' != ''" />
+  </ItemGroup>
+</Project>

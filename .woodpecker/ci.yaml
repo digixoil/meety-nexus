@@ -1,0 +1,28 @@
+# Quality gates on every push, pull request and tag; the same script as for local development.
+# ($$ is a literal $: Woodpecker substitutes ${NAME} itself.)
+when:
+  - event: [push, pull_request, tag, manual]
+
+# For the server tests; steps have no Docker. Same image as PostgresServer.cs, test-only password.
+services:
+  postgres:
+    image: postgres:18.7
+    environment:
+      POSTGRES_PASSWORD: it-password
+
+steps:
+  dotnet:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    depends_on: []
+    environment:
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+      NEXUS_IT_POSTGRES: Host=postgres;Database=postgres;Username=postgres;Password=it-password
+    commands:
+      - bash ci/gates.sh dotnet "$${CI_COMMIT_BRANCH}" "$${CI_REPO_URL}"
+
+  web:
+    image: node:24.19.0-slim
+    depends_on: []
+    commands:
+      - bash ci/gates.sh web
