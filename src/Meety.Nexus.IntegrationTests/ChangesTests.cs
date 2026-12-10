@@ -144,6 +144,25 @@ public sealed class ChangesTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task RunAsync_CallerGoesAwayBeforeItBeginsAgain_IsSavedAllTheSame()
+    {
+        string connection = await postgres.CreateDatabaseAsync();
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection);
+        Guid alice = await AddUserAsync(server, "alice");
+        Guid bob = await AddUserAsync(server, "bob");
+        using CancellationTokenSource caller = new();
+
+        await server.Changes.RunAsync([bob], async change =>
+        {
+            await caller.CancelAsync();
+            change.RequireLocked(alice);
+            return await RaiseRevisionAsync(change, alice);
+        }, caller.Token);
+
+        Assert.Equal(1, await PostgresServer.ReadAsync<decimal>(connection, "SELECT sum(revision) FROM users"));
+    }
+
+    [Fact]
     public async Task RunAsync_ConnectionBreaksBeforeTheCommit_IsRepeatedOnce()
     {
         string connection = await postgres.CreateDatabaseAsync();

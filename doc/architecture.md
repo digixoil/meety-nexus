@@ -223,8 +223,9 @@ transaction:
 
 The row of a user is the lock for everything that belongs to that user.
 
-**Cancelling.** A request can cancel a change only before the transaction
-begins. After that it is completed, even if the client has gone.
+**Cancelling.** A request can cancel a change only before its first
+transaction begins. After that it is completed, even if the client has gone
+and the change has to begin again.
 
 **When something goes wrong:**
 

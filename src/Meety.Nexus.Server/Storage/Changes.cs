@@ -88,8 +88,8 @@ public sealed partial class Changes(
 
     /// <param name="users">The users involved as far as they are known; see <see cref="Change.RequireLocked"/>.</param>
     /// <param name="work">Decides and changes. Saving and committing happen afterwards.</param>
-    /// <param name="cancellationToken">Counts only until the transaction begins. After that the
-    /// change is completed, even if the caller has gone.</param>
+    /// <param name="cancellationToken">Counts only until the first transaction begins. After that the
+    /// change is completed, even if the caller has gone and the change has to begin again.</param>
     /// <exception cref="ChangeRefusedException">Nothing was changed.</exception>
     /// <exception cref="ChangeUncertainException">The result is unknown.</exception>
     public async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Change, Task<T>> work, CancellationToken cancellationToken)
@@ -109,6 +109,7 @@ public sealed partial class Changes(
             {
                 widenings++;
                 involved.UnionWith(more.Users);
+                cancellationToken = CancellationToken.None; // It has begun.
             }
             catch (MoreUsersInvolvedException more)
             {
@@ -129,6 +130,7 @@ public sealed partial class Changes(
                 Repeating(logger, failure, attempt);
                 await Task.Delay(TimeSpan.FromMilliseconds((100 * attempt) + Random.Shared.Next(50)), CancellationToken.None).ConfigureAwait(false);
                 attempt++;
+                cancellationToken = CancellationToken.None;
             }
         }
     }
