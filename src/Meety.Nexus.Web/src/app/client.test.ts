@@ -1,6 +1,8 @@
 import { Api } from '../protocol';
-import { call, FakeServer, settle } from '../test/fakeServer';
-import { Client, type Platform } from './client';
+import { call, FakeServer, page, past, settle } from '../test/fakeServer';
+import { Client } from './client';
+import { noHistory } from './history';
+import type { Platform } from './platform';
 
 const alice = { id: 'a', loginName: 'alice', displayName: 'Alice' };
 const signedIn = { device: { id: 'd', name: 'Test' }, user: alice };
@@ -68,6 +70,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     connected: true,
     call: null,
     link: null,
+    history: { ...noHistory, calls: [] },
   });
 });
 
@@ -112,6 +115,7 @@ test('a device that was removed forgets everything', async () => {
     connected: false,
     call: null,
     link: null,
+    history: noHistory,
   });
 });
 
@@ -288,5 +292,147 @@ describe('the page that becomes the meeting', () => {
     expect(pages).toEqual([]);
     await vi.advanceTimersByTimeAsync(1_000);
     expect(pages).toEqual(['left']);
+  });
+});
+
+describe('the history', () => {
+  const history = () => client.getState().history;
+  const ids = () => history().calls?.map(({ id }) => id);
+  const comeBack = async () => {
+    visible = true;
+    listeners.forEach((listener) => listener());
+    await settle();
+  };
+
+  test('is fetched again after every change, but not during a call', async () => {
+    server.history = page(1, [past('a')]);
+    await connect();
+    expect(ids()).toEqual(['a']);
+    expect(server.histories).toEqual(['/calls']);
+
+    await news(2, call('1', 'ringing', 2));
+    await news(3, call('1', 'ready', 4));
+    expect(server.histories).toHaveLength(1);
+    server.history = page(4, [past('1'), past('a')]);
+    await news(4, null);
+    await server.answer({ call: call('1', 'ended', 5, null) });
+    expect(ids()).toEqual(['1', 'a']);
+    expect(server.histories).toHaveLength(2);
+  });
+
+  test('is fetched until that succeeds, and again after a lost connection', async () => {
+    server.history = null;
+    await connect();
+    expect(history().calls).toBeNull();
+    server.history = page(1, [past('a')]);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(ids()).toEqual(['a']);
+
+    const before = server.histories.length;
+    await vi.advanceTimersByTimeAsync(14_000); // The stream is silent; the client opens another one.
+    await server.event('sync');
+    expect(await server.answer({ revision: 1, current: null })).toBe('/calls/current');
+    expect(server.histories.length).toBe(before + 1);
+  });
+
+  test('a missed call is new until somebody has seen the page, and marked until they return', async () => {
+    visible = false;
+    server.history = page(1, [past('a', true)], { newMissed: 1 });
+    await connect();
+    expect(history()).toMatchObject({ unseen: 1, fresh: new Set(['a']) });
+    expect(server.requests).toHaveLength(0);
+
+    await comeBack();
+    expect(server.requests[0]?.content).toEqual({ revision: 1 });
+    server.history = page(2, [past('a')]);
+    expect(await server.answer({ revision: 2, current: null, call: null })).toBe('/calls/seen');
+    const refused = client.clearHistory();
+    await Promise.all([
+      expect(refused).rejects.toMatchObject({ status: 503 }),
+      server.answer({}, 503).then((path) => expect(path).toBe('/calls?revision=2')),
+    ]);
+    await news(2, null);
+    expect(history()).toMatchObject({ unseen: 0, fresh: new Set(['a']) });
+
+    await comeBack();
+    expect(history().fresh.size).toBe(0);
+  });
+
+  test('seen on another device: not marked here', async () => {
+    visible = false;
+    server.history = page(1, [past('a', true)], { newMissed: 1 });
+    await connect();
+    server.history = page(2, [past('a')]);
+    await news(2, null);
+    expect(history()).toMatchObject({ unseen: 0, fresh: new Set() });
+    await comeBack();
+    expect(server.requests).toHaveLength(0);
+  });
+
+  test('older calls stay when new ones come, unless something would be missing', async () => {
+    server.history = page(1, [past('d'), past('c')], { more: true });
+    await connect();
+    server.history = page(1, [past('b'), past('a')]);
+    await client.olderCalls();
+    expect(server.histories.at(-1)).toBe('/calls?before=c');
+    expect([ids(), history().more]).toEqual([['d', 'c', 'b', 'a'], false]);
+
+    server.history = page(2, [past('e'), past('d')], { more: true });
+    await news(2, null);
+    expect([ids(), history().more]).toEqual([['e', 'd', 'c', 'b', 'a'], false]);
+    server.history = page(3, [past('e'), past('d')]); // The others were too old.
+    await news(3, null);
+    expect(ids()).toEqual(['e', 'd']);
+    server.history = page(4, [past('h'), past('g')], { more: true });
+    await news(4, null);
+    expect([ids(), history().more]).toEqual([['h', 'g'], true]);
+    server.history = page(5, []);
+    await news(5, null);
+    expect(ids()).toEqual([]);
+  });
+
+  test('an answer about all calls does not land among the missed ones', async () => {
+    server.history = page(1, [past('b')], { more: true });
+    await connect();
+    let arrive: (late: ReturnType<typeof page>) => void = () => undefined;
+    server.history = new Promise((resolve) => (arrive = resolve));
+    const older = client.olderCalls();
+    server.history = page(1, [past('b')]);
+    client.filterHistory(true);
+    expect(history()).toMatchObject({ missedOnly: true, calls: null });
+    await settle();
+    expect(server.histories.at(-1)).toBe('/calls?missed=true');
+    arrive(page(1, [past('a')]));
+    await older;
+    expect(ids()).toEqual(['b']);
+  });
+
+  test('clearing names what was on the screen', async () => {
+    server.history = page(7, [past('a')]);
+    await connect();
+    const refused = client.clearHistory();
+    server.history = page(8, [past('b'), past('a')]);
+    const type = 'urn:meety-nexus:history-changed';
+    expect(server.requests[0]?.path).toBe('/calls?revision=7');
+    await Promise.all([
+      expect(refused).rejects.toMatchObject({ type }),
+      server.answer({ type, revision: 8, current: null, call: null }, 409),
+    ]);
+    expect(ids()).toEqual(['b', 'a']);
+
+    const cleared = client.clearHistory();
+    server.history = page(9, []);
+    expect(await server.answer({ revision: 9, current: null, call: null })).toBe(
+      '/calls?revision=8',
+    );
+    await cleared;
+    expect(ids()).toEqual([]);
+  });
+
+  test('is of no interest to the page that becomes the meeting', async () => {
+    stop();
+    open(true);
+    await connect();
+    expect(server.histories).toEqual([]);
   });
 });

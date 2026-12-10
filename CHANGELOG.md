@@ -14,6 +14,9 @@ All notable changes are recorded here. The format follows
 - Web client: sign in with a code, find people, call them and accept. Both are
   then connected at once, with the camera on only in a video call. After a call,
   one click calls the same person again.
+- Call history with missed calls, calling back from an entry, and clearing the
+  own history. Calls are deleted after 30 days, or another time set by the
+  operator.
 - Description of the Client API for other programs.
 - Development stack that starts PostgreSQL, Meety, LiveKit, the server and the
   web client with one command.

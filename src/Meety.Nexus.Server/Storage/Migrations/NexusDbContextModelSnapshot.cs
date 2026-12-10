@@ -53,13 +53,21 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("accepting_device_id");
 
-                    b.Property<Guid>("CallerId")
+                    b.Property<Guid?>("CallerId")
                         .HasColumnType("uuid")
                         .HasColumnName("caller_id");
 
                     b.Property<Guid?>("CallingDeviceId")
                         .HasColumnType("uuid")
                         .HasColumnName("calling_device_id");
+
+                    b.Property<bool>("ClearedByCaller")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cleared_by_caller");
+
+                    b.Property<bool>("ClearedByRecipient")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cleared_by_recipient");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -86,9 +94,13 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("meeting_requested_at");
 
-                    b.Property<Guid>("RecipientId")
+                    b.Property<Guid?>("RecipientId")
                         .HasColumnType("uuid")
                         .HasColumnName("recipient_id");
+
+                    b.Property<bool>("SeenByRecipient")
+                        .HasColumnType("boolean")
+                        .HasColumnName("seen_by_recipient");
 
                     b.Property<string>("State")
                         .IsRequired()
@@ -126,6 +138,8 @@ namespace Meety.Nexus.Server.Storage.Migrations
                             t.HasCheckConstraint("ck_calls_link_while_ready", "(state = 'ready') = (meeting_link IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_calls_open_until_deadline", "(state IN ('connecting', 'ringing', 'provisioning', 'ready')) = (deadline IS NOT NULL) AND (state IN ('connecting', 'ringing', 'provisioning', 'ready')) = (ended_at IS NULL)");
+
+                            t.HasCheckConstraint("ck_calls_open_with_both", "NOT (state IN ('connecting', 'ringing', 'provisioning', 'ready')) OR (caller_id IS NOT NULL AND recipient_id IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_calls_state", "state IN ('connecting', 'ringing', 'provisioning', 'ready') OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");
 
@@ -362,8 +376,7 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithMany()
                         .HasForeignKey("CallerId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("Meety.Nexus.Server.Storage.Device", null)
                         .WithMany()
@@ -373,8 +386,7 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithMany()
                         .HasForeignKey("RecipientId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.SetNull);
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Device", b =>

@@ -1,2 +1,11 @@
-export { Client, type ClientState, type Platform } from './client';
-export { ApiError, isOver, type Call, type CallType, type Person } from '../protocol';
+export { Client, type ClientState } from './client';
+export type { HistoryState } from './history';
+export type { Platform } from './platform';
+export {
+  ApiError,
+  isOver,
+  type Call,
+  type CallType,
+  type PastCall,
+  type Person,
+} from '../protocol';

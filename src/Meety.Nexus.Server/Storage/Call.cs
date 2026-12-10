@@ -50,9 +50,12 @@ public sealed class Call
 
     public required CallType Type { get; init; }
 
-    public required Guid CallerId { get; init; }
+    /// <summary><c>null</c> once this user has been removed. The other person keeps the call in the
+    /// history, without a name. Before that the call has to be over.</summary>
+    public required Guid? CallerId { get; init; }
 
-    public required Guid RecipientId { get; init; }
+    /// <inheritdoc cref="CallerId"/>
+    public required Guid? RecipientId { get; init; }
 
     public required CallState State { get; set; }
 
@@ -79,6 +82,16 @@ public sealed class Call
     public string? MeetingLink { get; set; }
 
     public CallFailure? Failure { get; set; }
+
+    /// <summary>The caller does not want to see it in the history any more. Once both have cleared
+    /// it, it is deleted.</summary>
+    public bool ClearedByCaller { get; init; }
+
+    public bool ClearedByRecipient { get; init; }
+
+    /// <summary>The recipient has had this call in the history before their eyes. Of interest only if
+    /// they missed it.</summary>
+    public bool SeenByRecipient { get; init; }
 }
 
 /// <summary>The call that keeps a user busy. The user is the key, so the database itself prevents

@@ -9,24 +9,9 @@ import {
   type CallType,
   type Person,
 } from '../protocol';
-
-/** What the client needs from the place it runs in. */
-export interface Platform {
-  /** A suggestion; the person can change it. */
-  readonly deviceName: string;
-  /** Whether somebody can see the page. */
-  isVisible(): boolean;
-  onVisible(listener: () => void): () => void;
-  /** Whether this page only waits for a meeting, to become it. */
-  readonly becomesMeeting: boolean;
-  /** Opens such a page beside this one. Browsers allow it only directly in a click; if one refuses,
-   * the link to the meeting remains. Returns what closes the page again. */
-  openMeetingPage(): () => void;
-  /** Shows the meeting in place of this page. */
-  enter(link: string): void;
-  /** Closes this page. */
-  leave(): void;
-}
+import { History, noHistory, type HistoryState } from './history';
+import type { Platform } from './platform';
+import { pause, repeat, untilVisible } from './work';
 
 export interface ClientState {
   account: 'checking' | 'signedOut' | 'signedIn';
@@ -37,6 +22,7 @@ export interface ClientState {
   call: Call | null;
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
+  history: HistoryState;
 }
 
 const startAttempts = 3;
@@ -48,6 +34,7 @@ const nobody: ClientState = {
   connected: false,
   call: null,
   link: null,
+  history: noHistory,
 };
 
 /** What a person does with Nexus on this device. It knows neither the page nor its views. */
@@ -61,11 +48,17 @@ export class Client {
   #session: Session | null = null;
   /** The call whose link is known or being fetched. */
   #joining: string | null = null;
+  readonly #history: History;
+  /** The user's revision for which the history was fetched. */
+  #historyRevision: number | null = null;
 
   constructor(api: Api, platform: Platform, random: () => number = Math.random) {
     this.#api = api;
     this.#platform = platform;
     this.#random = random;
+    this.#history = new History(api, platform, random, (history) =>
+      this.#update({ history }, this.#life.signal),
+    );
   }
 
   get deviceName() {
@@ -89,13 +82,16 @@ export class Client {
   start = () => {
     this.#life = new AbortController();
     const { signal } = this.#life;
-    const forget = this.#platform.onVisible(() => this.#session?.check());
+    const forget = this.#platform.onVisible(() => {
+      this.#session?.check();
+      this.#history.seenAgain();
+    });
     const waiting = setTimeout(() => {
       if (this.becomesMeeting && !this.#state.call) {
         this.#finish(() => this.#platform.leave());
       }
     }, longestWaitForCall);
-    void this.#repeat(signal, async () => {
+    void repeat(signal, this.#random, async () => {
       try {
         this.#signedIn((await this.#api.me(signal)).user, signal);
       } catch (error) {
@@ -112,6 +108,7 @@ export class Client {
       this.#session?.stop();
       this.#session = null;
       this.#joining = null;
+      this.#forgetHistory();
       this.#state = nobody;
     };
   };
@@ -131,6 +128,14 @@ export class Client {
   };
 
   search = (text: string, signal?: AbortSignal) => this.#api.search(text, signal);
+
+  /** All calls that are over, or only missed ones. */
+  filterHistory = (missedOnly: boolean) => this.#history.filter(missedOnly);
+
+  olderCalls = () => this.#history.older();
+
+  /** For this user on all devices. The other people keep the calls in their history. */
+  clearHistory = () => this.#history.clear();
 
   /** Call this directly in the click: it also opens the page that becomes the meeting. */
   call = (userId: string, type: CallType) => this.#withMeetingPage(() => this.#call(userId, type));
@@ -177,8 +182,8 @@ export class Client {
   present = (id: string) => {
     const stop = new AbortController();
     const signal = AbortSignal.any([stop.signal, this.#life.signal]);
-    void this.#repeat(signal, async () => {
-      await this.#untilVisible(signal);
+    void repeat(signal, this.#random, async () => {
+      await untilVisible(this.#platform, signal);
       if (!signal.aborted) {
         await this.#session?.act(id, 'ringing');
       }
@@ -202,10 +207,11 @@ export class Client {
     if (session !== this.#session || signal.aborted) {
       return;
     }
-    const { connection, call } = session.getSnapshot();
+    const { connection, call, revision } = session.getSnapshot();
     if (connection === 'signedOut') {
       this.#session = null;
       this.#joining = null;
+      this.#forgetHistory();
       this.#update({ ...nobody, account: 'signedOut' }, signal);
       return;
     }
@@ -216,6 +222,7 @@ export class Client {
     const joinable = call?.state === 'ready' && call.onThisDevice ? call.id : null;
     const link = joinable === this.#joining ? this.#state.link : null;
     this.#update({ connected: connection === 'connected', call, link }, signal);
+    this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
       this.#joining = joinable;
       if (joinable) {
@@ -234,8 +241,26 @@ export class Client {
     }
   }
 
+  /** @param revision `null` while the history is not on the screen or cannot be fetched. */
+  #followHistory(revision: number | null) {
+    if (revision === this.#historyRevision || this.becomesMeeting) {
+      return;
+    }
+    this.#historyRevision = revision;
+    if (revision === null) {
+      this.#history.stop();
+    } else {
+      this.#history.refresh();
+    }
+  }
+
+  #forgetHistory() {
+    this.#historyRevision = null;
+    this.#history.forget();
+  }
+
   #fetchLink(id: string, signal: AbortSignal) {
-    return this.#repeat(signal, async () => {
+    return repeat(signal, this.#random, async () => {
       if (this.#joining !== id) {
         return;
       }
@@ -250,40 +275,6 @@ export class Client {
     });
   }
 
-  /** Until it succeeds. Only a refusal that another attempt cannot change ends it earlier. */
-  async #repeat(signal: AbortSignal, work: () => Promise<void>) {
-    for (let failures = 1; !signal.aborted; failures++) {
-      try {
-        await work();
-        return;
-      } catch (error) {
-        if (!(error instanceof ApiError)) {
-          throw error;
-        }
-        if (error.signedOut || error.status === 404) {
-          return;
-        }
-        await pause(Math.max(waitAfter(failures, this.#random), error.retryAfter), signal);
-      }
-    }
-  }
-
-  #untilVisible(signal: AbortSignal) {
-    return new Promise<void>((resolve) => {
-      if (this.#platform.isVisible() || signal.aborted) {
-        resolve();
-        return;
-      }
-      const done = () => {
-        forget();
-        signal.removeEventListener('abort', done);
-        resolve();
-      };
-      const forget = this.#platform.onVisible(done);
-      signal.addEventListener('abort', done);
-    });
-  }
-
   #update(change: Partial<ClientState>, signal: AbortSignal) {
     if (!signal.aborted) {
       this.#state = { ...this.#state, ...change };
@@ -294,14 +285,3 @@ export class Client {
 
 const isElsewhereOrOver = (call: Call) =>
   isOver(call) || (['provisioning', 'ready'].includes(call.state) && !call.onThisDevice);
-
-const pause = (time: number, signal: AbortSignal) =>
-  new Promise<void>((resolve) => {
-    const done = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', done);
-      resolve();
-    };
-    const timer = setTimeout(done, time);
-    signal.addEventListener('abort', done);
-  });

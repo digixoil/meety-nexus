@@ -27,11 +27,21 @@ const connect = async (revision = 1, current: CallData | null = null) => {
 test('fetches after sync and after news, and counts the deadline from the moment of asking', async () => {
   session.start();
   await settle();
-  expect(session.getSnapshot()).toEqual({ connection: 'connecting', upToDate: false, call: null });
+  expect(session.getSnapshot()).toEqual({
+    connection: 'connecting',
+    upToDate: false,
+    call: null,
+    revision: null,
+  });
   await server.event('sync');
   expect(session.getSnapshot()).toMatchObject({ connection: 'connected', upToDate: false });
   await server.answer({ revision: 1, current: null });
-  expect(session.getSnapshot()).toEqual({ connection: 'connected', upToDate: true, call: null });
+  expect(session.getSnapshot()).toEqual({
+    connection: 'connected',
+    upToDate: true,
+    call: null,
+    revision: 1,
+  });
 
   const changes = vi.fn();
   session.subscribe(changes);

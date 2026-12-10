@@ -75,6 +75,7 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
                 table.HasCheckConstraint("ck_calls_state", $"{Open} OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");
                 table.HasCheckConstraint("ck_calls_type", "type IN ('audio', 'video')");
                 table.HasCheckConstraint("ck_calls_two_people", "caller_id <> recipient_id");
+                table.HasCheckConstraint("ck_calls_open_with_both", $"NOT ({Open}) OR (caller_id IS NOT NULL AND recipient_id IS NOT NULL)");
                 table.HasCheckConstraint("ck_calls_open_until_deadline", $"({Open}) = (deadline IS NOT NULL) AND ({Open}) = (ended_at IS NULL)");
                 table.HasCheckConstraint("ck_calls_link_while_ready", "(state = 'ready') = (meeting_link IS NOT NULL)");
                 table.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
@@ -84,8 +85,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             call.Property(row => row.Type).HasConversion(Word<CallType>()).HasMaxLength(MaxWordLength);
             call.Property(row => row.Failure).HasConversion(Word<CallFailure>()).HasMaxLength(MaxWordLength);
             call.HasIndex(row => row.Deadline).HasFilter("deadline IS NOT NULL");
-            call.HasOne<User>().WithMany().HasForeignKey(row => row.CallerId).OnDelete(DeleteBehavior.Cascade);
-            call.HasOne<User>().WithMany().HasForeignKey(row => row.RecipientId).OnDelete(DeleteBehavior.Cascade);
+            call.HasOne<User>().WithMany().HasForeignKey(row => row.CallerId).OnDelete(DeleteBehavior.SetNull);
+            call.HasOne<User>().WithMany().HasForeignKey(row => row.RecipientId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Device>().WithMany().HasForeignKey(row => row.CallingDeviceId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Device>().WithMany().HasForeignKey(row => row.AcceptingDeviceId).OnDelete(DeleteBehavior.SetNull);
         });

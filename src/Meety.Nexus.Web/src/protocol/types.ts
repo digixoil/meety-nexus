@@ -6,6 +6,8 @@ export type {
   CallState,
   CallType,
   DeviceAnswer,
+  HistoryAnswer as HistoryPage,
+  PastCallAnswer as PastCall,
   Person,
   SignInAnswer,
   StartRequest as StartOrder,

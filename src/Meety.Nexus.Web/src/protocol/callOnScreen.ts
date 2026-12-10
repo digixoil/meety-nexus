@@ -7,6 +7,11 @@ export class CallOnScreen {
   #currentId: string | null = null;
   #call: Call | null = null;
 
+  /** `null` until the first answer after `sync`. */
+  get revision() {
+    return this.#revision;
+  }
+
   /** The current call, or the last one until it is dismissed or another one takes its place. */
   get call() {
     return this.#call;

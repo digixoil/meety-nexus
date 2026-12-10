@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { Client, type CallType } from '../app';
-import { call, FakeServer } from '../test/fakeServer';
+import { call, FakeServer, page, past } from '../test/fakeServer';
 import { Api } from '../test/api';
 import { App } from './App';
 
@@ -12,9 +12,10 @@ type Call = ReturnType<typeof call>;
 
 let server: FakeServer;
 
-const open = (becomesMeeting = false) => {
+const open = (becomesMeeting = false, history = page(1, [])) => {
   vi.useFakeTimers();
   server = new FakeServer();
+  server.history = history;
   const platform = {
     deviceName: 'Chrome on Linux',
     isVisible: () => true,
@@ -34,8 +35,12 @@ const open = (becomesMeeting = false) => {
 };
 const answer = (body: unknown, status = 200) => act(() => server.answer(body, status));
 const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
-const connect = async (current: Call | null = null, becomesMeeting = false) => {
-  open(becomesMeeting);
+const connect = async (
+  current: Call | null = null,
+  becomesMeeting = false,
+  history = page(1, []),
+) => {
+  open(becomesMeeting, history);
   await answer(signedIn);
   await act(() => server.event('sync'));
   await answer({ revision: 1, current });
@@ -52,7 +57,11 @@ const press = (name: string) =>
     fireEvent.click(screen.getByRole('button', { name }));
     await vi.advanceTimersByTimeAsync(0);
   });
-const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
+const card = () => screen.queryByRole('region', { name: /call$/ });
+const buttons = () =>
+  within(card() ?? document.body)
+    .queryAllByRole('button')
+    .map((button) => button.textContent);
 
 afterEach(() => vi.useRealTimers());
 
@@ -113,7 +122,7 @@ test('finding and calling somebody, up to the meeting', async () => {
   expect(card.getByRole('status')).toHaveTextContent('Call ended');
   expect(screen.queryByRole('link')).toBeNull();
   await press('Close');
-  expect(screen.queryByRole('region')).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Video call' })).toBeNull();
 });
 
 test('being called: shown first, then reported', async () => {
@@ -192,7 +201,9 @@ test.each([
 ] as const)('a call that is %s %o: %s, %s', async (state, details, text, again) => {
   await connect({ ...call('1', 'ringing', 2), ...details, failure: null });
   await news(2, null, { ...call('1', state, 3, null), ...details });
-  expect(within(screen.getByRole('region')).getByRole('status')).toHaveTextContent(text);
+  expect(
+    within(screen.getByRole('region', { name: /call$/ })).getByRole('status'),
+  ).toHaveTextContent(text);
   expect(buttons()).toEqual([again, 'Close']);
   expect(screen.getByLabelText('Find people')).toBeInTheDocument();
 });
@@ -205,9 +216,9 @@ test('calling again: the same person and type, and the reason if it does not wor
   expect(server.requests[0]?.content).toMatchObject({ userId: 'u', type: 'video' });
   expect(screen.getByRole('button', { name: 'Call back' })).toBeDisabled();
   await answer({ type: 'urn:meety-nexus:user-not-found' }, 404);
-  expect(within(screen.getByRole('region')).getByRole('alert')).toHaveTextContent(
-    'This person is no longer here.',
-  );
+  expect(
+    within(screen.getByRole('region', { name: /call$/ })).getByRole('alert'),
+  ).toHaveTextContent('This person is no longer here.');
 
   await press('Call back');
   const started = { ...call('2', 'connecting', 1), ...video, role: 'caller' as const };
@@ -217,4 +228,71 @@ test('calling again: the same person and type, and the reason if it does not wor
   await news(4, null, { ...started, state: 'missed', version: 2 });
   await act(() => vi.advanceTimersByTimeAsync(20_000)); // The stream is silent: not connected.
   expect(screen.getByRole('button', { name: 'Call again' })).toBeDisabled();
+});
+
+test('the history: who, what and when, and calling back from it', async () => {
+  const mine = { role: 'caller', missed: false } as const;
+  await connect(
+    null,
+    false,
+    page(1, [
+      past('1', true, { type: 'video' }),
+      past('2', false, { ...mine, state: 'busy' }),
+      past('3', false, { missed: false, state: 'declined' }),
+      past('4', false, { missed: false, state: 'cancelled', canCall: false }),
+      past('5', false, { ...mine, state: 'ended', otherUser: null, canCall: false }),
+    ]),
+  );
+  const list = within(screen.getByRole('region', { name: 'Calls' }));
+  const times = list.getAllByRole('time').map((time) => time.textContent);
+  const rows = list.getAllByRole('listitem').map((row) => row.textContent);
+  expect(rows.map((row, index) => row.replace(times[index] ?? '', 'TIME'))).toEqual([
+    'Bob NewMissed · Video · TIMECall back',
+    'Bob Busy · Audio · TIMECall again',
+    'Bob You declined · Audio · TIMECall back',
+    'Bob Cancelled · Audio · TIME', // Disabled.
+    'Removed user Outgoing · Audio · TIME',
+  ]);
+  expect(list.getAllByRole('time')[0]).toHaveAttribute('datetime', '2026-12-10T08:30:00Z');
+
+  await press('Call back: Bob, video');
+  expect(server.requests[0]?.content).toMatchObject({ userId: 'u', type: 'video' });
+  await answer({ type: 'urn:meety-nexus:user-not-found' }, 404);
+  expect(list.getByRole('alert')).toHaveTextContent('This person is no longer here.');
+});
+
+test('the title counts missed calls that nobody has seen', async () => {
+  await connect(null, false, page(1, [past('1', true)], { newMissed: 2 }));
+  expect(document.title).toBe('(2) Meety Nexus');
+  await answer({ revision: 2, current: null, call: null });
+  expect(document.title).toBe('Meety Nexus');
+});
+
+test('only missed calls, and older ones', async () => {
+  await connect(null, false, page(1, [past('1')], { more: true }));
+  server.history = page(1, []);
+  await press('Show older');
+  expect(screen.queryByRole('button', { name: 'Show older' })).toBeNull();
+  await press('Missed');
+  expect(screen.getByRole('button', { name: 'Missed' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByText('No missed calls')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Clear history' })).toBeNull();
+});
+
+test('clearing the history asks first, and asks again if a call has come meanwhile', async () => {
+  await connect(null, false, page(1, [past('1')]));
+  await press('Clear history');
+  await press('Keep');
+  await press('Clear history');
+  expect(server.requests).toHaveLength(0);
+  server.history = page(2, [past('2'), past('1')]);
+  await news(2, null);
+  expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
+
+  await press('Clear history');
+  await press('Clear');
+  expect(server.requests[0]?.path).toBe('/calls?revision=2');
+  server.history = page(3, []);
+  await answer({ revision: 3, current: null, call: null });
+  expect(screen.getByText('No calls yet')).toBeInTheDocument();
 });

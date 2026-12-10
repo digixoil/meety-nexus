@@ -1,6 +1,7 @@
-import { ApiError, type Call } from '../app';
+import { ApiError, type Call, type PastCall } from '../app';
 
 const problems: Record<string, string> = {
+  'urn:meety-nexus:history-changed': 'There is a newer call. Look at it first.',
   'urn:meety-nexus:code-not-valid': 'This code is not valid. Ask for a new one.',
   'urn:meety-nexus:invalid-name': 'Choose another name for this device.',
   'urn:meety-nexus:too-many-requests': 'Too many attempts. Wait a minute.',
@@ -13,7 +14,7 @@ export const problemText = (error: unknown) =>
 export const typeText = (call: Call) => (call.type === 'video' ? 'Video call' : 'Audio call');
 
 /** Whoever did not answer calls back. The type stays the same. */
-export const againText = (call: Call) =>
+export const againText = (call: Pick<Call, 'role' | 'state'>) =>
   call.role === 'recipient' && !['ended', 'failed'].includes(call.state)
     ? 'Call back'
     : 'Call again';
@@ -48,3 +49,27 @@ export function stateText(call: Call) {
       return 'Call ended';
   }
 }
+
+/** One line in the history, without the name. */
+export function outcomeText(call: PastCall) {
+  const mine = call.role === 'caller';
+  switch (call.state) {
+    case 'busy':
+      return mine ? 'Busy' : 'Missed';
+    case 'unavailable':
+      return mine ? 'Not reached' : 'Missed';
+    case 'missed':
+      return mine ? 'No answer' : 'Missed';
+    case 'declined':
+      return mine ? 'Declined' : 'You declined';
+    case 'cancelled':
+      return call.missed ? 'Missed' : 'Cancelled';
+    case 'failed':
+      return 'Failed';
+    default:
+      return mine ? 'Outgoing' : 'Incoming';
+  }
+}
+
+export const timeText = (time: string) =>
+  new Date(time).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });

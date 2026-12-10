@@ -30,7 +30,8 @@ async function signedIn(browser: Browser, code: string) {
 }
 
 const card = (page: Page, type = 'Video') => page.getByRole('region', { name: `${type} call` });
-const press = (page: Page, name: string) => page.getByRole('button', { name }).click();
+const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
+const history = (page: Page) => page.getByRole('region', { name: 'Calls', exact: true });
 
 /** Presses a button in Nexus that opens another page. */
 async function opens(nexus: Page, name: string) {
@@ -39,9 +40,13 @@ async function opens(nexus: Page, name: string) {
   return opened;
 }
 
-/** The opened page becomes the meeting by itself. Meety asks only for a name, once per browser. */
+/** The opened page becomes the meeting by itself. */
+const becomesMeeting = (page: Page) =>
+  page.waitForURL((url) => url.origin === new URL(meetyUrl).origin);
+
+/** Meety asks only for a name, once per browser. */
 async function inMeeting(meeting: Page, name: string) {
-  await meeting.waitForURL((url) => url.origin === new URL(meetyUrl).origin);
+  await becomesMeeting(meeting);
   await meeting.getByLabel('Your name').fill(name);
   await meeting.getByRole('button', { name: 'Continue' }).click();
   expect(await meeting.evaluate(() => window.opener as unknown)).toBeNull();
@@ -148,6 +153,7 @@ test('Two people call each other and are connected at once', async ({ browser })
   await expect(card(recipient, 'Audio').getByRole('status')).toHaveText('Incoming call');
   const recipientTalk = await opens(recipient, 'Accept');
   for (const talk of [callerTalk, recipientTalk]) {
+    await becomesMeeting(talk);
     await expect.poll(() => heard(talk), { timeout: 20_000 }).toBeGreaterThan(0.01);
     await expect(talk.getByRole('button', { name: 'Camera: off' })).toBeAttached();
     expect(await moving(talk)).toBe(0);
@@ -161,6 +167,29 @@ test('Two people call each other and are connected at once', async ({ browser })
   await press(recipient, 'Decline');
   await closed;
   await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Declined');
+  await expect(history(recipient).getByRole('listitem').first()).toContainText('You declined');
+
+  // A missed call is in the history at once, and one click there calls back.
+  await opens(caller, 'Call again');
+  await expect(card(recipient, 'Audio').getByRole('status')).toHaveText('Incoming call');
+  await press(caller, 'Cancel');
+  const missed = history(recipient).getByRole('listitem').first();
+  await expect(missed).toContainText(/^stack-check-caller New\s*Missed · Audio/);
+  await history(recipient).getByRole('button', { name: 'Missed' }).click();
+  await expect(missed).toContainText('Missed · Audio');
+  const back = recipient.context().waitForEvent('page');
+  await missed.getByRole('button', { name: /^Call back/ }).click();
+  await back;
+  await expect(card(caller, 'Audio').getByRole('heading')).toHaveText(recipientName);
+  await press(caller, 'Decline');
+
+  // Everybody clears only the own history.
+  await press(recipient, 'Clear history');
+  await press(recipient, 'Clear');
+  await expect(history(recipient)).toContainText('No missed calls');
+  await history(recipient).getByRole('button', { name: 'All' }).click();
+  await expect(history(recipient)).toContainText('No calls yet');
+  await expect(history(caller).getByRole('listitem').first()).toContainText('You declined');
 
   for (const nexus of [caller, recipient]) {
     expect(await nexus.evaluate(() => (window as Watched).deviceRequests ?? 0)).toBe(0);

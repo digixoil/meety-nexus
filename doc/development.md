@@ -127,6 +127,7 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:Calls:RingingSeconds` | Time to answer. Default 45 |
 | `Nexus:Calls:ProvisioningSeconds` | Time to create the meeting. Default 30 |
 | `Nexus:Calls:ReadyMinutes` | After this time a call ends by itself; the meeting does not. Default 120 |
+| `Nexus:Calls:HistoryDays` | How long calls stay in the history. Default 30 |
 | `Nexus:Calls:StartsPerMinute` | Calls that a user may start. Default 10 |
 
 As environment variables, write two underscores instead of the colon:

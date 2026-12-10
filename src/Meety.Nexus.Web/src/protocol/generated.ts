@@ -59,6 +59,17 @@ export interface EnrolRequest {
   deviceName: string;
 }
 
+export interface HistoryAnswer {
+  /** As in SituationAnswer. Name it when the user has seen or clears this history. */
+  revision: number;
+  /** At most 50, newest first. */
+  calls: PastCallAnswer[];
+  /** There are older ones. Ask again with the ID of the last call as `before`. */
+  more: boolean;
+  /** How many missed calls are new, also if they are not among these. */
+  newMissed: number;
+}
+
 export interface JoinAnswer {
   /** The link to the meeting. Whoever has it can enter the meeting, so it is kept only in memory. */
   url: string;
@@ -72,6 +83,30 @@ export interface OneCallAnswer {
 export interface OtherUser {
   id: string;
   displayName: string;
+}
+
+/** A call that is over. It does not change any more. */
+export interface PastCallAnswer {
+  /** Of the call. */
+  id: string;
+  /** Audio or video. */
+  type: CallType;
+  /** Of the own user. */
+  role: CallRole;
+  /** How it ended. */
+  state: CallState;
+  /** The own user was called and did not get to answer. */
+  missed: boolean;
+  /** Missed, and no device has said yet that the user has seen it. */
+  new: boolean;
+  /** When the caller called. */
+  startedAt: string;
+  /** The other person, or `null` if this user has been removed. */
+  otherUser: null | OtherUser;
+  /** The other person can be called with `POST /calls`. Not so if removed or disabled. */
+  canCall: boolean;
+  /** Why the call has the state `failed`. */
+  failure: null | CallFailure;
 }
 
 /** A user as others may see it. */
@@ -105,6 +140,11 @@ export interface RefusedAnswer {
   call: null | CallAnswer;
 }
 
+export interface SeenRequest {
+  /** Of the history that the user has before their eyes. */
+  revision: number;
+}
+
 export interface SignInAnswer {
   /** This device. */
   device: DeviceAnswer;
@@ -115,7 +155,7 @@ export interface SignInAnswer {
 }
 
 export interface SituationAnswer {
-  /** Grows with every change to a call of this user. */
+  /** Grows with every change to the calls of this user, also when the history is cleared. */
   revision: number;
   /** The call that is not over, if there is one. */
   current: null | CallAnswer;

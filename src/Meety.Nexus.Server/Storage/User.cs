@@ -17,7 +17,7 @@ public sealed class User
 
     public bool Disabled { get; set; }
 
-    /// <summary>Grows with every change to a call of this user.</summary>
+    /// <summary>Grows with every change to the calls of this user.</summary>
     public long Revision { get; set; }
 
     public required DateTimeOffset CreatedAt { get; init; }

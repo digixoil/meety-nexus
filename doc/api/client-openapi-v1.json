@@ -246,12 +246,170 @@
               }
             }
           },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Not Found",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "CallEndpoints"
+        ],
+        "summary": "The own calls that are over",
+        "description": "Newest first. `missed=true` gives only missed calls, `before` only calls older than the one with this ID. When the revision of the user has grown, there can be new ones.",
+        "operationId": "CallHistory",
+        "parameters": [
+          {
+            "name": "missed",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "CallEndpoints"
+        ],
+        "summary": "Clear the own history",
+        "description": "Calls that are over disappear for the own user, on all devices. The other people keep them in their history. With `revision`, nothing is cleared if the history has changed since (`history-changed`), so that no missed call disappears unseen.",
+        "operationId": "ClearCallHistory",
+        "parameters": [
+          {
+            "name": "revision",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionAnswer"
                 }
               }
             }
@@ -275,9 +433,76 @@
                 }
               }
             }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/calls/seen": {
+      "post": {
+        "tags": [
+          "CallEndpoints"
+        ],
+        "summary": "Say that the user has seen the missed calls",
+        "description": "They are not new any more, on all devices. If the history has changed since `revision`, nothing happens (`history-changed`): fetch it again first.",
+        "operationId": "CallHistorySeen",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SeenRequest"
+              }
+            }
           },
-          "429": {
-            "description": "Too Many Requests",
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActionAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -533,22 +758,22 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -610,22 +835,22 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -687,22 +912,22 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -764,22 +989,22 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -841,22 +1066,22 @@
               }
             }
           },
-          "404": {
-            "description": "Not Found",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemDetails"
-                }
-              }
-            }
-          },
           "409": {
             "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/RefusedAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -1099,6 +1324,38 @@
           }
         }
       },
+      "HistoryAnswer": {
+        "required": [
+          "revision",
+          "calls",
+          "more",
+          "newMissed"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "As in SituationAnswer. Name it when the user has seen or clears this history.",
+            "format": "int64"
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PastCallAnswer"
+            },
+            "description": "At most 50, newest first."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There are older ones. Ask again with the ID of the last call as `before`."
+          },
+          "newMissed": {
+            "type": "integer",
+            "description": "How many missed calls are new, also if they are not among these.",
+            "format": "int32"
+          }
+        }
+      },
       "JoinAnswer": {
         "required": [
           "url"
@@ -1138,6 +1395,80 @@
             "type": "string"
           }
         }
+      },
+      "PastCallAnswer": {
+        "required": [
+          "id",
+          "type",
+          "role",
+          "state",
+          "missed",
+          "new",
+          "startedAt",
+          "otherUser",
+          "canCall",
+          "failure"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Of the call.",
+            "format": "uuid"
+          },
+          "type": {
+            "description": "Audio or video.",
+            "$ref": "#/components/schemas/CallType"
+          },
+          "role": {
+            "description": "Of the own user.",
+            "$ref": "#/components/schemas/CallRole"
+          },
+          "state": {
+            "description": "How it ended.",
+            "$ref": "#/components/schemas/CallState"
+          },
+          "missed": {
+            "type": "boolean",
+            "description": "The own user was called and did not get to answer."
+          },
+          "new": {
+            "type": "boolean",
+            "description": "Missed, and no device has said yet that the user has seen it."
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When the caller called.",
+            "format": "date-time"
+          },
+          "otherUser": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The other person, or `null` if this user has been removed.",
+                "$ref": "#/components/schemas/OtherUser"
+              }
+            ]
+          },
+          "canCall": {
+            "type": "boolean",
+            "description": "The other person can be called with `POST /calls`. Not so if removed or disabled."
+          },
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Why the call has the state `failed`.",
+                "$ref": "#/components/schemas/CallFailure"
+              }
+            ]
+          }
+        },
+        "description": "A call that is over. It does not change any more."
       },
       "Person": {
         "required": [
@@ -1250,6 +1581,19 @@
         },
         "description": "Something else was first. The problem says what is true now, like a success."
       },
+      "SeenRequest": {
+        "required": [
+          "revision"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "description": "Of the history that the user has before their eyes.",
+            "format": "int64"
+          }
+        }
+      },
       "SignInAnswer": {
         "required": [
           "device",
@@ -1283,7 +1627,7 @@
         "properties": {
           "revision": {
             "type": "integer",
-            "description": "Grows with every change to a call of this user.",
+            "description": "Grows with every change to the calls of this user, also when the history is cleared.",
             "format": "int64"
           },
           "current": {

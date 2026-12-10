@@ -10,6 +10,7 @@ import type {
   Call,
   CallAction,
   CallData,
+  HistoryPage,
   Person,
   SignInAnswer,
   Situation,
@@ -83,6 +84,33 @@ export class Api {
       signal,
     });
     return withDeadline((body as OneCallAnswer).call, sentAt);
+  }
+
+  /** Calls that are over, newest first.
+   * @param wanted `before`: only calls older than the one with this ID. */
+  async history(
+    wanted: { missedOnly?: boolean; before?: string } = {},
+    signal?: AbortSignal,
+  ): Promise<HistoryPage> {
+    const query = new URLSearchParams();
+    if (wanted.missedOnly) {
+      query.set('missed', 'true');
+    }
+    if (wanted.before) {
+      query.set('before', wanted.before);
+    }
+    const path = query.size > 0 ? `/calls?${query}` : '/calls';
+    return (await this.#json('GET', path, { signal })).body as HistoryPage;
+  }
+
+  /** The missed calls are not new any more. Refused if the history is not the seen one. */
+  historySeen(revision: number, signal?: AbortSignal): Promise<ActionResult> {
+    return this.#action('/calls/seen', { content: { revision }, signal });
+  }
+
+  /** For the own user only. Refused if the history is not the seen one. */
+  async clearHistory(revision: number, signal?: AbortSignal): Promise<ActionResult> {
+    return toResult(await this.#json('DELETE', `/calls?revision=${revision}`, { signal }));
   }
 
   start(order: StartOrder, signal?: AbortSignal): Promise<ActionResult> {

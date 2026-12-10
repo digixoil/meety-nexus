@@ -153,3 +153,25 @@ button:disabled {
   flex: 1;
   overflow-wrap: anywhere;
 }
+
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.bar h2 {
+  flex: 1;
+  font-size: 1.1rem;
+}
+
+[aria-pressed='true'] {
+  border-color: var(--main);
+  color: var(--main);
+  font-weight: 600;
+}
+
+.missed,
+.new {
+  color: var(--no);
+}

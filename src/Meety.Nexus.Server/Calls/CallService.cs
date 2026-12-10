@@ -31,6 +31,9 @@ public enum CallOutcome
 
     /// <summary>Another device of the user has the call.</summary>
     OnAnotherDevice,
+
+    /// <summary>The history is not the one that the user has seen.</summary>
+    HistoryChanged,
 }
 
 /// <param name="Outcome">What became of the action.</param>
@@ -122,6 +125,46 @@ public sealed partial class CallService(
             await ApplyDeadlineAsync(callId, cancellationToken).ConfigureAwait(false);
         }
     }
+
+    /// <inheritdoc cref="CallHistory.HistoryAsync"/>
+    public Task<PastCalls> HistoryAsync(SignedInDevice device, bool missed, Guid? before, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return ReadAsync(database => database.HistoryAsync(device.User.Id, missed, before, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Removes the calls that are over from the history of this user only.</summary>
+    /// <param name="device">Whose history.</param>
+    /// <param name="seen">The revision of the history the user has before their eyes. If something has
+    /// changed since, nothing is cleared, so that no missed call disappears unseen.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    public Task<CallResult> ClearHistoryAsync(SignedInDevice device, long? seen, CancellationToken cancellationToken) =>
+        ChangeHistoryAsync(device, seen, async (calls, me) =>
+            await calls.Where(call => call.EndedAt != null && call.CallerId == me && !call.ClearedByCaller)
+                .ExecuteUpdateAsync(set => set.SetProperty(call => call.ClearedByCaller, true), CancellationToken.None).ConfigureAwait(false)
+            + await calls.Where(call => call.EndedAt != null && call.RecipientId == me && !call.ClearedByRecipient)
+                .ExecuteUpdateAsync(set => set.SetProperty(call => call.ClearedByRecipient, true), CancellationToken.None).ConfigureAwait(false), cancellationToken);
+
+    /// <summary>The user has seen the missed calls, so they are not new any more.</summary>
+    /// <param name="device">Whose history.</param>
+    /// <param name="seen">As for <see cref="ClearHistoryAsync"/>.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    public Task<CallResult> HistorySeenAsync(SignedInDevice device, long seen, CancellationToken cancellationToken) =>
+        ChangeHistoryAsync(device, seen, (calls, me) => calls.MissedBy(me).Where(call => !call.SeenByRecipient)
+            .ExecuteUpdateAsync(set => set.SetProperty(call => call.SeenByRecipient, true), CancellationToken.None), cancellationToken);
+
+    /// <summary>Deletes calls that are too old, and those that nobody sees any more because both people
+    /// have cleared them or were removed. The latter stay as long as a repeated start still has to find them.</summary>
+    internal Task<int> DeleteOldAsync(CancellationToken cancellationToken) =>
+        RunAsync([], work =>
+        {
+            DateTimeOffset old = work.Change.Now.AddDays(-options.Value.HistoryDays);
+            DateTimeOffset settled = work.Change.Now - RequestIdLifetime;
+            return work.Change.Database.Calls
+                .Where(call => call.EndedAt < old || (call.EndedAt < settled
+                    && (call.ClearedByCaller || call.CallerId == null) && (call.ClearedByRecipient || call.RecipientId == null)))
+                .ExecuteDeleteAsync(CancellationToken.None);
+        }, cancellationToken);
 
     /// <summary>Calls whose time is over, oldest first.</summary>
     internal Task<List<Guid>> OverdueAsync(int limit, CancellationToken cancellationToken)
@@ -223,6 +266,34 @@ public sealed partial class CallService(
 
             return verdict is Verdict.Done;
         }, cancellationToken);
+
+    /// <summary>Changes only what this user sees of calls that are over. The user's other devices learn
+    /// about it as about a changed call; the other people do not.</summary>
+    private Task<CallResult> ChangeHistoryAsync(
+        SignedInDevice device, long? seen, Func<IQueryable<Call>, Guid, Task<int>> change, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        return RunAsync([me], async work =>
+        {
+            await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
+            await CurrentAsync(work, me).ConfigureAwait(false); // The answer contains the present call.
+            NexusDbContext database = work.Change.Database;
+            await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            if (seen is { } known
+                && !await database.Users.AnyAsync(user => user.Id == me && user.Revision == known, CancellationToken.None).ConfigureAwait(false))
+            {
+                return await ResultAsync(work, device, CallOutcome.HistoryChanged, null).ConfigureAwait(false);
+            }
+
+            if (await change(database.Calls, me).ConfigureAwait(false) > 0)
+            {
+                await work.Change.RaiseRevisionsAsync(me).ConfigureAwait(false);
+            }
+
+            return await ResultAsync(work, device, CallOutcome.Done, null).ConfigureAwait(false);
+        }, cancellationToken);
+    }
 
     private async Task<(CallOutcome Outcome, Guid? Call)> StartAsync(Work work, SignedInDevice device, StartOrder order, Guid id)
     {
@@ -347,7 +418,7 @@ public sealed partial class CallService(
             return null;
         }
 
-        work.Change.RequireLocked(call.CallerId, call.RecipientId);
+        work.Change.RequireLocked(People(call));
         CallProgress progress = Progress(call);
         CallProgress now = CallRules.AtTime(progress, work.Change.Now);
         if (now != progress)
@@ -357,6 +428,9 @@ public sealed partial class CallService(
 
         return call;
     }
+
+    /// <summary>Both, unless one has been removed since.</summary>
+    private static Guid[] People(Call call) => [.. ((Guid?[])[call.CallerId, call.RecipientId]).OfType<Guid>()];
 
     private static CallProgress Progress(Call call) => new(call.State, call.Version, call.Deadline)
     {
@@ -380,7 +454,7 @@ public sealed partial class CallService(
             await database.RingingReports.Where(report => report.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        await work.ChangedAsync(call.Id, next.State, call.CallerId, call.RecipientId).ConfigureAwait(false);
+        await work.ChangedAsync(call.Id, next.State, People(call)).ConfigureAwait(false);
     }
 
     private static async Task<CallResult> ResultAsync(Work work, SignedInDevice device, CallOutcome outcome, Guid? call)

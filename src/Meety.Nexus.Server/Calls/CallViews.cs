@@ -23,19 +23,20 @@ internal static class CallViews
             from active in actives.DefaultIfEmpty()
             join row in database.Calls on active.CallId equals row.Id into calls
             from call in calls.DefaultIfEmpty()
-            join person in database.Users on call.CallerId == user ? call.RecipientId : call.CallerId equals person.Id into people
+            join person in database.Users on call.CallerId == user ? call.RecipientId : call.CallerId equals (Guid?)person.Id into people
             from other in people.DefaultIfEmpty()
             select new { own.Revision, Call = call, Other = other }).AsNoTracking().SingleAsync(cancellationToken).ConfigureAwait(false);
         return new Situation(found.Revision, found.Call is null ? null : View(found.Call, found.Other!, user, device));
     }
 
-    /// <returns><c>null</c> if there is no such call or the user does not take part in it.</returns>
+    /// <returns><c>null</c> if there is no such call, the user does not take part in it, or the other person has
+    /// been removed.</returns>
     public static async Task<CallView?> CallAsync(this NexusDbContext database, Guid id, Guid user, Guid device, CancellationToken cancellationToken)
     {
         var found = await (
             from call in database.Calls
             where call.Id == id && (call.CallerId == user || call.RecipientId == user)
-            join other in database.Users on call.CallerId == user ? call.RecipientId : call.CallerId equals other.Id
+            join other in database.Users on call.CallerId == user ? call.RecipientId : call.CallerId equals (Guid?)other.Id
             select new { Call = call, Other = other }).AsNoTracking().SingleOrDefaultAsync(cancellationToken).ConfigureAwait(false);
         return found is null ? null : View(found.Call, found.Other, user, device);
     }

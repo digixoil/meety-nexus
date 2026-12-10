@@ -1,4 +1,4 @@
-import type { CallData, CallState } from '../protocol';
+import type { CallData, CallState, HistoryPage, PastCall } from '../protocol';
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
 export class FakeServer {
@@ -12,6 +12,9 @@ export class FakeServer {
   }[] = [];
   refuseStreams: (() => Response) | null = null;
   attempts: number[] = [];
+  /** Answered at once, because the history is fetched beside everything else. `null`: not now. */
+  history: HistoryPage | Promise<HistoryPage> | null = page(1, []);
+  histories: string[] = [];
 
   readonly fetch: typeof fetch = (input, init) => {
     const path = String(input).replace('/api/v1', '');
@@ -29,6 +32,13 @@ export class FakeServer {
       init?.signal?.addEventListener('abort', () => (stream.aborted = true));
       this.streams.push(stream);
       return Promise.resolve(new Response(body));
+    }
+    if (init?.method === 'GET' && /^\/calls(\?|$)/.test(path)) {
+      this.histories.push(path);
+      const status = this.history ? 200 : 503;
+      return Promise.resolve(this.history ?? {}).then(
+        (answer) => new Response(JSON.stringify(answer), { status }),
+      );
     }
     return new Promise((resolve, reject) => {
       init?.signal?.addEventListener('abort', () =>
@@ -59,6 +69,26 @@ export class FakeServer {
     return request.path;
   }
 }
+
+export const page = (
+  revision: number,
+  calls: PastCall[],
+  rest: Partial<HistoryPage> = {},
+): HistoryPage => ({ revision, calls, more: false, newMissed: 0, ...rest });
+
+export const past = (id: string, isNew = false, rest: Partial<PastCall> = {}): PastCall => ({
+  id,
+  type: 'audio',
+  role: 'recipient',
+  state: 'missed',
+  missed: true,
+  new: isNew,
+  startedAt: '2026-12-10T08:30:00Z',
+  otherUser: { id: 'u', displayName: 'Bob' },
+  canCall: true,
+  failure: null,
+  ...rest,
+});
 
 export const settle = () => vi.advanceTimersByTimeAsync(0);
 

@@ -103,7 +103,7 @@ effect (`cancelled`). `busy`, `unavailable`, `missed`, `declined`, `cancelled`,
 - **Signed out means out.** Every action checks the device again while its user is locked.
 
 Every answer contains the `revision` of the user, which grows with every
-change to a call of this user. A client ignores an answer with a lower
+change to the calls of this user. A client ignores an answer with a lower
 revision than it already knows. A refusal (`409`) contains the same data as a
 success, so the client can continue from there. Calls of other people look
 like calls that do not exist.
@@ -116,6 +116,28 @@ like calls that do not exist.
 | `POST /api/v1/calls/{id}/ringing` | This device rings |
 | `POST /api/v1/calls/{id}/accept`, `decline`, `cancel`, `hang-up` | As named |
 | `POST /api/v1/calls/{id}/join` | The link to the meeting, as `url`. Only while the call is `ready`, and only for the device that started and the one that accepted; others get `on-another-device` |
+
+## History
+
+Calls that are over stay for 30 days (`Nexus:Calls:HistoryDays`). What is left
+of them is who, when, audio or video, and how they ended. Nexus does not know
+how long people talked, because it does not see the meeting.
+
+| Request | Effect |
+|---|---|
+| `GET /api/v1/calls` | The own calls that are over, newest first, 50 at a time. `missed=true` for missed ones only, `before={id}` for older ones. `newMissed` counts those the user has not seen |
+| `POST /api/v1/calls/seen` | The user has seen the missed calls: they are not new any more, on any device |
+| `DELETE /api/v1/calls` | Clears the own history, on all devices |
+
+- **Missed** is a call that the user did not get to answer: nobody reacted, no device was reachable, the user was in another call, or the caller gave up. A declined call is not missed. The server decides this, so all clients agree.
+- **Calling back** is an ordinary start with `otherUser.id` and the same `type`. `canCall` says whether it makes sense.
+- **Each person clears only their own side.** The other one keeps the call. Once both have cleared it, it is deleted.
+- **Nothing disappears unseen.** `seen` and clearing name the `revision` of the history that is on the screen. If something has changed since, the answer is `409` `history-changed` and nothing happens. Without `revision`, a program clears everything there is.
+- **A removed user** leaves the calls of others without a name (`otherUser` is `null`). A user in a call cannot be removed before the call is over.
+
+A change to the history raises the revision of that user, so the event stream
+tells the other devices. Clients fetch the first page again when the revision
+has grown and no call is going on.
 
 ## Meetings
 
@@ -231,7 +253,7 @@ The client has four parts. A lint rule checks that each uses only what it may:
 | Folder | Content | May use |
 |---|---|---|
 | `protocol` | Requests, event stream and the rules above | Nothing else |
-| `app` | What the client does: sign in, search, call, report ringing, fetch the link | `protocol` |
+| `app` | What the client does: sign in, search, call, report ringing, fetch the link, follow the history | `protocol` |
 | `platform` | What only a browser knows: whether the page is visible, the name of the device, opening and closing pages | `app` |
 | `ui` | Views in React | `app` |
 
@@ -243,6 +265,7 @@ a change that does not fit breaks the build.
 - **One click leads into the meeting.** Browsers allow a new tab only in a click, and when the meeting is ready nobody clicks. So calling and accepting open a second Nexus page at once. It follows the call and then becomes the meeting, without a connection back to Nexus. It closes by itself if the call comes to nothing. If the browser refuses the tab, "Open meeting" in the first page does the same.
 - **The link stays in memory** and is dropped when the call ends.
 - **Nexus never uses the camera or the microphone;** Meety does. The browser asks each person once whether Meety may, and Meety asks once for a name.
+- **Missed calls count as seen when the page with the list is visible.** Until then the title of the page shows their number. They stay marked as new until the user comes back to the page the next time.
 - **A start is repeated with the same request ID** if no answer comes, so one click never makes two calls.
 
 ## Errors

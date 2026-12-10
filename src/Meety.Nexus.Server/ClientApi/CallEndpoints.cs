@@ -34,7 +34,7 @@ public static class CallEndpoints
         Guid Id, int Version, CallType Type, CallRole Role, CallState State, OtherUser OtherUser, int? SecondsLeft, bool OnThisDevice,
         CallFailure? Failure);
 
-    /// <param name="Revision">Grows with every change to a call of this user.</param>
+    /// <param name="Revision">Grows with every change to the calls of this user, also when the history is cleared.</param>
     /// <param name="Current">The call that is not over, if there is one.</param>
     public sealed record SituationAnswer(long Revision, CallAnswer? Current);
 
@@ -59,11 +59,46 @@ public static class CallEndpoints
     /// <summary>It has no revision, because it says nothing about the current call.</summary>
     public sealed record OneCallAnswer(CallAnswer Call);
 
+    /// <summary>A call that is over. It does not change any more.</summary>
+    /// <param name="Id">Of the call.</param>
+    /// <param name="Type">Audio or video.</param>
+    /// <param name="Role">Of the own user.</param>
+    /// <param name="State">How it ended.</param>
+    /// <param name="Missed">The own user was called and did not get to answer.</param>
+    /// <param name="New">Missed, and no device has said yet that the user has seen it.</param>
+    /// <param name="StartedAt">When the caller called.</param>
+    /// <param name="OtherUser">The other person, or <c>null</c> if this user has been removed.</param>
+    /// <param name="CanCall">The other person can be called with <c>POST /calls</c>. Not so if removed or disabled.</param>
+    /// <param name="Failure">Why the call has the state <c>failed</c>.</param>
+    public sealed record PastCallAnswer(
+        Guid Id, CallType Type, CallRole Role, CallState State, bool Missed, bool New, DateTimeOffset StartedAt, OtherUser? OtherUser, bool CanCall,
+        CallFailure? Failure);
+
+    /// <param name="Revision">As in <see cref="SituationAnswer"/>. Name it when the user has seen or clears this history.</param>
+    /// <param name="Calls">At most 50, newest first.</param>
+    /// <param name="More">There are older ones. Ask again with the ID of the last call as <c>before</c>.</param>
+    /// <param name="NewMissed">How many missed calls are new, also if they are not among these.</param>
+    public sealed record HistoryAnswer(long Revision, IReadOnlyList<PastCallAnswer> Calls, bool More, int NewMissed);
+
+    /// <param name="Revision">Of the history that the user has before their eyes.</param>
+    public sealed record SeenRequest(long? Revision);
+
     internal static void MapCallEndpoints(this RouteGroupBuilder api)
     {
         Change(api.MapPost("/calls", StartAsync).RequireRateLimiting(RequestLimits.Calls))
             .WithName("StartCall").WithSummary("Call another user")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        api.MapGet("/calls", HistoryAsync).WithName("CallHistory").WithSummary("The own calls that are over")
+            .WithDescription("Newest first. `missed=true` gives only missed calls, `before` only calls older than the one with this ID. "
+                + "When the revision of the user has grown, there can be new ones.")
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+        Change(api.MapPost("/calls/seen", SeenAsync), canBeUnknown: false).WithName("CallHistorySeen").WithSummary("Say that the user has seen the missed calls")
+            .WithDescription("They are not new any more, on all devices. If the history has changed since `revision`, nothing happens (`history-changed`): fetch it again first.")
+            .ProducesProblem(StatusCodes.Status400BadRequest);
+        Change(api.MapDelete("/calls", ClearHistoryAsync), canBeUnknown: false).WithName("ClearCallHistory").WithSummary("Clear the own history")
+            .WithDescription("Calls that are over disappear for the own user, on all devices. The other people keep them in their history. "
+                + "With `revision`, nothing is cleared if the history has changed since (`history-changed`), so that no missed call disappears unseen.")
+            .ProducesProblem(StatusCodes.Status400BadRequest);
         api.MapGet("/calls/current", CurrentAsync).WithName("CurrentCall").WithSummary("What is true now for the own user");
         api.MapGet("/calls/{id:guid}", FindAsync).WithName("OneCall").WithSummary("One call, also if it is over")
             .Produces<OneCallAnswer>().ProducesProblem(StatusCodes.Status404NotFound);
@@ -82,9 +117,11 @@ public static class CallEndpoints
                 .WithName(action.ToString()).WithSummary(summary);
         }
 
-        static RouteHandlerBuilder Change(RouteHandlerBuilder endpoint) => endpoint
-            .Produces<ActionAnswer>().ProducesProblem(StatusCodes.Status404NotFound)
-            .Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem);
+        static RouteHandlerBuilder Change(RouteHandlerBuilder endpoint, bool canBeUnknown = true)
+        {
+            endpoint.Produces<ActionAnswer>().Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem);
+            return canBeUnknown ? endpoint.ProducesProblem(StatusCodes.Status404NotFound) : endpoint;
+        }
     }
 
     private static async Task<IResult> StartAsync(StartRequest request, CallService calls, TimeProvider time, HttpContext context) =>
@@ -97,6 +134,25 @@ public static class CallEndpoints
         Situation situation = await calls.SituationAsync(context.Device(), context.RequestAborted).ConfigureAwait(false);
         return new SituationAnswer(situation.Revision, Answer(situation.Current, time));
     }
+
+    private static async Task<HistoryAnswer> HistoryAsync(CallService calls, HttpContext context, bool missed = false, Guid? before = null)
+    {
+        PastCalls past = await calls.HistoryAsync(context.Device(), missed, before, context.RequestAborted).ConfigureAwait(false);
+        return new HistoryAnswer(
+            past.Revision,
+            [.. past.Calls.Select(call => new PastCallAnswer(
+                call.Id, call.Type, call.Role, call.State, call.Missed, call.New, call.StartedAt,
+                call.Other is { } other ? new OtherUser(other.Id, other.DisplayName) : null, call.Other?.CanBeCalled ?? false, call.Failure))],
+            past.More, past.NewMissed);
+    }
+
+    private static async Task<IResult> SeenAsync(SeenRequest request, CallService calls, TimeProvider time, HttpContext context) =>
+        request.Revision is not { } revision
+            ? Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidCall, "Say which revision of the history was seen.")
+            : Answer(await calls.HistorySeenAsync(context.Device(), revision, context.RequestAborted).ConfigureAwait(false), time);
+
+    private static async Task<IResult> ClearHistoryAsync(CallService calls, TimeProvider time, HttpContext context, long? revision = null) =>
+        Answer(await calls.ClearHistoryAsync(context.Device(), revision, context.RequestAborted).ConfigureAwait(false), time);
 
     private static async Task<IResult> FindAsync(Guid id, CallService calls, TimeProvider time, HttpContext context) =>
         Answer(await calls.FindAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false), time) is { } call
@@ -122,6 +178,7 @@ public static class CallEndpoints
             CallOutcome.Refused => Conflict(Problems.CallMovedOn, "The call has moved on."),
             CallOutcome.InACall => Conflict(Problems.InACall, "You are in a call."),
             CallOutcome.OnAnotherDevice => Conflict(Problems.OnAnotherDevice, "Join on the device that has the call."),
+            CallOutcome.HistoryChanged => Conflict(Problems.HistoryChanged, "There are newer calls. Fetch the history again."),
             CallOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another call."),
             _ => throw new InvalidOperationException($"No answer for {result.Outcome}."),
         };

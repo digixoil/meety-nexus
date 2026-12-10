@@ -10,6 +10,8 @@ export interface Snapshot {
   /** False while something newer is known to exist. */
   upToDate: boolean;
   call: Call | null;
+  /** Grows with every change to the calls of the user, also to the history. `null` if unknown. */
+  revision: number | null;
 }
 
 /** The connection of one signed-in device: it listens, fetches what has changed, and passes on what
@@ -20,7 +22,12 @@ export class Session {
   readonly #connection: Connection;
   readonly #screen = new CallOnScreen();
   readonly #listeners = new Set<() => void>();
-  #snapshot: Snapshot = { connection: 'connecting', upToDate: false, call: null };
+  #snapshot: Snapshot = {
+    connection: 'connecting',
+    upToDate: false,
+    call: null,
+    revision: null,
+  };
   #round: Round | null = null;
 
   constructor(api: Api, random: () => number = Math.random) {
@@ -139,10 +146,16 @@ export class Session {
     this.#update({ connection: 'signedOut', upToDate: false });
   };
 
-  #update(change: Partial<Omit<Snapshot, 'call'>>) {
-    const next = { ...this.#snapshot, ...change, call: this.#screen.call };
-    const { connection, upToDate, call } = this.#snapshot;
-    if (next.connection !== connection || next.upToDate !== upToDate || next.call !== call) {
+  #update(change: Partial<Pick<Snapshot, 'connection' | 'upToDate'>>) {
+    const { call, revision } = this.#screen;
+    const last = this.#snapshot;
+    const next = { ...last, ...change, call, revision };
+    if (
+      next.connection !== last.connection ||
+      next.upToDate !== last.upToDate ||
+      next.call !== last.call ||
+      next.revision !== last.revision
+    ) {
       this.#snapshot = next;
       this.#listeners.forEach((listener) => listener());
     }
