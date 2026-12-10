@@ -217,8 +217,32 @@ browsers allow only about six connections per server otherwise.
 
 The times are part of this protocol and therefore not settings.
 
-`src/protocol` in the web client implements these rules. It knows neither
-React nor the page.
+## Client API
+
+[client-openapi-v1.json](api/client-openapi-v1.json) describes all requests,
+answers and problems as OpenAPI 3.1. It is written from the code of the
+server. A test fails if the two differ, so nobody changes the API by accident.
+Fields and problem types may be added; clients ignore what they do not know.
+
+## Web client
+
+The client has four parts. A lint rule checks that each uses only what it may:
+
+| Folder | Content | May use |
+|---|---|---|
+| `protocol` | Requests, event stream and the rules above | Nothing else |
+| `app` | What the client does: sign in, search, call, report ringing, fetch the link | `protocol` |
+| `platform` | What only a browser knows: whether the page is visible, the name of the device | `app` |
+| `ui` | Views in React | `app` |
+
+`protocol` and `app` know neither React nor the page. The types in
+`protocol/generated.ts` are written from the description of the Client API, so
+a change that does not fit breaks the build.
+
+- **Ringing is reported when the call is on a visible page.** A hidden page reports nothing, so the caller sees "Connecting…" and not "Ringing…".
+- **The meeting opens only from a click,** in a new tab without a connection back to Nexus. The link stays in memory and is dropped when the call ends.
+- **Nexus never uses the camera or the microphone.** Each person switches them on in Meety.
+- **A start is repeated with the same request ID** if no answer comes, so one click never makes two calls.
 
 ## Errors
 

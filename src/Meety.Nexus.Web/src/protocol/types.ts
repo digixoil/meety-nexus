@@ -1,34 +1,20 @@
-// What the Client API sends. `secondsLeft` is null once a call is over.
+import type { CallAnswer, CallState } from './generated';
 
-export type CallType = 'audio' | 'video';
-export type CallRole = 'caller' | 'recipient';
-export type CallState =
-  | 'connecting'
-  | 'ringing'
-  | 'provisioning'
-  | 'ready'
-  | 'busy'
-  | 'unavailable'
-  | 'missed'
-  | 'declined'
-  | 'cancelled'
-  | 'failed'
-  | 'ended';
-/** Why a call has failed. */
-export type CallFailure = 'noFreeMeeting' | 'unavailable';
+export type {
+  CallFailure,
+  CallRole,
+  CallState,
+  CallType,
+  DeviceAnswer,
+  Person,
+  SignInAnswer,
+  StartRequest as StartOrder,
+} from './generated';
+
 export type CallAction = 'ringing' | 'accept' | 'decline' | 'cancel' | 'hang-up';
 
-export interface CallData {
-  id: string;
-  version: number;
-  type: CallType;
-  role: CallRole;
-  state: CallState;
-  otherUser: { id: string; displayName: string };
-  secondsLeft: number | null;
-  onThisDevice: boolean;
-  failure: CallFailure | null;
-}
+/** What the Client API sends about a call. */
+export type CallData = CallAnswer;
 
 /** A call with its deadline on this machine's `performance.now()`, which does not follow changes of
  * the system time. */
@@ -47,15 +33,6 @@ export interface ActionResult extends Situation {
   call: Call | null;
   /** The type of the problem if something else was first. */
   refused: string | null;
-}
-
-export interface StartOrder {
-  /** The same for every repetition of one attempt. */
-  requestId: string;
-  userId: string;
-  type: CallType;
-  /** A forgotten call that shall end first, after asking the user. */
-  endCall?: string;
 }
 
 const open: readonly CallState[] = ['connecting', 'ringing', 'provisioning', 'ready'];

@@ -1,0 +1,75 @@
+import { useEffect } from 'react';
+import { isOver, type Call, type Client } from '../app';
+import { stateText, typeText } from './texts';
+import { useAction } from './useAction';
+
+const actions = { accept: 'Accept', decline: 'Decline', cancel: 'Cancel', 'hang-up': 'Hang up' };
+
+function actionsFor(call: Call): (keyof typeof actions)[] {
+  switch (call.state) {
+    case 'connecting':
+    case 'ringing':
+      return call.role === 'caller' ? ['cancel'] : ['accept', 'decline'];
+    case 'provisioning':
+      return [call.role === 'caller' ? 'cancel' : 'hang-up'];
+    case 'ready':
+      return ['hang-up'];
+    default:
+      return [];
+  }
+}
+
+export function CallCard({
+  client,
+  call,
+  link,
+}: {
+  client: Client;
+  call: Call;
+  link: string | null;
+}) {
+  const { busy, problem, run } = useAction();
+  const { id, state, role } = call;
+
+  // The card is on the page now; that is what the report says.
+  const incoming = role === 'recipient' && state === 'connecting';
+  useEffect(() => (incoming ? client.present(id) : undefined), [client, id, incoming]);
+
+  return (
+    <section className="card call" aria-label={typeText(call)}>
+      <p>{typeText(call)}</p>
+      <h2>{call.otherUser.displayName}</h2>
+      <p role="status">{stateText(call)}</p>
+      {state === 'ready' && call.onThisDevice && (
+        <>
+          {link ? (
+            <a className="main" href={link} target="_blank" rel="noopener noreferrer">
+              Open meeting
+            </a>
+          ) : (
+            <p>Getting the link…</p>
+          )}
+          <p>
+            <small>The meeting stays open when you hang up here.</small>
+          </p>
+        </>
+      )}
+      <p className="problem" role="alert">
+        {problem}
+      </p>
+      <div className="actions">
+        {actionsFor(call).map((action) => (
+          <button
+            key={action}
+            className={action}
+            disabled={busy}
+            onClick={() => void run(() => client.act(id, action))}
+          >
+            {actions[action]}
+          </button>
+        ))}
+        {isOver(call) && <button onClick={() => client.close(id)}>Close</button>}
+      </div>
+    </section>
+  );
+}

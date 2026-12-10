@@ -1,6 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import { Client } from './app';
+import { browser } from './platform/browser';
+import { Api } from './protocol';
+import { App } from './ui/App';
+import './ui/styles.css';
 
 const root = document.getElementById('root');
 if (!root) {
@@ -9,6 +13,6 @@ if (!root) {
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <App client={new Client(new Api(), browser)} />
   </StrictMode>,
 );

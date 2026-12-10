@@ -10,7 +10,11 @@ public static class EventEndpoints
 {
     /// <summary>Without metrics of the request: it lasts as long as the page is open, which says
     /// nothing about how fast the server answers.</summary>
-    internal static void MapEventEndpoints(this RouteGroupBuilder api) => api.MapGet("/events", StreamAsync).DisableHttpMetrics();
+    internal static void MapEventEndpoints(this RouteGroupBuilder api) => api.MapGet("/events", StreamAsync).DisableHttpMetrics()
+        .WithName("Events").WithSummary("Says when there is something to fetch")
+        .WithDescription("A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call. "
+            + "`call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event.")
+        .Produces<string>(StatusCodes.Status200OK, "text/event-stream").ProducesProblem(StatusCodes.Status429TooManyRequests);
 
     private static async Task StreamAsync(HttpContext context, Subscriptions subscriptions, AccountService accounts)
     {

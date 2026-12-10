@@ -48,8 +48,10 @@ dotnet run --no-build --project src/Meety.Nexus.Server -- user create alice --na
 dotnet run --no-build --project src/Meety.Nexus.Server -- code create alice
 ```
 
-The web client has no page for signing in yet. A program signs in like this
-and gets a token for its further requests:
+Open `http://127.0.0.1:5183` and sign in with the code. To call somebody, sign
+in as a second user in another browser or a private window.
+
+A program signs in like this and gets a token for its further requests:
 
 ```bash
 curl -X POST http://127.0.0.1:8090/api/v1/devices -H "Content-Type: application/json" \
@@ -173,7 +175,7 @@ ci/gates.sh web      # web client
 |---|---|
 | `Meety.Nexus.UnitTests` | Rules without a database, and which folder may use which |
 | `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections; a stand-in for Meety, and the released Meety for what Nexus expects of it |
-| `Meety.Nexus.E2E` | A browser signs in; two browsers follow a call and get its meeting; two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
+| `Meety.Nexus.E2E` | A browser signs in; two people call each other, meet, and hear and see each other with simulated devices. Needs the development stack |
 
 The integration tests start PostgreSQL, Meety and LiveKit with Docker. To use
 an existing PostgreSQL instead, put its connection string into
@@ -193,6 +195,19 @@ starts the development stack, checks it, runs the browser test and stops it
 again. Run it after changing the stack or an image version. It needs a browser:
 run `npx playwright install chromium` in `src/Meety.Nexus.E2E` once, or set
 `NEXUS_CHECK_BROWSER=container` to use the one in Playwright's image.
+
+## Change the Client API
+
+Other programs rely on it. After a change, write the description and the types
+of the web client again, and look at the difference:
+
+```bash
+NEXUS_UPDATE_DESCRIPTIONS=1 dotnet test --project src/Meety.Nexus.IntegrationTests
+cd src/Meety.Nexus.Web && npm run api-types
+```
+
+Adding a field or a problem type is fine. Removing or renaming one, or giving
+it another meaning, needs a new version of the API.
 
 ## Change the tables
 

@@ -11,15 +11,17 @@ All notable changes are recorded here. The format follows
 - Server with health and version endpoints. It creates and updates its tables
   in PostgreSQL, and makes sure that only one server uses a database.
 - `migrate` command for databases where the server may not change tables.
-- Empty frame of the web client.
+- Web client: sign in with a code, find people, call them, accept and open the
+  meeting.
+- Description of the Client API for other programs.
 - Development stack that starts PostgreSQL, Meety, LiveKit, the server and the
   web client with one command.
 - Users, created by the operator with `user create` and `code create`. Browsers
   and programs sign in with a one-time code and can search for other users.
 - Calls between two users: start, ring, accept, decline, cancel and hang up, with
-  time limits. Only through the API.
+  time limits.
 - A meeting from Meety for every accepted call. The two devices get its link,
   which is checked and stored encrypted.
-- Event stream that tells clients when a call has changed, and the part of the
-  web client that follows it and reconnects by itself.
+- Event stream that tells clients when a call has changed. The web client
+  reconnects by itself.
 - Logs, traces and metrics with OpenTelemetry. Off unless a receiver is set.

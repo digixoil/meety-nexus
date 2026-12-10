@@ -125,6 +125,7 @@ public static partial class NexusServer
         builder.Services.AddAuthentication(DeviceSignIn.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, DeviceSignIn>(DeviceSignIn.SchemeName, null)
             .AddScheme<AuthenticationSchemeOptions, LocalOperatorSignIn>(LocalOperatorSignIn.SchemeName, null);
+        builder.Services.AddClientApiDescription();
         builder.Services.AddMeetings(); // After the sign-in, which adds the framework's data protection too.
         builder.Services.AddAuthorization();
         builder.Services.AddRequestLimits();

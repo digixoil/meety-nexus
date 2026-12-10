@@ -1,0 +1,155 @@
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#f4f6f8, #14181d);
+  --card: light-dark(#fff, #1e242b);
+  --text: light-dark(#1b2430, #e8edf2);
+  --soft: light-dark(#586575, #a3b0bd);
+  --line: light-dark(#ccd4dc, #3b4651);
+  --main: light-dark(#1559b7, #7db4ff);
+  --on-main: light-dark(#fff, #0c1a2c);
+  --yes: light-dark(#1b7a3d, #6fd694);
+  --on-yes: light-dark(#fff, #06200f);
+  --no: light-dark(#b3261e, #ff9d95);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  background: var(--back);
+  color: var(--text);
+}
+
+main {
+  max-width: 30rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+h2 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+small,
+.connection {
+  color: var(--soft);
+}
+
+.card {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.card p {
+  margin: 0;
+}
+
+.call {
+  text-align: center;
+}
+
+.lost,
+.problem {
+  color: var(--no);
+}
+
+.problem:empty {
+  display: none;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+input,
+button,
+.main {
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+button,
+.main {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.main {
+  border-color: transparent;
+  background: var(--main);
+  color: var(--on-main);
+  font-weight: 600;
+}
+
+.accept {
+  border-color: transparent;
+  background: var(--yes);
+  color: var(--on-yes);
+}
+
+.decline,
+.cancel,
+.hang-up {
+  border-color: var(--no);
+  color: var(--no);
+}
+
+:focus-visible {
+  outline: 3px solid var(--main);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+}
+
+.people {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.people span {
+  flex: 1;
+  overflow-wrap: anywhere;
+}

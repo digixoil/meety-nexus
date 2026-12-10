@@ -43,6 +43,7 @@ run_web() {
   cd "$root/src/Meety.Nexus.Web"
   step "npm ci";     npm ci --no-audit
   step "format";     npm run format:check
+  step "API types";  npm run api-types:check
   step "lint";       npm run lint
   step "typecheck";  npm run typecheck
   step "unit tests"; npm test

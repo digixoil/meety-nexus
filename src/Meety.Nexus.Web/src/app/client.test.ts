@@ -1,0 +1,208 @@
+import { Api } from '../protocol';
+import { call, FakeServer, settle } from '../test/fakeServer';
+import { Client, type Platform } from './client';
+
+const alice = { id: 'a', loginName: 'alice', displayName: 'Alice' };
+const signedIn = { device: { id: 'd', name: 'Test' }, user: alice };
+const link = 'https://meet.test/conference/secret';
+
+let server: FakeServer;
+let client: Client;
+let stop: () => void;
+let visible: boolean;
+let listeners: Set<() => void>;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  server = new FakeServer();
+  visible = true;
+  listeners = new Set();
+  const platform: Platform = {
+    deviceName: 'Test',
+    isVisible: () => visible,
+    onVisible: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+  client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
+  stop = client.start();
+});
+
+afterEach(() => {
+  stop();
+  vi.useRealTimers();
+});
+
+const connect = async (current: ReturnType<typeof call> | null = null) => {
+  expect(await server.answer(signedIn)).toBe('/me');
+  await server.event('sync');
+  await server.answer({ revision: 1, current });
+};
+const news = async (revision: number, current: ReturnType<typeof call> | null) => {
+  await server.event('call', { revision });
+  expect(await server.answer({ revision, current })).toBe('/calls/current');
+};
+
+test('finds out whether the device is signed in, also if the server is away at first', async () => {
+  await server.answer({}, 503);
+  expect(client.getState().account).toBe('checking');
+  await vi.advanceTimersByTimeAsync(1000);
+  await connect();
+  expect(client.getState()).toEqual({
+    account: 'signedIn',
+    user: alice,
+    connected: true,
+    call: null,
+    link: null,
+  });
+});
+
+test('signs in with a code, and says why not', async () => {
+  await server.answer({}, 401);
+  expect(client.getState().account).toBe('signedOut');
+
+  const refused = client.signIn('X', 'Test');
+  const type = 'urn:meety-nexus:code-not-valid';
+  await Promise.all([
+    expect(refused).rejects.toMatchObject({ type }),
+    server.answer({ type }, 400),
+  ]);
+  expect(client.getState().account).toBe('signedOut');
+
+  const done = client.signIn('CODE', 'My browser');
+  expect(server.requests[0]?.content).toEqual({ code: 'CODE', deviceName: 'My browser' });
+  await server.answer(signedIn, 201);
+  await done;
+  expect(client.getState()).toMatchObject({ account: 'signedIn', user: alice });
+  expect(server.streams).toHaveLength(1);
+});
+
+test('another tab has signed in: no second device', async () => {
+  await server.answer({}, 401);
+  const done = client.signIn('CODE', 'Test');
+  await server.answer({ type: 'urn:meety-nexus:already-signed-in' }, 409);
+  expect(await server.answer(signedIn)).toBe('/me');
+  await done;
+  expect(client.getState().account).toBe('signedIn');
+});
+
+test('a device that was removed forgets everything', async () => {
+  await connect({ ...call('1', 'ready', 4), onThisDevice: true });
+  await server.answer({ url: link });
+  server.streams.at(-1)?.send('event: call\ndata: {"revision":9}\n\n');
+  await settle();
+  await server.answer({}, 401);
+  expect(client.getState()).toEqual({
+    account: 'signedOut',
+    user: null,
+    connected: false,
+    call: null,
+    link: null,
+  });
+});
+
+test('reports ringing once the page is visible, and repeats it until it arrives', async () => {
+  visible = false;
+  await connect(call('1', 'connecting', 1));
+  const end = client.present('1');
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(server.requests).toHaveLength(0);
+
+  visible = true;
+  listeners.forEach((listener) => listener());
+  await settle();
+  expect(await server.answer({}, 503)).toBe('/calls/1/ringing');
+  await vi.advanceTimersByTimeAsync(1000);
+  const ringing = call('1', 'ringing', 2);
+  expect(await server.answer({ revision: 2, current: ringing, call: ringing })).toBe(
+    '/calls/1/ringing',
+  );
+  expect(client.getState().call?.state).toBe('ringing');
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(server.requests).toHaveLength(0);
+  end();
+});
+
+test('a call that is gone before anybody saw it is not reported', async () => {
+  visible = false;
+  await connect(call('1', 'connecting', 1));
+  client.present('1')();
+  visible = true;
+  listeners.forEach((listener) => listener());
+  await settle();
+  expect(server.requests).toHaveLength(0);
+});
+
+test('a start without an answer is repeated with the same ID', async () => {
+  await connect();
+  const done = client.call('b', 'video');
+  const first = server.requests[0]?.content;
+  expect(first).toMatchObject({ userId: 'b', type: 'video' });
+  server.requests.shift()?.fail();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(server.requests[0]?.content).toEqual(first);
+  const started = { ...call('1', 'connecting', 1), role: 'caller' };
+  await server.answer({ revision: 2, current: started, call: started });
+  await done;
+  expect(client.getState().call?.id).toBe('1');
+
+  // A refusal is an answer.
+  const refused = client.call('b', 'video');
+  await Promise.all([
+    expect(refused).rejects.toMatchObject({ status: 429 }),
+    server.answer({}, 429),
+  ]);
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(server.requests).toHaveLength(0);
+});
+
+test('fetches the link on the device that has the call, until it has it, and forgets it', async () => {
+  await connect({ ...call('1', 'provisioning', 3), onThisDevice: true });
+  await news(2, { ...call('1', 'ready', 4), onThisDevice: true });
+  expect(await server.answer({}, 503)).toBe('/calls/1/join');
+  expect(client.getState().link).toBeNull();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(await server.answer({ url: link })).toBe('/calls/1/join');
+  expect(client.getState().link).toBe(link);
+
+  await news(3, null);
+  await server.answer({ call: { ...call('1', 'ended', 5, null), onThisDevice: true } });
+  expect(client.getState()).toMatchObject({ call: { state: 'ended' }, link: null });
+});
+
+test('no link for a call on another device, nor for one that has ended meanwhile', async () => {
+  await connect(call('1', 'ready', 4));
+  expect(server.requests).toHaveLength(0);
+
+  await news(2, { ...call('2', 'ready', 4), onThisDevice: true });
+  await server.event('call', { revision: 3 });
+  const [join, fetching] = server.requests.splice(0);
+  fetching?.answer(200, { revision: 3, current: call('3', 'connecting', 1) });
+  await settle();
+  join?.answer(200, { url: link });
+  await settle();
+  expect(client.getState()).toMatchObject({ call: { id: '3' }, link: null });
+});
+
+test('stopping ends the stream, and a page that is seen again checks its connection', async () => {
+  await connect();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(listeners.size).toBe(1);
+  const before = server.streams.length;
+  vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 60_000); // asleep
+  listeners.forEach((listener) => listener());
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(server.streams.length).toBeGreaterThan(before);
+
+  stop();
+  expect(server.streams.at(-1)?.aborted).toBe(true);
+  expect(listeners.size).toBe(0);
+});
+
+test('the search text arrives as it was typed', async () => {
+  await connect();
+  const found = client.search('a&b #ö');
+  expect(await server.answer({ users: [] })).toBe(`/users?search=${encodeURIComponent('a&b #ö')}`);
+  await expect(found).resolves.toEqual([]);
+});

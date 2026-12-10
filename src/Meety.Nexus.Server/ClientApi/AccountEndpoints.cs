@@ -24,11 +24,20 @@ public static class AccountEndpoints
     internal static void MapClientApi(this WebApplication app)
     {
         RouteGroupBuilder api = app.MapGroup("/api/v1").At(Entrance.Client).RequireAuthorization();
-        api.MapPost("/devices", EnrolAsync).AllowAnonymous().RequireRateLimiting(RequestLimits.Enrolment);
-        api.MapGet("/me", Me);
-        api.MapGet("/users", SearchAsync).RequireRateLimiting(RequestLimits.Search);
-        api.MapCallEndpoints();
-        api.MapEventEndpoints();
+        api.ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+        api.MapPost("/devices", EnrolAsync).AllowAnonymous().RequireRateLimiting(RequestLimits.Enrolment)
+            .WithName("SignIn").WithSummary("Sign in this device with a one-time code")
+            .Produces<SignInAnswer>(StatusCodes.Status201Created)
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
+
+        RouteGroupBuilder signedIn = api.MapGroup(string.Empty);
+        signedIn.ProducesProblem(StatusCodes.Status401Unauthorized);
+        signedIn.MapGet("/me", Me).WithName("Me").WithSummary("The own account and this device");
+        signedIn.MapGet("/users", SearchAsync).RequireRateLimiting(RequestLimits.Search)
+            .WithName("SearchUsers").WithSummary("Find other users by a part of their name")
+            .Produces<UsersAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        signedIn.MapCallEndpoints();
+        signedIn.MapEventEndpoints();
     }
 
     private static async Task<IResult> EnrolAsync(EnrolRequest request, AccountService accounts, HttpContext context)

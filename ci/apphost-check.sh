@@ -73,10 +73,9 @@ for wanted in nexus.database.start 'INSERT INTO instance' /version; do
 done
 if grep -qiE 'password|username=' <<<"$spans"; then echo "FAIL  a trace holds a connection string"; status=1; else echo "ok    no connection string"; fi
 
-printf '\n== a browser signs in; two browsers follow a call; two people hear each other in a meeting from the integration API\n'
-if [ -n "${Meety__ApiUrl:-}" ]; then key="${Meety__ApiKey:-}"; else key="$(aspire secret get Parameters:meety-api-key)"; fi
+printf '\n== a browser signs in; two people call each other and meet\n'
 export NEXUS_E2E_URL="$web" NEXUS_E2E_CODE="$code" NEXUS_E2E_CALL_CODES="$call_codes"
-export NEXUS_E2E_MEETY_API_URL="$meety" NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public" NEXUS_E2E_MEETY_API_KEY="$key"
+export NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public"
 results="$(mktemp -d)"
 (
   cd src/Meety.Nexus.E2E
@@ -84,8 +83,7 @@ results="$(mktemp -d)"
   if [ "${NEXUS_CHECK_BROWSER:-}" = container ]; then
     playwright="$(sed -nE 's/.*"@playwright\/test": "([^"]+)".*/\1/p' package.json)"
     docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
-      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES \
-      -e NEXUS_E2E_MEETY_API_URL -e NEXUS_E2E_MEETY_PUBLIC_URL -e NEXUS_E2E_MEETY_API_KEY \
+      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES -e NEXUS_E2E_MEETY_PUBLIC_URL \
       -v "$PWD:/work:ro" -v "$results:/results" -w /work "mcr.microsoft.com/playwright:v$playwright-noble" \
       node_modules/.bin/playwright test --reporter=line --output /results/run
   else

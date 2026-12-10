@@ -1,4 +1,20 @@
-import type { ActionResult, Call, CallAction, CallData, Situation, StartOrder } from './types';
+import type {
+  EnrolRequest,
+  JoinAnswer,
+  OneCallAnswer,
+  SituationAnswer,
+  UsersAnswer,
+} from './generated';
+import type {
+  ActionResult,
+  Call,
+  CallAction,
+  CallData,
+  Person,
+  SignInAnswer,
+  Situation,
+  StartOrder,
+} from './types';
 
 /** An answer that is no success, or no answer at all (`status` 0). */
 export class ApiError extends Error {
@@ -41,9 +57,24 @@ export class Api {
     this.#fetch = options.fetch ?? ((...request) => fetch(...request));
   }
 
+  /** A browser keeps the token in a cookie that this code cannot read. */
+  async signIn(code: string, deviceName: string, signal?: AbortSignal): Promise<SignInAnswer> {
+    const content: EnrolRequest = { code, deviceName };
+    return (await this.#json('POST', '/devices', { content, signal })).body as SignInAnswer;
+  }
+
+  async me(signal?: AbortSignal): Promise<SignInAnswer> {
+    return (await this.#json('GET', '/me', { signal })).body as SignInAnswer;
+  }
+
+  async search(text: string, signal?: AbortSignal): Promise<Person[]> {
+    const path = `/users?search=${encodeURIComponent(text)}`;
+    return ((await this.#json('GET', path, { signal })).body as UsersAnswer).users;
+  }
+
   async current(signal?: AbortSignal): Promise<Situation> {
     const { body, sentAt } = await this.#json('GET', '/calls/current', { signal });
-    const { revision, current } = body as { revision: number; current: CallData | null };
+    const { revision, current } = body as SituationAnswer;
     return { revision, current: withDeadline(current, sentAt) };
   }
 
@@ -51,7 +82,7 @@ export class Api {
     const { body, sentAt } = await this.#json('GET', `/calls/${encodeURIComponent(id)}`, {
       signal,
     });
-    return withDeadline((body as { call: CallData }).call, sentAt);
+    return withDeadline((body as OneCallAnswer).call, sentAt);
   }
 
   start(order: StartOrder, signal?: AbortSignal): Promise<ActionResult> {
@@ -66,7 +97,7 @@ export class Api {
    * the meeting, so keep it only in memory. */
   async join(id: string, signal?: AbortSignal): Promise<string | ActionResult> {
     const answer = await this.#json('POST', `/calls/${encodeURIComponent(id)}/join`, { signal });
-    return answer.refused === null ? (answer.body as { url: string }).url : toResult(answer);
+    return answer.refused === null ? (answer.body as JoinAnswer).url : toResult(answer);
   }
 
   /** The stream stays open until `signal` ends it. */

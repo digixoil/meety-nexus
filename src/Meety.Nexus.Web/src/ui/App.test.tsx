@@ -1,0 +1,181 @@
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { Client, type CallType } from '../app';
+import { call, FakeServer } from '../test/fakeServer';
+import { Api } from '../test/api';
+import { App } from './App';
+
+const bob = { id: 'u', loginName: 'bob', displayName: 'Bob' };
+const signedIn = { device: { id: 'd', name: 'Test' }, user: { ...bob, displayName: 'Alice' } };
+const link = 'https://meet.test/conference/secret';
+type Call = ReturnType<typeof call>;
+
+let server: FakeServer;
+
+const open = () => {
+  vi.useFakeTimers();
+  server = new FakeServer();
+  const platform = {
+    deviceName: 'Chrome on Linux',
+    isVisible: () => true,
+    onVisible: () => () => undefined,
+  };
+  const client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
+  render(
+    <StrictMode>
+      <App client={client} />
+    </StrictMode>,
+  );
+  server.requests.shift(); // StrictMode starts everything twice.
+};
+const answer = (body: unknown, status = 200) => act(() => server.answer(body, status));
+const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
+const connect = async (current: Call | null = null) => {
+  open();
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current });
+};
+const news = async (revision: number, current: Call | null, ended?: Call) => {
+  await act(() => server.event('call', { revision }));
+  await answer({ revision, current });
+  if (ended) {
+    await answer({ call: ended });
+  }
+};
+const press = (name: string) =>
+  act(async () => {
+    fireEvent.click(screen.getByRole('button', { name }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
+
+afterEach(() => vi.useRealTimers());
+
+test('signing in: a refused code, then a good one', async () => {
+  open();
+  expect(screen.getByText('Connecting…')).toBeInTheDocument();
+  await answer({}, 401);
+  expect(screen.getByLabelText('Name of this device')).toHaveValue('Chrome on Linux');
+  fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'ABC' } });
+  await press('Sign in');
+  expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+  await answer({ type: 'urn:meety-nexus:code-not-valid' }, 400);
+  expect(screen.getByRole('alert')).toHaveTextContent('This code is not valid. Ask for a new one.');
+  await press('Sign in');
+  await answer(signedIn, 201);
+  expect(screen.getByText('Alice')).toBeInTheDocument();
+  expect(screen.getByText('Not connected. You cannot be called.')).toBeInTheDocument();
+});
+
+test('finding and calling somebody, up to the meeting', async () => {
+  await connect();
+  expect(screen.getByText('Connected')).toBeInTheDocument();
+  const field = screen.getByLabelText('Find people');
+  fireEvent.change(field, { target: { value: 'b' } });
+  await wait(1000);
+  expect(server.requests).toHaveLength(0);
+  fireEvent.change(field, { target: { value: 'bo' } });
+  fireEvent.change(field, { target: { value: 'bob' } });
+  await wait(1000);
+  expect(server.requests).toHaveLength(1);
+  await answer({ users: [bob] });
+  await press('Video call to Bob');
+  expect(server.requests[0]?.content).toMatchObject({ userId: 'u', type: 'video' });
+
+  const mine = { role: 'caller', type: 'video' as CallType, onThisDevice: true } as const;
+  const started = { ...call('1', 'connecting', 1), ...mine };
+  await answer({ revision: 2, current: started, call: started });
+  const card = within(screen.getByRole('region', { name: 'Video call' }));
+  expect(card.getByRole('status')).toHaveTextContent('Connecting…');
+  expect(buttons()).toEqual(['Cancel']);
+  expect(server.requests).toHaveLength(0); // Only a called device reports ringing.
+
+  await news(3, { ...call('1', 'ringing', 2), ...mine });
+  expect(card.getByRole('status')).toHaveTextContent('Ringing…');
+  await news(4, { ...call('1', 'provisioning', 3), ...mine });
+  expect(card.getByRole('status')).toHaveTextContent('Preparing the meeting…');
+  await news(5, { ...call('1', 'ready', 4), ...mine });
+  await answer({ url: link });
+  const meeting = card.getByRole('link', { name: 'Open meeting' });
+  expect(meeting).toHaveAttribute('href', link);
+  expect(meeting).toHaveAttribute('target', '_blank');
+  expect(meeting).toHaveAttribute('rel', 'noopener noreferrer');
+  expect(buttons()).toEqual(['Hang up']);
+
+  await press('Hang up');
+  const ended = { ...call('1', 'ended', 5, null), ...mine };
+  await answer({ revision: 6, current: null, call: ended });
+  expect(card.getByRole('status')).toHaveTextContent('Call ended');
+  expect(screen.queryByRole('link')).toBeNull();
+  await press('Close');
+  expect(screen.queryByRole('region')).toBeNull();
+});
+
+test('being called: shown first, then reported', async () => {
+  await connect(call('1', 'connecting', 1));
+  expect(screen.getByRole('heading', { name: 'Bob' })).toBeInTheDocument();
+  expect(document.title).toBe('Bob is calling');
+  expect(buttons()).toEqual(['Accept', 'Decline']);
+  const ringing = call('1', 'ringing', 2);
+  const report = server.requests.at(-1)?.path;
+  expect(report).toBe('/calls/1/ringing');
+  server.requests.splice(0, server.requests.length - 1);
+  await answer({ revision: 2, current: ringing, call: ringing });
+  expect(screen.getByText('Incoming call')).toBeInTheDocument();
+
+  await press('Accept');
+  expect(server.requests[0]?.path).toBe('/calls/1/accept');
+  // Another device was faster.
+  const elsewhere = call('1', 'provisioning', 3);
+  await answer({ type: 'urn:x', revision: 3, current: elsewhere, call: elsewhere }, 409);
+  expect(screen.getByText('On another device')).toBeInTheDocument();
+  expect(buttons()).toEqual(['Hang up']);
+  expect(document.title).toBe('Meety Nexus');
+});
+
+test('a meeting on another device is not offered here', async () => {
+  await connect(call('1', 'ready', 4));
+  expect(screen.getByText('On another device')).toBeInTheDocument();
+  expect(screen.queryByText('Getting the link…')).toBeNull();
+  expect(buttons()).toEqual(['Hang up']);
+});
+
+test('nobody can be called without a connection', async () => {
+  open();
+  await answer(signedIn);
+  fireEvent.change(screen.getByLabelText('Find people'), { target: { value: 'bob' } });
+  await wait(1000);
+  await answer({ users: [bob] });
+  expect(screen.getByRole('button', { name: 'Audio call to Bob' })).toBeDisabled();
+});
+
+test('an action that does not arrive can be tried again', async () => {
+  await connect(call('1', 'ringing', 2));
+  await press('Decline');
+  act(() => server.requests.shift()?.fail());
+  await wait(0);
+  expect(screen.getByRole('alert')).toHaveTextContent('Nexus cannot be reached. Try again.');
+  expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
+});
+
+const caller = { role: 'caller' } as const;
+const full = { ...caller, failure: 'noFreeMeeting' } as const;
+const away = { ...caller, failure: 'unavailable' } as const;
+test.each([
+  ['busy', caller, 'Bob is in a call'],
+  ['unavailable', caller, 'Bob cannot be reached'],
+  ['missed', caller, 'No answer'],
+  ['missed', {}, 'Missed call'],
+  ['unavailable', {}, 'Missed call'],
+  ['declined', caller, 'Declined'],
+  ['cancelled', {}, 'Cancelled'],
+  ['failed', full, 'No free meeting. Try again later.'],
+  ['failed', away, 'The meeting could not be created'],
+] as const)('a call that is %s %o: %s', async (state, details, text) => {
+  await connect({ ...call('1', 'ringing', 2), ...details, failure: null });
+  await news(2, null, { ...call('1', state, 3, null), ...details });
+  expect(within(screen.getByRole('region')).getByRole('status')).toHaveTextContent(text);
+  expect(buttons()).toEqual(['Close']);
+  expect(screen.getByLabelText('Find people')).toBeInTheDocument();
+});

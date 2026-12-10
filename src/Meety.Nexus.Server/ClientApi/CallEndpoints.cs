@@ -10,6 +10,8 @@ namespace Meety.Nexus.Server.ClientApi;
 /// <summary>Starting calls and acting on them.</summary>
 public static class CallEndpoints
 {
+    private const string Problem = "application/problem+json";
+
     /// <param name="RequestId">Chosen by the client; the same when it repeats the request.</param>
     /// <param name="UserId">Who is called.</param>
     /// <param name="Type">What the caller has in mind: audio or video.</param>
@@ -24,7 +26,7 @@ public static class CallEndpoints
     /// <param name="Role">Of the own user.</param>
     /// <param name="State">See the rules of calls.</param>
     /// <param name="OtherUser">The other person.</param>
-    /// <param name="SecondsLeft">Whole seconds until this state ends by itself. Missing once the call is
+    /// <param name="SecondsLeft">Whole seconds until this state ends by itself; <c>null</c> once the call is
     /// over.</param>
     /// <param name="OnThisDevice">This device started or accepted the call. Only such a device can join.</param>
     /// <param name="Failure">Why the call has the state <c>failed</c>.</param>
@@ -45,24 +47,44 @@ public static class CallEndpoints
     /// only in memory.</param>
     public sealed record JoinAnswer(string Url);
 
+    /// <summary>Something else was first. The problem says what is true now, like a success.</summary>
+    /// <param name="Type">What was refused. It keeps its meaning; the texts may change.</param>
+    /// <param name="Title">For developers.</param>
+    /// <param name="Status">409.</param>
+    /// <param name="Revision">As in <see cref="ActionAnswer"/>.</param>
+    /// <param name="Current">As in <see cref="ActionAnswer"/>.</param>
+    /// <param name="Call">As in <see cref="ActionAnswer"/>.</param>
+    public sealed record RefusedAnswer(string Type, string Title, int Status, long Revision, CallAnswer? Current, CallAnswer? Call);
+
     /// <summary>It has no revision, because it says nothing about the current call.</summary>
     public sealed record OneCallAnswer(CallAnswer Call);
 
     internal static void MapCallEndpoints(this RouteGroupBuilder api)
     {
-        api.MapPost("/calls", StartAsync).RequireRateLimiting(RequestLimits.Calls);
-        api.MapGet("/calls/current", CurrentAsync);
-        api.MapGet("/calls/{id:guid}", FindAsync);
-        api.MapPost("/calls/{id:guid}/join", JoinAsync);
-        foreach ((string path, CallAction action) in (ReadOnlySpan<(string, CallAction)>)
+        Change(api.MapPost("/calls", StartAsync).RequireRateLimiting(RequestLimits.Calls))
+            .WithName("StartCall").WithSummary("Call another user")
+            .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
+        api.MapGet("/calls/current", CurrentAsync).WithName("CurrentCall").WithSummary("What is true now for the own user");
+        api.MapGet("/calls/{id:guid}", FindAsync).WithName("OneCall").WithSummary("One call, also if it is over")
+            .Produces<OneCallAnswer>().ProducesProblem(StatusCodes.Status404NotFound);
+        api.MapPost("/calls/{id:guid}/join", JoinAsync).WithName("JoinMeeting").WithSummary("The link to the meeting of a call that is ready")
+            .Produces<JoinAnswer>().ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem);
+        foreach ((string path, CallAction action, string summary) in (ReadOnlySpan<(string, CallAction, string)>)
             [
-                ("ringing", CallAction.ReportRinging), ("accept", CallAction.Accept), ("decline", CallAction.Decline),
-                ("cancel", CallAction.Cancel), ("hang-up", CallAction.HangUp),
+                ("ringing", CallAction.ReportRinging, "Say that this device has begun to present the call"),
+                ("accept", CallAction.Accept, "Accept on this device"), ("decline", CallAction.Decline, "Decline for all devices"),
+                ("cancel", CallAction.Cancel, "Cancel an own call"), ("hang-up", CallAction.HangUp, "End the call, but not the meeting"),
             ])
         {
-            api.MapPost($"/calls/{{id:guid}}/{path}", async (Guid id, CallService calls, TimeProvider time, HttpContext context) =>
-                Answer(await calls.ActAsync(context.Device(), id, action, context.RequestAborted).ConfigureAwait(false), time));
+            Change(api.MapPost($"/calls/{{id:guid}}/{path}", async (Guid id, CallService calls, TimeProvider time, HttpContext context) =>
+                Answer(await calls.ActAsync(context.Device(), id, action, context.RequestAborted).ConfigureAwait(false), time)))
+                .WithName(action.ToString()).WithSummary(summary);
         }
+
+        static RouteHandlerBuilder Change(RouteHandlerBuilder endpoint) => endpoint
+            .Produces<ActionAnswer>().ProducesProblem(StatusCodes.Status404NotFound)
+            .Produces<RefusedAnswer>(StatusCodes.Status409Conflict, Problem);
     }
 
     private static async Task<IResult> StartAsync(StartRequest request, CallService calls, TimeProvider time, HttpContext context) =>
