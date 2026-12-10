@@ -6,8 +6,8 @@ namespace Meety.Nexus.Server.Events;
 /// stream and cannot block; every stream writes for itself.</summary>
 public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostApplicationLifetime lifetime) : INotifier
 {
-    /// <summary>One per tab. Beyond that the oldest one is closed, because it can belong to a
-    /// connection that broke without notice.</summary>
+    /// <summary>One per tab. One too many is refused and does not close the others: otherwise two tabs
+    /// could take turns forever.</summary>
     public const int MaxPerDevice = 10;
 
     private readonly Lock _lock = new();
@@ -26,13 +26,12 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
 
     /// <summary>Registers a stream. From here on no change is missed, so check only afterwards
     /// whether the device is still signed in, and then begin to write.</summary>
+    /// <returns><c>null</c> if the device has <see cref="MaxPerDevice"/> open streams already.</returns>
     /// <exception cref="ChangeRefusedException">This server does not own the database at the moment,
     /// so it does not learn about changes.</exception>
-    public Subscription Open(Guid user, Guid device, CancellationToken clientGone)
+    public Subscription? Open(Guid user, Guid device, CancellationToken clientGone)
     {
         Ownership ownership = owner.Current ?? throw new ChangeRefusedException(ChangeRefusal.NotOwner);
-        Subscription stream = new(device, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget);
-        Subscription? oldest = null;
         lock (_lock)
         {
             if (!_byUser.TryGetValue(user, out List<Subscription>? streams))
@@ -42,15 +41,13 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
 
             if (streams.Count(open => open.Device == device) >= MaxPerDevice)
             {
-                oldest = streams.First(open => open.Device == device);
-                streams.Remove(oldest);
+                return null;
             }
 
+            Subscription stream = new(device, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget);
             streams.Add(stream);
+            return stream;
         }
-
-        oldest?.Close();
-        return stream;
 
         void Forget(Subscription closed)
         {

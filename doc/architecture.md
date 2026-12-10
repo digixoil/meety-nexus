@@ -157,9 +157,9 @@ sequenceDiagram
 **What the server promises:** every saved change is either passed to each open
 stream of the users involved, or the stream is closed. A stream keeps only the
 newest number, so nothing can overflow. Streams are closed when a client takes
-nothing for 10 seconds, when the server stops, loses the database or does not
-know the result of a commit, and when a device opens more than 10: then the
-oldest one goes.
+nothing for 10 seconds, and when the server stops, loses the database or does
+not know the result of a commit. A device can have 10 open streams; one more is
+refused and does not close the others.
 
 A reverse proxy must pass events on at once. Use HTTP/2 there, because
 browsers allow only about six connections per server otherwise.

@@ -1,5 +1,6 @@
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Events;
+using Meety.Nexus.Server.Hosting;
 using Microsoft.AspNetCore.Http.Features;
 
 namespace Meety.Nexus.Server.ClientApi;
@@ -14,7 +15,14 @@ public static class EventEndpoints
     private static async Task StreamAsync(HttpContext context, Subscriptions subscriptions, AccountService accounts)
     {
         SignedInDevice device = context.Device();
-        using Subscription subscription = subscriptions.Open(device.User.Id, device.DeviceId, context.RequestAborted);
+        using Subscription? subscription = subscriptions.Open(device.User.Id, device.DeviceId, context.RequestAborted);
+        if (subscription is null)
+        {
+            context.Response.Headers.RetryAfter = "10"; // Until a tab is closed, trying faster does not help.
+            await Problems.Create(StatusCodes.Status429TooManyRequests, Problems.TooManyStreams, "Nexus is open in too many tabs. Close one.")
+                .ExecuteAsync(context).ConfigureAwait(false);
+            return;
+        }
 
         // Again, now that the subscription is registered: whoever removes the device at this moment either
         // finds the subscription, or has finished before this check.

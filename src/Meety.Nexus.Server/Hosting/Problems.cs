@@ -17,6 +17,7 @@ public static class Problems
     public const string SignInRequired = Prefix + "sign-in-required";
     public const string ForeignOrigin = Prefix + "foreign-origin";
     public const string TooManyRequests = Prefix + "too-many-requests";
+    public const string TooManyStreams = Prefix + "too-many-streams";
     public const string Busy = Prefix + "busy";
     public const string Unavailable = Prefix + "unavailable";
     public const string ResultUnknown = Prefix + "result-unknown";

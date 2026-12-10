@@ -177,24 +177,31 @@ public sealed class EventTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task ManyStreams_OfOneDevice_CloseTheOldest_AndClosedOnesAreForgotten()
+    public async Task OneStreamTooMany_IsRefused_AndDoesNotCloseTheOthers()
     {
         await using Scene scene = await SceneAsync();
         Subscriptions subscriptions = scene.Server.Services.GetRequiredService<Subscriptions>();
-        await using Listener phone = await (await scene.SecondDeviceAsync("alice", scene.Alice)).ListenAsync(); // Opened first, but counted separately.
+        Device phone = await scene.SecondDeviceAsync("alice", scene.Alice);
+        await using Listener mobile = await phone.ListenAsync(); // Counted separately.
         List<Listener> tabs = [];
-        for (int tab = 0; tab <= Subscriptions.MaxPerDevice; tab++)
+        for (int tab = 0; tab < Subscriptions.MaxPerDevice; tab++)
         {
             tabs.Add(await scene.Alice.ListenAsync());
         }
 
-        Assert.Null(await tabs[0].NextAsync());
-        Assert.Equal(Subscriptions.MaxPerDevice + 1, subscriptions.Count);
+        Accounts.Answer refused = await scene.Alice.GetAsync("/api/v1/events");
+        Assert.Equal((HttpStatusCode.TooManyRequests, Problems.TooManyStreams), (refused.Status, refused.Type));
+        Assert.Equal(TimeSpan.FromSeconds(10), refused.Headers.RetryAfter?.Delta);
         await scene.Alice.CallAsync(scene.Bob);
-        Assert.Equal("call {\"revision\":1}", await tabs[1].NextAsync());
-        Assert.Equal("call {\"revision\":1}", await tabs[^1].NextAsync());
-        Assert.Equal("call {\"revision\":1}", await phone.NextAsync());
+        foreach (Listener open in (Listener[])[.. tabs, mobile])
+        {
+            Assert.Equal("call {\"revision\":1}", await open.NextAsync());
+        }
 
+        // Closing one makes room again.
+        await tabs[0].DisposeAsync();
+        await scene.Server.UntilAsync(() => subscriptions.Count == Subscriptions.MaxPerDevice);
+        tabs[0] = await scene.Alice.ListenAsync();
         foreach (Listener tab in tabs)
         {
             await tab.DisposeAsync();
