@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
@@ -31,10 +32,11 @@ public sealed class MeetyServer : IAsyncLifetime
         string? external = Environment.GetEnvironmentVariable("NEXUS_IT_MEETY");
         Address = string.IsNullOrWhiteSpace(external) ? await StartAsync() : new Uri(external);
         using HttpClient client = new() { BaseAddress = Address, Timeout = TimeSpan.FromSeconds(5) };
-        using CancellationTokenSource limit = new(TimeSpan.FromMinutes(2));
-        while (!await IsReadyAsync(client))
+        long started = Stopwatch.GetTimestamp();
+        while (await ProblemAsync(client) is { } problem)
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), limit.Token);
+            Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromMinutes(2), $"Meety at {Address} is not ready: {problem}");
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
         }
     }
 
@@ -53,16 +55,17 @@ public sealed class MeetyServer : IAsyncLifetime
         }
     }
 
-    private static async Task<bool> IsReadyAsync(HttpClient client)
+    /// <returns><c>null</c> when Meety is ready.</returns>
+    private static async Task<string?> ProblemAsync(HttpClient client)
     {
         try
         {
             using HttpResponseMessage response = await client.GetAsync(new Uri("/health/ready", UriKind.Relative), CancellationToken.None);
-            return response.IsSuccessStatusCode;
+            return response.IsSuccessStatusCode ? null : $"status {(int)response.StatusCode}";
         }
         catch (Exception exception) when (exception is HttpRequestException or OperationCanceledException)
         {
-            return false;
+            return exception.Message;
         }
     }
 
