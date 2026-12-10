@@ -21,13 +21,17 @@ public sealed class RunningServer : IAsyncDisposable
         AskForResult = TimeSpan.FromSeconds(2),
     };
 
+    /// <summary>The address under which browsers would reach the client.</summary>
+    public const string Origin = "https://nexus.test";
+
     private readonly WebApplication _app;
     private readonly HttpClient _client;
 
-    private RunningServer(WebApplication app)
+    private RunningServer(WebApplication app, string socketPath)
     {
         _app = app;
-        _client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
+        SocketPath = socketPath;
+        _client = new HttpClient { BaseAddress = new Uri(app.Urls.Single(url => !url.Contains("unix:", StringComparison.Ordinal))) };
     }
 
     public Changes Changes => _app.Services.GetRequiredService<Changes>();
@@ -38,11 +42,16 @@ public sealed class RunningServer : IAsyncDisposable
 
     public HttpClient Client => _client;
 
+    public string SocketPath { get; }
+
+    public IServiceProvider Services => _app.Services;
+
     /// <summary>Starts without waiting for the database.</summary>
     public static async Task<RunningServer> StartAsync(
         string connectionString, DatabaseOwnerTimes? times = null, bool migrate = true,
         string[]? arguments = null, Action<WebApplicationBuilder>? configure = null, Action<WebApplication>? map = null)
     {
+        string socketPath = Path.Combine(Path.GetTempPath(), $"nexus-{Guid.NewGuid():N}"[..18], "admin.sock");
         WebApplication app = NexusServer.Create(arguments ?? [], builder =>
         {
             builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -50,18 +59,21 @@ public sealed class RunningServer : IAsyncDisposable
             {
                 ["Nexus:Database:ConnectionString"] = connectionString,
                 ["Nexus:Database:MigrateAtStart"] = migrate.ToString(),
+                ["Nexus:PublicBaseUrl"] = Origin,
+                ["Nexus:Admin:SocketPath"] = socketPath,
             });
             builder.Services.AddSingleton(times ?? ShortTimes);
             configure?.Invoke(builder);
         });
         map?.Invoke(app);
         await app.StartAsync();
-        return new RunningServer(app);
+        return new RunningServer(app, app.Configuration["Nexus:Admin:SocketPath"]!);
     }
 
-    public static async Task<RunningServer> StartReadyAsync(string connectionString, DatabaseOwnerTimes? times = null)
+    public static async Task<RunningServer> StartReadyAsync(
+        string connectionString, DatabaseOwnerTimes? times = null, Action<WebApplicationBuilder>? configure = null)
     {
-        RunningServer server = await StartAsync(connectionString, times);
+        RunningServer server = await StartAsync(connectionString, times, configure: configure);
         await server.UntilAsync(() => server.Owner.Current is not null);
         return server;
     }
@@ -94,5 +106,9 @@ public sealed class RunningServer : IAsyncDisposable
         _client.Dispose();
         await _app.StopAsync();
         await _app.DisposeAsync();
+        if (Path.GetDirectoryName(SocketPath) is { } folder && Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 }

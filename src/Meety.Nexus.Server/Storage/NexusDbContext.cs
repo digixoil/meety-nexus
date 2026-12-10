@@ -10,6 +10,10 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<User> Users => Set<User>();
 
+    public DbSet<Device> Devices => Set<Device>();
+
+    public DbSet<EnrolmentCode> Codes => Set<EnrolmentCode>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         ArgumentNullException.ThrowIfNull(modelBuilder);
@@ -28,6 +32,24 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             user.Property(row => row.LoginKey).HasMaxLength(User.MaxNameLength);
             user.Property(row => row.DisplayName).HasMaxLength(User.MaxNameLength);
             user.HasIndex(row => row.LoginKey).IsUnique();
+        });
+
+        modelBuilder.Entity<Device>(device =>
+        {
+            device.ToTable("devices");
+            device.Property(row => row.Id).ValueGeneratedNever();
+            device.Property(row => row.Name).HasMaxLength(Device.MaxNameLength);
+            device.HasIndex(row => row.TokenHash).IsUnique();
+            device.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EnrolmentCode>(code =>
+        {
+            code.ToTable("codes");
+            code.HasKey(row => row.UserId);
+            code.Property(row => row.UserId).ValueGeneratedNever();
+            code.HasIndex(row => row.CodeHash).IsUnique();
+            code.HasOne<User>().WithOne().HasForeignKey<EnrolmentCode>(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // PostgreSQL folds unquoted names to lower case; snake_case keeps queries by hand readable.

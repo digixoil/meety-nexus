@@ -17,9 +17,59 @@ that it uses only what it may.
 
 | Folder | Responsible for |
 |---|---|
+| `Accounts` | Users, devices, one-time codes, search |
+| `ClientApi` | Requests of communication clients, sign-in of devices |
+| `AdminApi` | Requests of operators, and the commands that send them |
 | `Storage` | Tables, migrations, ownership of the database, changes |
-| `Hosting` | Start, settings, commands, exit codes |
+| `Hosting` | Start, settings, entrances, errors, exit codes |
 | `Diagnostics` | Health, version, logs, traces and metrics |
+
+## Entrances
+
+The server has separate entrances, each with its own kind of sign-in:
+
+| Entrance | Serves | Who |
+|---|---|---|
+| Port | Client API `/api/v1` | Signed-in devices |
+| Local socket | Admin API `/admin/v1` | Whoever may open the socket: the server's own user |
+
+Every connection is marked when it is accepted, and every endpoint says at
+which entrance it exists and who may use it. An endpoint that does not say so
+does not exist. Nothing in a request can change this, for example the host
+name. At the port, the administration looks like any unknown address.
+
+A test lists the endpoints that work without signing in: health, version, and
+signing in with a code.
+
+## Signing in
+
+There are no passwords. A user signs in a browser or program with a one-time
+code and gets a random token, which is valid until the device is removed.
+
+```mermaid
+sequenceDiagram
+    participant O as Operator
+    participant N as Nexus
+    participant D as Browser or program
+    O->>N: code create alice
+    N-->>O: One-time code
+    O->>D: Passes on the code
+    D->>N: Code and a name for the device
+    N-->>D: Browser: cookie. Program: token
+```
+
+- The database holds only hashes of codes and tokens.
+- A user has at most one unused code. Unknown, used, replaced and expired codes get the same answer.
+- If two devices use a code at the same moment, the lock on the user lets one of them win.
+- A browser gets the token in a cookie that pages cannot read and that is sent only to this address. A program sends it as `Authorization: Bearer`. If that header is present, the cookie does not count.
+- A browser names the page that a request comes from (`Origin`). Changes are accepted only from Nexus' own address, so other pages cannot use somebody's sign-in. A request without `Origin` comes from a program and may not use the cookie.
+- Attempts to sign in are limited per address, searches per user.
+
+## Errors
+
+Errors are `application/problem+json`. The `type`, for example
+`urn:meety-nexus:code-not-valid`, keeps its meaning; texts may change. No
+answer may be stored by browsers or proxies.
 
 ## One server per database
 

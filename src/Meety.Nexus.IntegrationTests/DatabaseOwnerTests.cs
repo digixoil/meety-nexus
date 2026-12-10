@@ -198,10 +198,13 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
     public async Task RunAsync_ServerStopsByItself_EndsWithTheReason()
     {
         string connection = await postgres.CreateDatabaseAsync();
+        string folder = Directory.CreateTempSubdirectory("nexus-").FullName;
 
         int code = await NexusServer.RunAsync(
-            ["--urls=http://127.0.0.1:0", $"--Nexus:Database:ConnectionString={connection}", "--Nexus:Database:MigrateAtStart=false"]);
+            ["--urls=http://127.0.0.1:0", $"--Nexus:Database:ConnectionString={connection}", "--Nexus:Database:MigrateAtStart=false",
+             "--Nexus:PublicBaseUrl=https://nexus.test", $"--Nexus:Admin:SocketPath={folder}/admin.sock"]);
 
+        Directory.Delete(folder, recursive: true);
         Assert.Equal(ExitCodes.SchemaMismatch, code);
     }
 

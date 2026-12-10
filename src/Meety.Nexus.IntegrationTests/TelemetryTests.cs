@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Meety.Nexus.Server.Diagnostics;
+using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -39,7 +40,7 @@ public sealed class TelemetryTests(PostgresServer postgres)
                 .WithTracing(tracing => tracing.AddInMemoryExporter(spans))
                 .WithLogging(logging => logging.AddInMemoryExporter(logs)),
             map: app => app.MapGet("/test/{name}", async (string name, Changes changes, HttpContext context) =>
-                await changes.RunAsync([], async change => await change.Database.Users.CountAsync(user => user.LoginKey == name), context.RequestAborted)));
+                await changes.RunAsync([], async change => await change.Database.Users.CountAsync(user => user.LoginKey == name), context.RequestAborted)).At(Entrance.Client).AllowAnonymous());
         await using (server)
         {
             await server.UntilAsync(() => server.Owner.Current is not null);

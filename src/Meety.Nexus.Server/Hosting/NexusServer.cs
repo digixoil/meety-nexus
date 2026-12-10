@@ -1,5 +1,9 @@
+using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.AdminApi;
+using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
 
 namespace Meety.Nexus.Server.Hosting;
@@ -9,6 +13,9 @@ public static partial class NexusServer
 {
     private const string MigrateCommand = "migrate";
 
+    /// <summary>More than any request of the API needs.</summary>
+    private const int MaxRequestBytes = 16 * 1024;
+
     public static async Task<int> RunAsync(string[] args)
     {
         ArgumentNullException.ThrowIfNull(args);
@@ -16,6 +23,13 @@ public static partial class NexusServer
         if (command == HealthProbe.Argument)
         {
             return await HealthProbe.RunAsync().ConfigureAwait(false);
+        }
+
+        if (CommandLine.Knows(command))
+        {
+            ConfigurationManager settings = WebApplication.CreateBuilder([]).Configuration;
+            string socketPath = (settings.GetSection(AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions()).SocketPath;
+            return await CommandLine.RunAsync(args, socketPath, Console.Out, Console.Error).ConfigureAwait(false);
         }
 
         bool migrate = command == MigrateCommand;
@@ -27,6 +41,12 @@ public static partial class NexusServer
             try
             {
                 _ = app.Services.GetRequiredService<IOptions<DatabaseOptions>>().Value;
+                if (!migrate)
+                {
+                    _ = app.Services.GetRequiredService<IOptions<NexusOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<AdminOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<AccountOptions>>().Value;
+                }
             }
             catch (OptionsValidationException refused)
             {
@@ -41,7 +61,16 @@ public static partial class NexusServer
             }
 
             ServerExit exit = app.Services.GetRequiredService<ServerExit>(); // Running disposes the services.
-            await app.RunAsync().ConfigureAwait(false);
+            try
+            {
+                await app.RunAsync().ConfigureAwait(false);
+            }
+            catch (LocalSocketException refused)
+            {
+                SocketRefused(app.Logger, refused.Message);
+                return refused.ExitCode;
+            }
+
             return exit.Code;
         }
     }
@@ -52,20 +81,53 @@ public static partial class NexusServer
         WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
         builder.Services.AddSingleton<IValidateOptions<DatabaseOptions>, DatabaseOptionsValidator>();
         builder.Services.AddOptions<DatabaseOptions>().Bind(builder.Configuration.GetSection(DatabaseOptions.SectionName));
+        builder.Services.AddSingleton<IValidateOptions<NexusOptions>, NexusOptionsValidator>();
+        builder.Services.AddOptions<NexusOptions>().Bind(builder.Configuration.GetSection(NexusOptions.SectionName));
+        builder.Services.AddSingleton<IValidateOptions<AdminOptions>, AdminOptionsValidator>();
+        builder.Services.AddOptions<AdminOptions>().Bind(builder.Configuration.GetSection(AdminOptions.SectionName));
+        builder.Services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.SectionName)).ValidateDataAnnotations();
+        builder.Services.AddSingleton<PublicAddress>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<ServerExit>();
-        builder.Services.AddProblemDetails();
+        builder.Services.AddHostedService<LocalSocket>();
+        builder.Services.AddProblems();
         builder.AddNexusTelemetry();
 
         // First: hosted services stop in reverse order, so ownership is given up last.
         builder.Services.AddNexusStorage();
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
+        builder.Services.AddSingleton<AccountService>();
+        builder.Services.AddAuthentication(DeviceSignIn.SchemeName)
+            .AddScheme<AuthenticationSchemeOptions, DeviceSignIn>(DeviceSignIn.SchemeName, null)
+            .AddScheme<AuthenticationSchemeOptions, LocalOperatorSignIn>(LocalOperatorSignIn.SchemeName, null);
+        builder.Services.AddAuthorization();
+        builder.Services.AddRequestLimits();
+        builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = MaxRequestBytes);
         configure?.Invoke(builder);
+        builder.MarkConnections();
+        LocalSocket.Listen(builder);
 
         WebApplication app = builder.Build();
+        app.Use((context, next) =>
+        {
+            // Every answer, also errors: it can contain a code, a token or somebody's name.
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers.CacheControl = "no-store";
+                return Task.CompletedTask;
+            });
+            return next(context);
+        });
         app.UseExceptionHandler();
         app.UseStatusCodePages();
+        app.UseEntrances();
+        app.UseOriginCheck();
+        app.UseAuthentication();
+        app.UseAuthorization();
+        app.UseRateLimiter();
         app.MapDiagnosticsEndpoints();
+        app.MapClientApi();
+        app.MapAdminEndpoints();
         return app;
     }
 
@@ -74,4 +136,7 @@ public static partial class NexusServer
 
     [LoggerMessage(EventId = 1001, Level = LogLevel.Critical, Message = "Settings refused: {Failures}")]
     private static partial void SettingsRefused(ILogger logger, string failures);
+
+    [LoggerMessage(EventId = 1002, Level = LogLevel.Critical, Message = "The socket for commands cannot be used: {Problem}")]
+    private static partial void SocketRefused(ILogger logger, string problem);
 }

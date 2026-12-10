@@ -38,6 +38,28 @@ found, or the wrong one is used, set it:
 dotnet user-secrets --project src/Meety.Nexus.AppHost set LiveKit:MediaAddress 192.168.1.20
 ```
 
+### Create users
+
+There is no public registration. While the stack runs, create a user and a
+one-time code:
+
+```bash
+dotnet run --no-build --project src/Meety.Nexus.Server -- user create alice --name "Alice"
+dotnet run --no-build --project src/Meety.Nexus.Server -- code create alice
+```
+
+The web client has no page for signing in yet. A program signs in like this
+and gets a token for its further requests:
+
+```bash
+curl -X POST http://127.0.0.1:8090/api/v1/devices -H "Content-Type: application/json" \
+  -d '{"code":"<code>","deviceName":"Terminal"}'
+curl http://127.0.0.1:8090/api/v1/me -H "Authorization: Bearer <token>"
+```
+
+Use Chrome, Edge or Firefox for local development. Safari keeps the sign-in
+only with HTTPS.
+
 ### Use another Meety image
 
 The stack uses a released version of Meety. For another one, set the image, the
@@ -74,6 +96,7 @@ With any PostgreSQL 18. Store the connection once, outside the repository:
 cd src/Meety.Nexus.Server
 dotnet user-secrets set "Nexus:Database:ConnectionString" \
   "Host=127.0.0.1;Port=5432;Database=nexus;Username=nexus;Password=<password>"
+dotnet user-secrets set "Nexus:PublicBaseUrl" "http://127.0.0.1:5183"
 dotnet run
 ```
 
@@ -85,8 +108,13 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 
 | Setting | Meaning |
 |---|---|
+| `Nexus:PublicBaseUrl` | Address of the web client as browsers use it, without a path. Required. HTTPS, except on this machine |
 | `Nexus:Database:ConnectionString` | PostgreSQL. Required |
 | `Nexus:Database:MigrateAtStart` | Update the tables at the start. Default `true` |
+| `Nexus:Admin:SocketPath` | Socket for the commands below. Its folder must be open to the server's user only; the server creates it like that. Default: `meety-nexus/admin.sock` in the user's folder for application data |
+| `Nexus:Accounts:CodeHours` | How long a code from the operator is valid. Default 24 |
+| `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
+| `Nexus:Accounts:SearchesPerMinute` | Searches per user. Default 60 |
 
 As environment variables, write two underscores instead of the colon:
 `Nexus__Database__ConnectionString`.
@@ -99,7 +127,19 @@ development stack does this for its dashboard. The server removes paths,
 search texts, browser names and addresses of callers from the traces of
 requests.
 
-## Exit codes
+## Commands
+
+| Command | Effect |
+|---|---|
+| none | Runs the server |
+| `migrate` | Updates the tables and stops. No server may be running |
+| `user create <login name> [--name <display name>]` | Creates a user |
+| `code create <login name>` | Shows a new one-time code. Earlier codes of this user stop working |
+
+The last two ask the running server through its socket. They end with 0, or
+with 1 and a message.
+
+## Exit codes of the server
 
 | Code | Meaning |
 |---|---|
@@ -107,7 +147,7 @@ requests.
 | 1 | Unexpected error |
 | 2 | A setting is missing or wrong |
 | 3 | The database could not be reached or used at the start |
-| 4 | Another server uses the same database |
+| 4 | Another server uses the same database or the same socket |
 | 5 | The tables do not fit this version |
 
 ## Tests and gates
@@ -122,7 +162,7 @@ ci/gates.sh web      # web client
 |---|---|
 | `Meety.Nexus.UnitTests` | Rules without a database, and which folder may use which |
 | `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections |
-| `Meety.Nexus.E2E` | Two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
+| `Meety.Nexus.E2E` | A browser signs in; two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
 
 The integration tests start PostgreSQL with Docker. To use an existing server
 instead, put its connection string into `NEXUS_IT_POSTGRES`. The account must

@@ -1,0 +1,21 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Meety.Nexus.Server.Accounts;
+
+/// <summary>Settings under <c>Nexus:Accounts</c>.</summary>
+public sealed class AccountOptions
+{
+    public const string SectionName = "Nexus:Accounts";
+
+    /// <summary>How long a code from the operator is valid.</summary>
+    [Range(1, 168)]
+    public int CodeHours { get; set; } = 24;
+
+    /// <summary>Attempts to sign in a device, per address.</summary>
+    [Range(1, 10_000)]
+    public int EnrolmentsPerMinute { get; set; } = 10;
+
+    /// <summary>Searches per user.</summary>
+    [Range(1, 10_000)]
+    public int SearchesPerMinute { get; set; } = 60;
+}

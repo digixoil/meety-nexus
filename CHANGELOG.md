@@ -14,4 +14,6 @@ All notable changes are recorded here. The format follows
 - Empty frame of the web client.
 - Development stack that starts PostgreSQL, Meety, LiveKit, the server and the
   web client with one command.
+- Users, created by the operator with `user create` and `code create`. Browsers
+  and programs sign in with a one-time code and can search for other users.
 - Logs, traces and metrics with OpenTelemetry. Off unless a receiver is set.
