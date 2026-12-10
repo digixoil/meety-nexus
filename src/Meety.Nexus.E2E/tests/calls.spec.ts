@@ -3,6 +3,7 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 // Two browsers follow a call through the event stream. There are no views for it yet, so the pages
 // load the protocol module from the development server and the test uses that.
 const nexusUrl = process.env.NEXUS_E2E_URL ?? '';
+const meetyUrl = process.env.NEXUS_E2E_MEETY_PUBLIC_URL ?? '';
 const codes = (process.env.NEXUS_E2E_CALL_CODES ?? '').split(' ');
 
 interface Shown {
@@ -16,7 +17,10 @@ interface Session {
   call(order: object): Promise<unknown>;
   act(id: string, action: string): Promise<unknown>;
 }
-type SessionWindow = Window & { session: Session };
+interface Api {
+  join(id: string): Promise<unknown>;
+}
+type SessionWindow = Window & { session: Session; api: Api };
 
 async function signedIn(browser: Browser, code: string) {
   const page = await (await browser.newContext()).newPage();
@@ -29,12 +33,13 @@ async function signedIn(browser: Browser, code: string) {
     });
     const path = '/src/protocol/index.ts';
     const { Api, Session } = (await import(path)) as {
-      Api: new () => object;
-      Session: new (api: object) => Session;
+      Api: new () => Api;
+      Session: new (api: Api) => Session;
     };
-    const session = new Session(new Api());
+    const api = new Api();
+    const session = new Session(api);
     session.start();
-    (window as unknown as SessionWindow).session = session;
+    Object.assign(window, { session, api });
     return ((await response.json()) as { user: { id: string } }).user.id;
   }, code);
   await expect.poll(async () => await shown(page)).toMatchObject({ connection: 'connected', upToDate: true });
@@ -49,7 +54,13 @@ const act = (page: Page, action: string) =>
     await session.act(session.getSnapshot().call?.id ?? '', wanted);
   }, action);
 
-test('Two browsers see every step of a call without asking for it', async ({ browser }) => {
+const join = (page: Page) =>
+  page.evaluate(async () => {
+    const { session, api } = window as unknown as SessionWindow;
+    return await api.join(session.getSnapshot().call?.id ?? '');
+  });
+
+test('Two browsers see every step of a call without asking for it, and get the same meeting', async ({ browser }) => {
   expect(codes, 'NEXUS_E2E_CALL_CODES').toHaveLength(2);
   const caller = await signedIn(browser, codes[0] ?? '');
   const recipient = await signedIn(browser, codes[1] ?? '');
@@ -67,7 +78,11 @@ test('Two browsers see every step of a call without asking for it', async ({ bro
   await act(recipient.page, 'ringing');
   await expect.poll(() => state(caller.page)).toBe('ringing');
   await act(recipient.page, 'accept');
-  await expect.poll(() => state(caller.page)).toBe('provisioning');
+  await expect.poll(() => state(caller.page), { timeout: 20_000 }).toBe('ready');
+  await expect.poll(() => state(recipient.page)).toBe('ready');
+  const link = await join(caller.page);
+  expect(new URL(link as string).origin).toBe(new URL(meetyUrl).origin);
+  expect(await join(recipient.page)).toBe(link);
   await act(caller.page, 'hang-up');
-  await expect.poll(() => state(recipient.page)).toBe('cancelled');
+  await expect.poll(() => state(recipient.page)).toBe('ended');
 });

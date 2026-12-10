@@ -1,0 +1,79 @@
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+
+namespace Meety.Nexus.IntegrationTests;
+
+/// <summary>What Nexus expects of Meety, asked of the released Meety itself. All other tests use
+/// <see cref="FakeMeety"/>.</summary>
+public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meety) : IClassFixture<MeetyServer>
+{
+    private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Calls_GetAMeeting_OrTheReasonWhyNot()
+    {
+        // A wrong key first, because afterwards Meety is full.
+        ConcurrentQueue<string> logs = [];
+        Assert.Equal(("failed", "unavailable", null), await CallAsync("a-wrong-key-0123456789-0123456789-0123456789", logs));
+        Assert.Contains(logs, line => line.Contains("(status 401): the key in Nexus:Meety:ApiKey is wrong", StringComparison.Ordinal));
+
+        (string state, string? failure, string? link) = await CallAsync();
+        Assert.Equal(("ready", null), (state, failure));
+        Assert.Matches($"^{MeetyServer.PublicUrl}/conference/[A-Za-z0-9_-]{{22}}$", link); // without launch options
+
+        Assert.Equal(("failed", "noFreeMeeting", null), await CallAsync());
+    }
+
+    [Fact]
+    public async Task Description_NamesEverythingThatNexusUses()
+    {
+        using HttpClient client = new() { BaseAddress = meety.Address };
+        using HttpResponseMessage response = await client.GetAsync(new Uri("/integration/openapi/v1.json", UriKind.Relative), Cancelled);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode); // also without a key
+        JsonElement description = await response.Content.ReadFromJsonAsync<JsonElement>(Cancelled);
+        Assert.NotEmpty(description.GetProperty("info").GetProperty("version").GetString()!);
+        JsonElement create = description.GetProperty("paths").GetProperty("/integration/v1/meetings").GetProperty("post");
+        Assert.False(create.TryGetProperty("requestBody", out JsonElement body) && body.TryGetProperty("required", out JsonElement required) && required.GetBoolean());
+
+        // This Meety is never busy here, so only the description can say it.
+        Assert.Contains(
+            "urn:meety:server-busy",
+            create.GetProperty("responses").GetProperty("503").GetProperty("headers").GetProperty("Retry-After").GetRawText(), StringComparison.Ordinal);
+    }
+
+    private async Task<(string State, string? Failure, string? Link)> CallAsync(string? key = null, ConcurrentQueue<string>? logs = null)
+    {
+        await using Scene scene = await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
+        {
+            if (key is null)
+            {
+                meety.Configure(builder);
+            }
+            else
+            {
+                meety.Configure(builder, key);
+            }
+
+            builder.Logging.AddProvider(new LogCollector(logs ?? []));
+        });
+        Guid id = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        await scene.Bob.ActAsync(id, "accept");
+        using CancellationTokenSource limit = new(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            JsonElement call = (await scene.Alice.GetAsync($"/api/v1/calls/{id}")).Body.GetProperty("call");
+            string state = call.GetProperty("state").GetString()!;
+            if (state is not "provisioning")
+            {
+                Accounts.Answer joined = await scene.Bob.ActAsync(id, "join");
+                return (state, call.TryGetProperty("failure", out JsonElement failure) ? failure.GetString() : null,
+                    joined.Status is HttpStatusCode.OK ? joined.Body.GetProperty("url").GetString() : null);
+            }
+
+            await Task.Delay(50, limit.Token);
+        }
+    }
+}

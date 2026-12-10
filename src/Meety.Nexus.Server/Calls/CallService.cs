@@ -28,6 +28,9 @@ public enum CallOutcome
 
     /// <summary>The request ID was used for something else.</summary>
     RequestIdReused,
+
+    /// <summary>Another device of the user has the call.</summary>
+    OnAnotherDevice,
 }
 
 /// <param name="Outcome">What became of the action.</param>
@@ -131,6 +134,95 @@ public sealed partial class CallService(
 
     internal Task ApplyDeadlineAsync(Guid callId, CancellationToken cancellationToken) =>
         RunAsync([], async work => await LoadAsync(work, callId).ConfigureAwait(false) is not null, cancellationToken);
+
+    /// <summary>The encrypted link, only for the two devices that have the call, and only while it is
+    /// ready. The device is checked under the lock, although nothing changes: once its removal is
+    /// confirmed, it gets no link any more.</summary>
+    internal Task<(CallResult Result, string? ProtectedLink)> MeetingLinkAsync(SignedInDevice device, Guid callId, CancellationToken cancellationToken)
+    {
+        Guid me = device.User.Id;
+        return RunAsync<(CallResult, string?)>([me], async work =>
+        {
+            await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
+            await CurrentAsync(work, me).ConfigureAwait(false);
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call || (call.CallerId != me && call.RecipientId != me))
+            {
+                return (new CallResult(CallOutcome.UnknownCall), null);
+            }
+
+            CallOutcome outcome = call.State is not CallState.Ready ? CallOutcome.Refused
+                : (call.CallerId == me ? call.CallingDeviceId : call.AcceptingDeviceId) != device.DeviceId ? CallOutcome.OnAnotherDevice
+                : CallOutcome.Done;
+            return (await ResultAsync(work, device, outcome, callId).ConfigureAwait(false), outcome is CallOutcome.Done ? call.MeetingLink : null);
+        }, cancellationToken);
+    }
+
+    /// <summary>The link cannot be decrypted, so the call is of no use any more.</summary>
+    internal Task EndUnreadableAsync(Guid callId, CancellationToken cancellationToken) =>
+        ChangeAsync(callId, (call, progress, now) => CallRules.Apply(progress, CallAction.HangUp, CallRole.Caller, Guid.Empty, now, options.Value), cancellationToken);
+
+    /// <summary>Accepted calls for which nobody has asked Meety yet, oldest first.</summary>
+    internal Task<List<Guid>> WithoutMeetingAsync(Guid[] except, int limit, CancellationToken cancellationToken) =>
+        ReadAsync(
+            database => database.Calls
+                .Where(call => call.State == CallState.Provisioning && call.Deadline != null && call.MeetingRequestedAt == null && !except.Contains(call.Id))
+                .OrderBy(call => call.AcceptedAt).Select(call => call.Id).Take(limit).ToListAsync(cancellationToken),
+            cancellationToken);
+
+    /// <summary>Notes that Meety is about to be asked.</summary>
+    /// <returns>Until when an answer is of use, or <c>null</c> if no meeting is wanted any more.</returns>
+    internal Task<DateTimeOffset?> BeginMeetingAsync(Guid callId, CancellationToken cancellationToken) =>
+        RunAsync<DateTimeOffset?>([], async work =>
+        {
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Provisioning, MeetingRequestedAt: null } call)
+            {
+                return null;
+            }
+
+            call.MeetingRequestedAt = work.Change.Now;
+            return call.Deadline;
+        }, cancellationToken);
+
+    internal Task MeetingCreatedAsync(Guid callId, string protectedLink, CancellationToken cancellationToken) =>
+        ChangeAsync(callId, (call, progress, now) =>
+        {
+            (CallProgress Call, Verdict Verdict) answered = CallRules.MeetingAnswered(progress, null, now, options.Value);
+            call.MeetingLink = answered.Verdict is Verdict.Done ? protectedLink : call.MeetingLink;
+            return answered;
+        }, cancellationToken);
+
+    internal Task MeetingFailedAsync(Guid callId, CallFailure failure, CancellationToken cancellationToken) =>
+        ChangeAsync(callId, (_, progress, now) => CallRules.MeetingAnswered(progress, failure, now, options.Value), cancellationToken);
+
+    /// <summary>Ends accepted calls from before this server took over.</summary>
+    internal async Task FailInterruptedAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    {
+        DateTimeOffset start = before.ToStoredPrecision();
+        foreach (Guid interrupted in await ReadAsync(
+            database => database.Calls.Where(call => call.State == CallState.Provisioning && call.Deadline != null && call.AcceptedAt < start)
+                .Select(call => call.Id).ToListAsync(cancellationToken), cancellationToken).ConfigureAwait(false))
+        {
+            await MeetingFailedAsync(interrupted, CallFailure.Unavailable, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>A change that comes from the server itself and not from a device.</summary>
+    private Task<bool> ChangeAsync(Guid callId, Func<Call, CallProgress, DateTimeOffset, (CallProgress Call, Verdict Verdict)> decide, CancellationToken cancellationToken) =>
+        RunAsync([], async work =>
+        {
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call)
+            {
+                return false;
+            }
+
+            (CallProgress next, Verdict verdict) = decide(call, Progress(call), work.Change.Now);
+            if (verdict is Verdict.Done)
+            {
+                await SaveAsync(work, call, next).ConfigureAwait(false);
+            }
+
+            return verdict is Verdict.Done;
+        }, cancellationToken);
 
     private async Task<(CallOutcome Outcome, Guid? Call)> StartAsync(Work work, SignedInDevice device, StartOrder order, Guid id)
     {
@@ -271,15 +363,17 @@ public sealed partial class CallService(
         AcceptingDevice = call.AcceptingDeviceId,
         AcceptedAt = call.AcceptedAt,
         EndedAt = call.EndedAt,
+        Failure = call.Failure,
     };
 
     private static async Task SaveAsync(Work work, Call call, CallProgress next)
     {
         (call.State, call.Version, call.Deadline) = (next.State, next.Version, next.Deadline);
         (call.AcceptingDeviceId, call.AcceptedAt, call.EndedAt) = (next.AcceptingDevice, next.AcceptedAt, next.EndedAt);
+        call.Failure = next.Failure;
         if (next.IsFinal)
         {
-            call.CallingDeviceId = null;
+            (call.CallingDeviceId, call.MeetingLink, call.MeetingRequestedAt) = (null, null, null);
             NexusDbContext database = work.Change.Database;
             await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
             await database.ActiveCalls.Where(active => active.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);

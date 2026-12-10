@@ -44,6 +44,9 @@ public sealed record CallProgress(CallState State, int Version, DateTimeOffset? 
 
     public DateTimeOffset? EndedAt { get; init; }
 
+    /// <summary>Only for <see cref="CallState.Failed"/>.</summary>
+    public CallFailure? Failure { get; init; }
+
     public bool IsFinal => CallRules.IsFinal(State);
 }
 
@@ -67,15 +70,32 @@ public static class CallRules
     {
         ArgumentNullException.ThrowIfNull(call);
         return call.Deadline is { } deadline && now >= deadline
-            ? End(call, deadline, call.State switch
+            ? call.State switch
             {
-                CallState.Connecting => CallState.Unavailable,
-                CallState.Ringing => CallState.Missed,
-                CallState.Provisioning => CallState.Failed,
-                CallState.Ready => CallState.Ended,
+                CallState.Connecting => End(call, deadline, CallState.Unavailable),
+                CallState.Ringing => End(call, deadline, CallState.Missed),
+                CallState.Provisioning => End(call, deadline, CallState.Failed) with { Failure = CallFailure.Unavailable },
+                CallState.Ready => End(call, deadline, CallState.Ended),
                 _ => throw new InvalidOperationException($"{call.State} has no deadline."),
-            })
+            }
             : call;
+    }
+
+    /// <summary>Meety has answered. If the call is over meanwhile, nobody gets the meeting.</summary>
+    /// <param name="call">The call after <see cref="AtTime"/>.</param>
+    /// <param name="failure"><c>null</c> if there is a meeting.</param>
+    /// <param name="now">When, taken after waiting for the locks.</param>
+    /// <param name="times">How long the call may stay ready.</param>
+    public static (CallProgress Call, Verdict Verdict) MeetingAnswered(CallProgress call, CallFailure? failure, DateTimeOffset now, CallOptions times)
+    {
+        ArgumentNullException.ThrowIfNull(call);
+        ArgumentNullException.ThrowIfNull(times);
+        return (call.State, failure) switch
+        {
+            (CallState.Provisioning, null) => (Next(call, CallState.Ready, now.AddMinutes(times.ReadyMinutes)), Verdict.Done),
+            (CallState.Provisioning, _) => (End(call, now, CallState.Failed) with { Failure = failure }, Verdict.Done),
+            _ => (call, Verdict.Refused),
+        };
     }
 
     /// <param name="call">The call after <see cref="AtTime"/>.</param>

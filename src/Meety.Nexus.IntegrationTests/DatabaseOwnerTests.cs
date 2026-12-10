@@ -205,7 +205,7 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
 
         int code = await NexusServer.RunAsync(
             ["--urls=http://127.0.0.1:0", $"--Nexus:Database:ConnectionString={connection}", "--Nexus:Database:MigrateAtStart=false",
-             "--Nexus:PublicBaseUrl=https://nexus.test", $"--Nexus:Admin:SocketPath={folder}/admin.sock"]);
+             "--Nexus:PublicBaseUrl=https://nexus.test", "--Nexus:Meety:PublicUrl=https://meet.test", "--Nexus:Meety:ApiKey=key", $"--Nexus:Admin:SocketPath={folder}/admin.sock"]);
 
         Directory.Delete(folder, recursive: true);
         Assert.Equal(ExitCodes.SchemaMismatch, code);
@@ -217,7 +217,7 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
         string folder = Directory.CreateTempSubdirectory("nexus-").FullName;
         WebApplication app = NexusServer.Create(
             ["--urls=http://127.0.0.1:0", $"--Nexus:Database:ConnectionString={await postgres.CreateDatabaseAsync()}",
-             "--Nexus:PublicBaseUrl=https://nexus.test", $"--Nexus:Admin:SocketPath={folder}/admin.sock"],
+             "--Nexus:PublicBaseUrl=https://nexus.test", "--Nexus:Meety:PublicUrl=https://meet.test", "--Nexus:Meety:ApiKey=key", $"--Nexus:Admin:SocketPath={folder}/admin.sock"],
             builder => builder.Services.Insert(0, ServiceDescriptor.Singleton<IHostedService, StopsAtOnce>()));
         await using (app)
         {

@@ -8,6 +8,8 @@ browser.
 ```mermaid
 flowchart LR
     W[Web client] --> N[Nexus server] --> D[(PostgreSQL)]
+    N -- asks for a meeting --> M[Meety]
+    W -. opens the link .-> M
 ```
 
 ## Folders of the server
@@ -19,6 +21,7 @@ that it uses only what it may.
 |---|---|
 | `Accounts` | Users, devices, one-time codes, search |
 | `Calls` | States and rules of calls, deadlines |
+| `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
 | `AdminApi` | Requests of operators, and the commands that send them |
@@ -82,7 +85,7 @@ stateDiagram-v2
     provisioning --> ready: the meeting exists
     connecting --> unavailable: 20 s
     ringing --> missed: 45 s
-    provisioning --> failed: 30 s
+    provisioning --> failed: no meeting, or 30 s
     ready --> ended: hang up, or 2 h
 ```
 
@@ -90,9 +93,6 @@ The recipient can also decline until the call is accepted (`declined`). The
 caller can cancel until it is `ready`; hanging up before that has the same
 effect (`cancelled`). `busy`, `unavailable`, `missed`, `declined`, `cancelled`,
 `failed` and `ended` are final.
-
-Creating the meeting is not built yet. Until then, an accepted call ends as
-`failed`.
 
 - **One call per user.** The table `active_calls` has the user as its key, so the database prevents a second one. Whoever calls somebody in a call gets `busy`.
 - **Every state that is not final has a deadline.** It is applied before every look at a call and every action, so an action at the deadline or later is too late. A timer ends the calls that nobody asks about, also those that passed their deadline while the server was not running.
@@ -115,6 +115,57 @@ like calls that do not exist.
 | `GET /api/v1/calls/{id}` | One call, also if it is over |
 | `POST /api/v1/calls/{id}/ringing` | This device rings |
 | `POST /api/v1/calls/{id}/accept`, `decline`, `cancel`, `hang-up` | As named |
+| `POST /api/v1/calls/{id}/join` | The link to the meeting, as `url`. Only while the call is `ready`, and only for the device that started and the one that accepted; others get `on-another-device` |
+
+## Meetings
+
+A call says whether the other person has accepted. The meeting is everything
+after that and belongs to [Meety](https://github.com/russlank/meety). Nexus
+asks Meety for one and hands out the link. It does not know who has opened the
+link or whether the meeting is still running, and hanging up does not end the
+meeting.
+
+```mermaid
+sequenceDiagram
+    participant B as Recipient
+    participant N as Nexus
+    participant M as Meety
+    participant A as Caller
+    B->>N: accept
+    Note over N: Save: provisioning
+    N->>M: POST /integration/v1/meetings
+    M-->>N: Link
+    Note over N: Check, encrypt, save: ready
+    N-->>A: call, revision 46
+    N-->>B: call, revision 46
+    A->>N: join
+    N-->>A: Link
+```
+
+- **In the background.** A worker finds accepted calls in the database, so it does not matter whether the recipient's browser is still there. It asks for at most four meetings at a time.
+- **Never two meetings for one call.** Before asking, the worker notes that it does. Calls that were waiting for Meety when the server stopped end as `failed` after the next start. Only the answer "busy, not started" is repeated, once.
+- **No options.** Camera and microphone are off on Meety's page until each person switches them on.
+- **A late answer is of no use.** If the call is over when Meety answers, nobody gets the link. Meety ends a meeting that nobody enters.
+- **The link must lead to the configured Meety.** Scheme, host and port are compared, and a user name in the link is refused.
+- **The link is a secret,** because whoever has it can enter the meeting. It is stored encrypted, is readable only together with the ID of its call, and is deleted when the call ends. It appears in no log and no trace.
+
+The key for the encryption is in the same database. A copy of the link column
+alone is therefore of no use, but a copy of the whole database is. ASP.NET Core
+writes a warning about this ("No XML encryptor configured") when it creates a
+key. If the key is lost, only the calls that are `ready` end; nobody is signed
+out.
+
+| Meety answers | The call | Log |
+|---|---|---|
+| `201` with a link that fits | `ready` | |
+| `201` with any other link | `failed`, `unavailable` | Error: check `Nexus:Meety:PublicUrl` |
+| `503` `server-busy` | One more attempt after `Retry-After`, if there is time | Warning if it stays busy |
+| `503` `capacity-reached` | `failed`, `noFreeMeeting` | Warning |
+| Nothing, or another `5xx` | `failed`, `unavailable` | Warning |
+| `401`, `404`, `429` or anything else | `failed`, `unavailable` | Error with the likely reason |
+
+`noFreeMeeting` and `unavailable` are values of `failure` in the answers about
+a call.
 
 ## Events
 
@@ -259,4 +310,6 @@ The server exports them with OpenTelemetry if a receiver is configured.
   and only as part of a request or other named work. Health checks and the
   regular check of the ownership are left out, and so are event streams,
   which last for hours.
+- Getting a meeting is a trace of its own, `nexus.meeting.create`, with the ID
+  of the call and the outcome. Nexus sends Meety no trace IDs.
 - A receiver that is away does not delay requests.

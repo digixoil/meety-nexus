@@ -1,11 +1,12 @@
 using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Meety.Nexus.Server.Storage;
 
-public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> options) : DbContext(options)
+public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> options) : DbContext(options), IDataProtectionKeyContext
 {
     private const int MaxWordLength = 16;
 
@@ -24,6 +25,9 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
     public DbSet<RingingReport> RingingReports => Set<RingingReport>();
 
     public DbSet<StartRequest> StartRequests => Set<StartRequest>();
+
+    /// <summary>The framework keeps its keys here, so that a backup contains all that is needed.</summary>
+    public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,10 +76,13 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
                 table.HasCheckConstraint("ck_calls_type", "type IN ('audio', 'video')");
                 table.HasCheckConstraint("ck_calls_two_people", "caller_id <> recipient_id");
                 table.HasCheckConstraint("ck_calls_open_until_deadline", $"({Open}) = (deadline IS NOT NULL) AND ({Open}) = (ended_at IS NULL)");
+                table.HasCheckConstraint("ck_calls_link_while_ready", "(state = 'ready') = (meeting_link IS NOT NULL)");
+                table.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
             });
             call.Property(row => row.Id).ValueGeneratedNever();
             call.Property(row => row.State).HasConversion(Word<CallState>()).HasMaxLength(MaxWordLength);
             call.Property(row => row.Type).HasConversion(Word<CallType>()).HasMaxLength(MaxWordLength);
+            call.Property(row => row.Failure).HasConversion(Word<CallFailure>()).HasMaxLength(MaxWordLength);
             call.HasIndex(row => row.Deadline).HasFilter("deadline IS NOT NULL");
             call.HasOne<User>().WithMany().HasForeignKey(row => row.CallerId).OnDelete(DeleteBehavior.Cascade);
             call.HasOne<User>().WithMany().HasForeignKey(row => row.RecipientId).OnDelete(DeleteBehavior.Cascade);
@@ -108,6 +115,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             request.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId).OnDelete(DeleteBehavior.Cascade);
             request.HasOne<Call>().WithMany().HasForeignKey(row => row.CallId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");
 
         // PostgreSQL folds unquoted names to lower case; snake_case keeps queries by hand readable.
         foreach (IMutableEntityType entity in modelBuilder.Model.GetEntityTypes())

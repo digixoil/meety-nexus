@@ -1,3 +1,4 @@
+import { Api } from './api';
 import { CallOnScreen } from './callOnScreen';
 import { EventText } from './eventText';
 import type { Call, CallState } from './types';
@@ -11,6 +12,7 @@ const call = (id: string, state: CallState, version: number): Call => ({
   role: 'caller',
   otherUser: { id: 'u', displayName: 'Bob' },
   onThisDevice: true,
+  failure: null,
   endsAt: null,
 });
 
@@ -21,6 +23,29 @@ describe('waits', () => {
     expect([waitAfter(0, () => 0), waitAfter(0, () => 1)]).toEqual([0, 1000]);
     expect([waitAfter(3, () => 0), waitAfter(3, () => 1)].map(Math.round)).toEqual([3200, 4800]);
   });
+});
+
+test('joining gives the link, or what is true now', async () => {
+  const requests: unknown[] = [];
+  const answer = (status: number, body: unknown) =>
+    new Api({
+      fetch: (url, init) => {
+        requests.push([init?.method, url, init?.body]);
+        return Promise.resolve(Response.json(body, { status }));
+      },
+    });
+  await expect(answer(200, { url: 'https://meet.test/a' }).join('1')).resolves.toBe(
+    'https://meet.test/a',
+  );
+  const now = { type: 'urn:x', revision: 7, current: null, call: { ...call('1', 'ended', 5) } };
+  await expect(answer(409, now).join('1')).resolves.toMatchObject({
+    refused: 'urn:x',
+    revision: 7,
+    current: null,
+    call: { state: 'ended' },
+  });
+  await expect(answer(404, { type: 'urn:y' }).join('1')).rejects.toMatchObject({ status: 404 });
+  expect(requests[0]).toEqual(['POST', '/api/v1/calls/1/join', null]);
 });
 
 describe('event text', () => {

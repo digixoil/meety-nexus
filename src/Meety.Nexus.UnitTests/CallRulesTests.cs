@@ -104,6 +104,28 @@ public sealed class CallRulesTests
         }
     }
 
+    [Fact]
+    public void MeetingAnswered_CountsOnlyWhileTheCallWaitsForIt()
+    {
+        foreach (CallState state in Enum.GetValues<CallState>())
+        {
+            foreach (CallFailure? failure in (CallFailure?[])[null, CallFailure.NoFreeMeeting, CallFailure.Unavailable])
+            {
+                CallProgress before = In(state);
+                (CallProgress after, Verdict verdict) = CallRules.MeetingAnswered(before, failure, Now, Times);
+                if (state is not CallState.Provisioning)
+                {
+                    Assert.Equal((before, Verdict.Refused), (after, verdict));
+                    continue;
+                }
+
+                Assert.Equal((Verdict.Done, failure is null ? CallState.Ready : CallState.Failed, failure, 4), (verdict, after.State, after.Failure, after.Version));
+                Assert.Equal(failure is null ? Now.AddMinutes(Times.ReadyMinutes) : null, after.Deadline);
+                AssertConsistent(after);
+            }
+        }
+    }
+
     [Theory]
     [InlineData(CallState.Provisioning)]
     [InlineData(CallState.Ready)]
@@ -132,6 +154,7 @@ public sealed class CallRulesTests
             AcceptingDevice = answered ? Device : null,
             AcceptedAt = answered ? Now : null,
             EndedAt = final ? Now : null,
+            Failure = state is CallState.Failed ? CallFailure.Unavailable : null,
         };
     }
 
@@ -139,6 +162,7 @@ public sealed class CallRulesTests
     {
         Assert.Equal(call.IsFinal, call.Deadline is null);
         Assert.Equal(call.IsFinal, call.EndedAt is not null);
+        Assert.Equal(call.State is CallState.Failed, call.Failure is not null);
         Assert.Equal(call.State is CallState.Provisioning or CallState.Ready, call.AcceptingDevice is not null);
     }
 }

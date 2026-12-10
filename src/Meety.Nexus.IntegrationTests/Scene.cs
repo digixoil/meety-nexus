@@ -10,22 +10,20 @@ namespace Meety.Nexus.IntegrationTests;
 /// <summary>Three people with one device each, on a server whose clock the test sets forward.</summary>
 internal sealed record Scene(string Connection, RunningServer Server, AdjustableClock Clock, Device Alice, Device Bob, Device Carol) : IAsyncDisposable
 {
-    public static async Task<Scene> CreateAsync(string connection, Action<WebApplicationBuilder>? configure = null)
+    public static async Task<Scene> CreateAsync(string connection, Action<WebApplicationBuilder>? configure = null, string[]? arguments = null)
     {
         AdjustableClock clock = new();
         RunningServer server = await RunningServer.StartReadyAsync(connection, configure: builder =>
         {
             builder.Services.AddSingleton<TimeProvider>(clock);
             configure?.Invoke(builder);
-        });
-        return new Scene(connection, server, clock, await SignInAsync("alice", "Alice Ahl"), await SignInAsync("bob", "Bob Berg"), await SignInAsync("carol", "Carol Dahl"));
-
-        async Task<Device> SignInAsync(string login, string name)
-        {
-            string token = await server.SignInAsync(login, name);
-            return new Device(server, token, (await server.SendAsync(HttpMethod.Get, "/api/v1/me", token: token)).Body.GetProperty("user").GetProperty("id").GetGuid());
-        }
+        }, arguments: arguments);
+        return new Scene(
+            connection, server, clock,
+            await SignInAsync(server, "alice", "Alice Ahl"), await SignInAsync(server, "bob", "Bob Berg"), await SignInAsync(server, "carol", "Carol Dahl"));
     }
+
+    public Task<Device> SignInAsync(string login) => SignInAsync(Server, login, login);
 
     public async Task<Device> SecondDeviceAsync(string login, Device first) =>
         new(Server, (await Server.EnrolAsync(await Server.CreateCodeAsync(login), "Phone")).Body.GetProperty("token").GetString()!, first.User);
@@ -34,9 +32,9 @@ internal sealed record Scene(string Connection, RunningServer Server, Adjustable
 
     public Task<long> CountAsync(string table) => PostgresServer.ReadAsync<long>(Connection, $"SELECT count(*) FROM {table}");
 
-    /// <summary>What the creation of the meeting will do.</summary>
+    /// <summary>For tests without the worker that creates meetings.</summary>
     public async Task MakeReadyAsync(Guid call) => Assert.Equal(1, await PostgresServer.ExecuteAsync(
-        Connection, $"UPDATE calls SET state = 'ready', version = version + 1, deadline = deadline + interval '2 hours' WHERE id = '{call}' AND state = 'provisioning'"));
+        Connection, $"UPDATE calls SET state = 'ready', meeting_link = 'none', version = version + 1, deadline = deadline + interval '2 hours' WHERE id = '{call}' AND state = 'provisioning'"));
 
     public async Task UntilSomebodyWaitsAsync()
     {
@@ -49,6 +47,12 @@ internal sealed record Scene(string Connection, RunningServer Server, Adjustable
     }
 
     public ValueTask DisposeAsync() => Server.DisposeAsync();
+
+    private static async Task<Device> SignInAsync(RunningServer server, string login, string name)
+    {
+        string token = await server.SignInAsync(login, name);
+        return new Device(server, token, (await server.SendAsync(HttpMethod.Get, "/api/v1/me", token: token)).Body.GetProperty("user").GetProperty("id").GetGuid());
+    }
 }
 
 /// <summary>What a client does, as short calls.</summary>

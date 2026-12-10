@@ -62,6 +62,13 @@ export class Api {
     return this.#action(`/calls/${encodeURIComponent(id)}/${action}`, { signal });
   }
 
+  /** The link to the meeting, or what is true now if there is none. Whoever has the link can enter
+   * the meeting, so keep it only in memory. */
+  async join(id: string, signal?: AbortSignal): Promise<string | ActionResult> {
+    const answer = await this.#json('POST', `/calls/${encodeURIComponent(id)}/join`, { signal });
+    return answer.refused === null ? (answer.body as { url: string }).url : toResult(answer);
+  }
+
   /** The stream stays open until `signal` ends it. */
   async events(signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
     const response = await this.#send('GET', '/events', { signal });
@@ -75,18 +82,7 @@ export class Api {
     path: string,
     request: { content?: unknown; signal?: AbortSignal | undefined },
   ): Promise<ActionResult> {
-    const { body, sentAt, refused } = await this.#json('POST', path, request);
-    const { revision, current, call } = body as {
-      revision: number;
-      current: CallData | null;
-      call: CallData | null;
-    };
-    return {
-      revision,
-      current: withDeadline(current, sentAt),
-      call: withDeadline(call, sentAt),
-      refused,
-    };
+    return toResult(await this.#json('POST', path, request));
   }
 
   async #json(
@@ -144,6 +140,20 @@ export class Api {
       cache: 'no-store',
     });
   }
+}
+
+function toResult(answer: { body: unknown; sentAt: number; refused: string | null }): ActionResult {
+  const { revision, current, call } = answer.body as {
+    revision: number;
+    current: CallData | null;
+    call: CallData | null;
+  };
+  return {
+    revision,
+    current: withDeadline(current, answer.sentAt),
+    call: withDeadline(call, answer.sentAt),
+    refused: answer.refused,
+  };
 }
 
 async function problem(response: Response) {

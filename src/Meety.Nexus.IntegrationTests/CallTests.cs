@@ -4,6 +4,7 @@ using System.Text.Json;
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -385,11 +386,16 @@ public sealed class CallTests(PostgresServer postgres)
         Assert.Equal(state, answer.Body.GetProperty("call") is { ValueKind: JsonValueKind.Object } call ? call.GetProperty("state").GetString() : null);
     }
 
-    /// <summary>Without the timer, so that each test shows that nothing depends on it.</summary>
+    /// <summary>Without the timer, so that each test shows that nothing depends on it, and without
+    /// meetings.</summary>
     private async Task<Scene> SceneAsync(string? connection = null, int startsPerMinute = 1000) =>
         await Scene.CreateAsync(connection ?? await postgres.CreateDatabaseAsync(), builder =>
         {
-            builder.Services.Remove(builder.Services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == typeof(DeadlineTimer)));
+            foreach (Type background in (Type[])[typeof(DeadlineTimer), typeof(MeetingWorker)])
+            {
+                builder.Services.Remove(builder.Services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == background));
+            }
+
             builder.Configuration.AddInMemoryCollection([new("Nexus:Calls:StartsPerMinute", $"{startsPerMinute}")]);
         });
 }

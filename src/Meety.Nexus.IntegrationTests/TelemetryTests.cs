@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Net;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Storage;
@@ -75,6 +76,42 @@ public sealed class TelemetryTests(PostgresServer postgres)
         Assert.DoesNotContain(Secret, all, StringComparison.Ordinal);
         Assert.DoesNotContain("Password", all, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Host=", all, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task Meeting_IsOneTrace_WithoutLinkKeyOrAddress()
+    {
+        List<Activity> spans = [];
+        List<LogRecord> logs = [];
+        await using FakeMeety meety = await FakeMeety.StartAsync();
+        Guid id;
+        await using (Scene scene = await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
+        {
+            meety.Configure(builder);
+            builder.Services.AddOpenTelemetry()
+                .WithTracing(tracing => tracing.AddInMemoryExporter(spans))
+                .WithLogging(logging => logging.AddInMemoryExporter(logs));
+        }, ["--OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9", "--OTEL_EXPORTER_OTLP_TIMEOUT=200"]))
+        {
+            id = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+            await scene.Bob.ActAsync(id, "accept");
+            using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
+            while (await scene.Alice.StateAsync(id) != "ready")
+            {
+                await Task.Delay(20, limit.Token);
+            }
+
+            Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(id, "join")).Status);
+        }
+
+        Activity created = Assert.Single(spans, span => span.DisplayName == "nexus.meeting.create");
+        Assert.Equal((id, "Created"), (created.GetTagItem("nexus.call.id"), created.GetTagItem("nexus.outcome")));
+        Assert.Contains(spans, span => span.Kind == ActivityKind.Client && span.TraceId == created.TraceId);
+        string all = string.Join('\n', spans.Select(Describe).Concat(logs.Select(Describe)));
+        foreach (string secret in (string[])[FakeMeety.Key, "meeting-1", "integration/v1", "Alice", "alice"])
+        {
+            Assert.DoesNotContain(secret, all, StringComparison.Ordinal);
+        }
     }
 
     [Theory]

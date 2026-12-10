@@ -4,6 +4,7 @@ using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Events;
+using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -49,6 +50,7 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<AdminOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AccountOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<CallOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<MeetyOptions>>().Value;
                 }
             }
             catch (OptionsValidationException refused)
@@ -102,6 +104,8 @@ public static partial class NexusServer
         builder.Services.AddOptions<AdminOptions>().Bind(builder.Configuration.GetSection(AdminOptions.SectionName));
         builder.Services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddOptions<CallOptions>().Bind(builder.Configuration.GetSection(CallOptions.SectionName)).ValidateDataAnnotations();
+        builder.Services.AddSingleton<IValidateOptions<MeetyOptions>, MeetyOptionsValidator>();
+        builder.Services.AddOptions<MeetyOptions>().Bind(builder.Configuration.GetSection(MeetyOptions.SectionName));
         builder.Services.AddSingleton<PublicAddress>();
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton<ServerExit>();
@@ -121,6 +125,7 @@ public static partial class NexusServer
         builder.Services.AddAuthentication(DeviceSignIn.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, DeviceSignIn>(DeviceSignIn.SchemeName, null)
             .AddScheme<AuthenticationSchemeOptions, LocalOperatorSignIn>(LocalOperatorSignIn.SchemeName, null);
+        builder.Services.AddMeetings(); // After the sign-in, which adds the framework's data protection too.
         builder.Services.AddAuthorization();
         builder.Services.AddRequestLimits();
         builder.WebHost.ConfigureKestrel(kestrel => kestrel.Limits.MaxRequestBodySize = MaxRequestBytes);

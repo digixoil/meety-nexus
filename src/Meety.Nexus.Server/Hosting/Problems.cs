@@ -32,6 +32,7 @@ public static class Problems
     public const string CallNotFound = Prefix + "call-not-found";
     public const string CallMovedOn = Prefix + "call-moved-on";
     public const string InACall = Prefix + "in-a-call";
+    public const string OnAnotherDevice = Prefix + "on-another-device";
     public const string RequestIdReused = Prefix + "request-id-reused";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>

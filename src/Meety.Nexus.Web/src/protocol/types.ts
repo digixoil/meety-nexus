@@ -14,6 +14,8 @@ export type CallState =
   | 'cancelled'
   | 'failed'
   | 'ended';
+/** Why a call has failed. */
+export type CallFailure = 'noFreeMeeting' | 'unavailable';
 export type CallAction = 'ringing' | 'accept' | 'decline' | 'cancel' | 'hang-up';
 
 export interface CallData {
@@ -25,6 +27,7 @@ export interface CallData {
   otherUser: { id: string; displayName: string };
   secondsLeft: number | null;
   onThisDevice: boolean;
+  failure: CallFailure | null;
 }
 
 /** A call with its deadline on this machine's `performance.now()`, which does not follow changes of

@@ -60,6 +60,9 @@ public sealed class RunningServer : IAsyncDisposable
                 ["Nexus:Database:ConnectionString"] = connectionString,
                 ["Nexus:Database:MigrateAtStart"] = migrate.ToString(),
                 ["Nexus:PublicBaseUrl"] = Origin,
+                ["Nexus:Meety:PublicUrl"] = FakeMeety.PublicUrl,
+                ["Nexus:Meety:ApiUrl"] = "http://127.0.0.1:9", // Nobody answers there.
+                ["Nexus:Meety:ApiKey"] = FakeMeety.Key,
                 ["Nexus:Admin:SocketPath"] = socketPath,
             });
             builder.Services.AddSingleton(times ?? ShortTimes);
@@ -79,9 +82,9 @@ public sealed class RunningServer : IAsyncDisposable
     }
 
     public static async Task<RunningServer> StartReadyAsync(
-        string connectionString, DatabaseOwnerTimes? times = null, Action<WebApplicationBuilder>? configure = null)
+        string connectionString, DatabaseOwnerTimes? times = null, Action<WebApplicationBuilder>? configure = null, string[]? arguments = null)
     {
-        RunningServer server = await StartAsync(connectionString, times, configure: configure);
+        RunningServer server = await StartAsync(connectionString, times, arguments: arguments, configure: configure);
         await server.UntilAsync(() => server.Owner.Current is not null);
         return server;
     }

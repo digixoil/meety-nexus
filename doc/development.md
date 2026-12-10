@@ -90,13 +90,16 @@ The profile expects Meety's server at `http://127.0.0.1:8080` and its pages at
 
 ## Start only the server
 
-With any PostgreSQL 18. Store the connection once, outside the repository:
+With any PostgreSQL 18. Store the settings once, outside the repository. Meety
+is only needed when a call is accepted:
 
 ```bash
 cd src/Meety.Nexus.Server
 dotnet user-secrets set "Nexus:Database:ConnectionString" \
   "Host=127.0.0.1;Port=5432;Database=nexus;Username=nexus;Password=<password>"
 dotnet user-secrets set "Nexus:PublicBaseUrl" "http://127.0.0.1:5183"
+dotnet user-secrets set "Nexus:Meety:PublicUrl" "<address of a Meety>"
+dotnet user-secrets set "Nexus:Meety:ApiKey" "<key of its integration API>"
 dotnet run
 ```
 
@@ -111,6 +114,9 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:PublicBaseUrl` | Address of the web client as browsers use it, without a path. Required. HTTPS, except on this machine |
 | `Nexus:Database:ConnectionString` | PostgreSQL. Required |
 | `Nexus:Database:MigrateAtStart` | Update the tables at the start. Default `true` |
+| `Nexus:Meety:PublicUrl` | Address of Meety as people open it, without a path. Links to meetings must have it. Required. HTTPS, except on this machine |
+| `Nexus:Meety:ApiUrl` | Address for requests of the server, for example in a container network. Default: the public one |
+| `Nexus:Meety:ApiKey` | Key of Meety's integration API. Required |
 | `Nexus:Admin:SocketPath` | Socket for the commands below. Its folder must be open to the server's user only; the server creates it like that. Default: `meety-nexus/admin.sock` in the user's folder for application data |
 | `Nexus:Accounts:CodeHours` | How long a code from the operator is valid. Default 24 |
 | `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
@@ -166,13 +172,18 @@ ci/gates.sh web      # web client
 | Project | Checks |
 |---|---|
 | `Meety.Nexus.UnitTests` | Rules without a database, and which folder may use which |
-| `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections |
-| `Meety.Nexus.E2E` | A browser signs in; two browsers follow a call; two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
+| `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections; a stand-in for Meety, and the released Meety for what Nexus expects of it |
+| `Meety.Nexus.E2E` | A browser signs in; two browsers follow a call and get its meeting; two browsers with simulated microphones hear each other in a meeting. Needs the development stack |
 
-The integration tests start PostgreSQL with Docker. To use an existing server
-instead, put its connection string into `NEXUS_IT_POSTGRES`. The account must
-be allowed to create databases and end connections; the tests leave their
-databases behind.
+The integration tests start PostgreSQL, Meety and LiveKit with Docker. To use
+an existing PostgreSQL instead, put its connection string into
+`NEXUS_IT_POSTGRES`. The account must be allowed to create databases and end
+connections; the tests leave their databases behind. `NEXUS_IT_MEETY` does the
+same for Meety. It needs the settings in `.woodpecker/ci.yaml`, and no meeting
+may be running.
+
+The versions of the three images are in `.woodpecker/ci.yaml`, in the test
+project and in the AppHost. A gate checks that they agree.
 
 ```bash
 ci/apphost-check.sh

@@ -73,6 +73,19 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ended_at");
 
+                    b.Property<string>("Failure")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("failure");
+
+                    b.Property<string>("MeetingLink")
+                        .HasColumnType("text")
+                        .HasColumnName("meeting_link");
+
+                    b.Property<DateTimeOffset?>("MeetingRequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("meeting_requested_at");
+
                     b.Property<Guid>("RecipientId")
                         .HasColumnType("uuid")
                         .HasColumnName("recipient_id");
@@ -108,6 +121,10 @@ namespace Meety.Nexus.Server.Storage.Migrations
 
                     b.ToTable("calls", null, t =>
                         {
+                            t.HasCheckConstraint("ck_calls_failure", "failure IS NULL OR (state = 'failed' AND failure IN ('nofreemeeting', 'unavailable'))");
+
+                            t.HasCheckConstraint("ck_calls_link_while_ready", "(state = 'ready') = (meeting_link IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_calls_open_until_deadline", "(state IN ('connecting', 'ringing', 'provisioning', 'ready')) = (deadline IS NOT NULL) AND (state IN ('connecting', 'ringing', 'provisioning', 'ready')) = (ended_at IS NULL)");
 
                             t.HasCheckConstraint("ck_calls_state", "state IN ('connecting', 'ringing', 'provisioning', 'ready') OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");
@@ -296,6 +313,28 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .IsUnique();
 
                     b.ToTable("users", (string)null);
+                });
+
+            modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("FriendlyName")
+                        .HasColumnType("text")
+                        .HasColumnName("friendly_name");
+
+                    b.Property<string>("Xml")
+                        .HasColumnType("text")
+                        .HasColumnName("xml");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("data_protection_keys", (string)null);
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.ActiveCall", b =>

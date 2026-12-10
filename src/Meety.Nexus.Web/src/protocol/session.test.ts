@@ -74,6 +74,7 @@ const call = (
   role: 'recipient',
   otherUser: { id: 'u', displayName: 'Bob' },
   onThisDevice: false,
+  failure: null,
 });
 
 let server: FakeServer;

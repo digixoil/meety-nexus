@@ -6,7 +6,7 @@ namespace Meety.Nexus.Server.Calls;
 /// <summary>A call as one of its two people sees it.</summary>
 public sealed record CallView(
     Guid Id, int Version, CallType Type, CallRole Role, CallState State, DateTimeOffset? Deadline,
-    Guid OtherUserId, string OtherDisplayName, bool OnThisDevice);
+    Guid OtherUserId, string OtherDisplayName, bool OnThisDevice, CallFailure? Failure);
 
 /// <summary>What is going on for a user now. Both values come from the same moment.</summary>
 public sealed record Situation(long Revision, CallView? Current);
@@ -45,6 +45,6 @@ internal static class CallViews
         CallRole role = call.CallerId == user ? CallRole.Caller : CallRole.Recipient;
         return new CallView(
             call.Id, call.Version, call.Type, role, call.State, call.Deadline, other.Id, other.DisplayName,
-            (role is CallRole.Caller ? call.CallingDeviceId : call.AcceptingDeviceId) == device);
+            (role is CallRole.Caller ? call.CallingDeviceId : call.AcceptingDeviceId) == device, call.Failure);
     }
 }

@@ -31,6 +31,16 @@ public enum CallState
     Ended,
 }
 
+/// <summary>Why an accepted call got no meeting.</summary>
+public enum CallFailure
+{
+    /// <summary>Meety has as many meetings as it may have.</summary>
+    NoFreeMeeting,
+
+    /// <summary>Every other reason. The operator finds it in the log.</summary>
+    Unavailable,
+}
+
 /// <summary>One attempt to reach somebody. Once it is final, only the people, type, times and
 /// outcome are left.</summary>
 [SuppressMessage("Naming", "CA1716", Justification = "A keyword in Visual Basic only.")]
@@ -61,6 +71,14 @@ public sealed class Call
     public Guid? CallingDeviceId { get; set; }
 
     public Guid? AcceptingDeviceId { get; set; }
+
+    /// <summary>When Meety was asked for a meeting. It is asked only once.</summary>
+    public DateTimeOffset? MeetingRequestedAt { get; set; }
+
+    /// <summary>Encrypted. Only while the call is <see cref="CallState.Ready"/>.</summary>
+    public string? MeetingLink { get; set; }
+
+    public CallFailure? Failure { get; set; }
 }
 
 /// <summary>The call that keeps a user busy. The user is the key, so the database itself prevents

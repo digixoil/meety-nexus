@@ -2,8 +2,8 @@
 # Quality gates: the same script runs locally and in CI.
 #
 # Usage: ci/gates.sh [all|dotnet|web] [branch] [repository-url]
-#   dotnet  restore (locked), build, format check, tests. Needs the .NET SDK and a PostgreSQL for the
-#           tests: Docker, or a server named by NEXUS_IT_POSTGRES
+#   dotnet  restore (locked), build, format check, tests. Needs the .NET SDK and, for the tests,
+#           Docker, or servers named by NEXUS_IT_POSTGRES and NEXUS_IT_MEETY
 #   web     npm ci, format check, lint, type check, unit tests, production build, audit; type check
 #           of the browser tests (ci/apphost-check.sh runs them)
 set -euo pipefail
@@ -24,17 +24,19 @@ run_dotnet() {
   step "dotnet build";            dotnet build Meety.Nexus.slnx -c Release --no-restore "${props[@]}"
   step "dotnet format";           dotnet format Meety.Nexus.slnx --verify-no-changes --no-restore
   step "dotnet test";             dotnet test --solution Meety.Nexus.slnx -c Release --no-build
-  # Tests, CI and the development stack run the same PostgreSQL.
-  step "PostgreSQL image pins agree"
-  local pins
-  # The AppHost writes image and tag as two values.
-  pins="$(grep -rhoE 'postgres(:|", ")[0-9][0-9.]*' "$root/.woodpecker" "$root/src" --include='*.yaml' --include='*.cs' \
-    | sed 's/", "/:/' | sort -u)"
-  if [ "$(printf '%s\n' "$pins" | grep -c .)" -ne 1 ]; then
-    printf 'PostgreSQL images differ:\n%s\n' "$pins" >&2
-    exit 1
-  fi
-  echo "$pins"
+  # Tests, CI and the development stack run the same PostgreSQL, LiveKit and Meety.
+  step "image pins agree"
+  local image pins
+  for image in postgres livekit/livekit-server russlank/meety; do
+    # The AppHost writes image and tag as two values, its settings on two lines.
+    pins="$(cat "$root"/.woodpecker/*.yaml "$root"/src/*/*.cs "$root/src/Meety.Nexus.AppHost/appsettings.json" | tr -d '\r\n' \
+      | grep -oE "$image(:|\", \"|\", *\"Tag\": \")v?[0-9]+\.[0-9.]*[0-9]" | sed -E 's/", .*"/:/' | sort | uniq -c || true)"
+    if [ "$(printf '%s\n' "$pins" | grep -c .)" -ne 1 ] || [ "$(printf '%s\n' "$pins" | awk '{print $1}')" -ne 3 ]; then
+      printf 'expected the same image of %s in CI, tests and development stack, found:\n%s\n' "$image" "$pins" >&2
+      exit 1
+    fi
+    printf '%s\n' "$pins"
+  done
 }
 
 run_web() {

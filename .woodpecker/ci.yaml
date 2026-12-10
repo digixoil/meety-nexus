@@ -3,12 +3,34 @@
 when:
   - event: [push, pull_request, tag, manual]
 
-# For the server tests; steps have no Docker. Same image as PostgresServer.cs, test-only password.
+# For the server tests; steps have no Docker. Same images and test-only values as PostgresServer.cs
+# and MeetyServer.cs.
 services:
   postgres:
     image: postgres:18.7
     environment:
       POSTGRES_PASSWORD: it-password
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        keys:
+          "it-key": "it-secret-0123456789-0123456789-0123456"
+        room:
+          auto_create: false
+
+  meety:
+    image: russlank/meety:0.3.1
+    environment:
+      Meety__PublicBaseUrl: https://meet.example.test
+      Meety__LiveKit__PublicUrl: wss://rtc.example.test
+      Meety__LiveKit__ApiUrl: http://livekit:7880
+      Meety__LiveKit__ApiKey: it-key
+      Meety__LiveKit__ApiSecret: it-secret-0123456789-0123456789-0123456
+      Meety__Integration__ApiKeys__0: it-integration-key-0123456789-0123456789
+      Meety__Abuse__MaxActiveRooms: "1"
 
 steps:
   dotnet:
@@ -18,6 +40,7 @@ steps:
       DOTNET_CLI_TELEMETRY_OPTOUT: "1"
       DOTNET_NOLOGO: "1"
       NEXUS_IT_POSTGRES: Host=postgres;Database=postgres;Username=postgres;Password=it-password
+      NEXUS_IT_MEETY: http://meety:8080
     commands:
       - bash ci/gates.sh dotnet "$${CI_COMMIT_BRANCH}" "$${CI_REPO_URL}"
 

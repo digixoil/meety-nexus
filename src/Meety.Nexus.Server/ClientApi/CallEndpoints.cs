@@ -1,6 +1,7 @@
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -25,9 +26,11 @@ public static class CallEndpoints
     /// <param name="OtherUser">The other person.</param>
     /// <param name="SecondsLeft">Whole seconds until this state ends by itself. Missing once the call is
     /// over.</param>
-    /// <param name="OnThisDevice">This device started or accepted the call.</param>
+    /// <param name="OnThisDevice">This device started or accepted the call. Only such a device can join.</param>
+    /// <param name="Failure">Why the call has the state <c>failed</c>.</param>
     public sealed record CallAnswer(
-        Guid Id, int Version, CallType Type, CallRole Role, CallState State, OtherUser OtherUser, int? SecondsLeft, bool OnThisDevice);
+        Guid Id, int Version, CallType Type, CallRole Role, CallState State, OtherUser OtherUser, int? SecondsLeft, bool OnThisDevice,
+        CallFailure? Failure);
 
     /// <param name="Revision">Grows with every change to a call of this user.</param>
     /// <param name="Current">The call that is not over, if there is one.</param>
@@ -38,6 +41,10 @@ public static class CallEndpoints
     /// <param name="Call">The call the request was about, also if it is over.</param>
     public sealed record ActionAnswer(long Revision, CallAnswer? Current, CallAnswer? Call);
 
+    /// <param name="Url">The link to the meeting. Whoever has it can enter the meeting, so it is kept
+    /// only in memory.</param>
+    public sealed record JoinAnswer(string Url);
+
     /// <summary>It has no revision, because it says nothing about the current call.</summary>
     public sealed record OneCallAnswer(CallAnswer Call);
 
@@ -46,6 +53,7 @@ public static class CallEndpoints
         api.MapPost("/calls", StartAsync).RequireRateLimiting(RequestLimits.Calls);
         api.MapGet("/calls/current", CurrentAsync);
         api.MapGet("/calls/{id:guid}", FindAsync);
+        api.MapPost("/calls/{id:guid}/join", JoinAsync);
         foreach ((string path, CallAction action) in (ReadOnlySpan<(string, CallAction)>)
             [
                 ("ringing", CallAction.ReportRinging), ("accept", CallAction.Accept), ("decline", CallAction.Decline),
@@ -73,6 +81,12 @@ public static class CallEndpoints
             ? TypedResults.Ok(new OneCallAnswer(call))
             : UnknownCall();
 
+    private static async Task<IResult> JoinAsync(Guid id, MeetingJoining joining, TimeProvider time, HttpContext context)
+    {
+        (CallResult result, string? link) = await joining.JoinAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false);
+        return link is null ? Answer(result, time) : TypedResults.Ok(new JoinAnswer(link));
+    }
+
     private static IResult Answer(CallResult result, TimeProvider time)
     {
         ActionAnswer? now = result.Situation is { } situation
@@ -85,6 +99,7 @@ public static class CallEndpoints
             CallOutcome.UnknownUser => Problems.Create(StatusCodes.Status404NotFound, Problems.UserNotFound, "There is no such user."),
             CallOutcome.Refused => Conflict(Problems.CallMovedOn, "The call has moved on."),
             CallOutcome.InACall => Conflict(Problems.InACall, "You are in a call."),
+            CallOutcome.OnAnotherDevice => Conflict(Problems.OnAnotherDevice, "Join on the device that has the call."),
             CallOutcome.RequestIdReused => Conflict(Problems.RequestIdReused, "This request ID was used for another call."),
             _ => throw new InvalidOperationException($"No answer for {result.Outcome}."),
         };
@@ -100,5 +115,5 @@ public static class CallEndpoints
 
     private static CallAnswer? Answer(CallView? call, TimeProvider time) => call is null ? null : new CallAnswer(
         call.Id, call.Version, call.Type, call.Role, call.State, new OtherUser(call.OtherUserId, call.OtherDisplayName),
-        call.Deadline is { } deadline ? Math.Max(0, (int)(deadline - time.GetUtcNow()).TotalSeconds) : null, call.OnThisDevice);
+        call.Deadline is { } deadline ? Math.Max(0, (int)(deadline - time.GetUtcNow()).TotalSeconds) : null, call.OnThisDevice, call.Failure);
 }
