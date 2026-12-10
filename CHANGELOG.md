@@ -11,8 +11,8 @@ All notable changes are recorded here. The format follows
 - Server with health and version endpoints. It creates and updates its tables
   in PostgreSQL, and makes sure that only one server uses a database.
 - `migrate` command for databases where the server may not change tables.
-- Web client: sign in with a code, find people, call them, accept and open the
-  meeting.
+- Web client: sign in with a code, find people, call them and accept. Both are
+  then connected at once, with the camera on only in a video call.
 - Description of the Client API for other programs.
 - Development stack that starts PostgreSQL, Meety, LiveKit, the server and the
   web client with one command.

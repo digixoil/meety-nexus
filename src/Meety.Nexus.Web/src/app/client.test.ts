@@ -11,12 +11,13 @@ let client: Client;
 let stop: () => void;
 let visible: boolean;
 let listeners: Set<() => void>;
+let pages: string[];
 
-beforeEach(() => {
-  vi.useFakeTimers();
+const open = (becomesMeeting: boolean) => {
   server = new FakeServer();
   visible = true;
   listeners = new Set();
+  pages = [];
   const platform: Platform = {
     deviceName: 'Test',
     isVisible: () => visible,
@@ -24,9 +25,21 @@ beforeEach(() => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    becomesMeeting,
+    openMeetingPage: () => {
+      pages.push('opened');
+      return () => pages.push('closed');
+    },
+    enter: (address) => pages.push(address),
+    leave: () => pages.push('left'),
   };
   client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
   stop = client.start();
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  open(false);
 });
 
 afterEach(() => {
@@ -205,4 +218,75 @@ test('the search text arrives as it was typed', async () => {
   const found = client.search('a&b #ö');
   expect(await server.answer({ users: [] })).toBe(`/users?search=${encodeURIComponent('a&b #ö')}`);
   await expect(found).resolves.toEqual([]);
+});
+
+test('calling and accepting open the page for the meeting in the click itself', async () => {
+  await connect(call('1', 'ringing', 2));
+  const accepted = client.act('1', 'accept');
+  expect(pages).toEqual(['opened']);
+  const mine = { ...call('1', 'provisioning', 3), onThisDevice: true };
+  await server.answer({ revision: 2, current: mine, call: mine });
+  await accepted;
+  expect(pages).toEqual(['opened']);
+
+  // This page stays where it is.
+  await news(3, { ...mine, state: 'ready', version: 4 });
+  await server.answer({ url: link });
+  expect(client.getState().link).toBe(link);
+  const over = client.act('1', 'hang-up');
+  await server.answer({
+    revision: 4,
+    current: null,
+    call: { ...mine, state: 'ended', version: 5 },
+  });
+  await over;
+  expect(pages).toEqual(['opened']);
+
+  const refused = client.call('b', 'audio');
+  expect(pages).toEqual(['opened', 'opened']);
+  await Promise.all([
+    expect(refused).rejects.toMatchObject({ status: 429 }),
+    server.answer({}, 429),
+  ]);
+  expect(pages).toEqual(['opened', 'opened', 'closed']);
+});
+
+describe('the page that becomes the meeting', () => {
+  beforeEach(() => {
+    stop();
+    open(true);
+  });
+
+  test('waits for the call and then shows the meeting', async () => {
+    await connect();
+    await news(2, { ...call('1', 'ringing', 2), role: 'caller', onThisDevice: true });
+    await vi.advanceTimersByTimeAsync(10_500);
+    await news(3, { ...call('1', 'ready', 4), role: 'caller', onThisDevice: true });
+    expect(pages).toEqual([]);
+    await server.answer({ url: link });
+    expect(pages).toEqual([link]);
+    expect(server.streams.at(-1)?.aborted).toBe(true); // Nothing closes it any more.
+  });
+
+  test('closes if the call comes to nothing', async () => {
+    await connect({ ...call('1', 'ringing', 2), role: 'caller', onThisDevice: true });
+    await news(2, null);
+    await server.answer({ call: { ...call('1', 'declined', 3, null), role: 'caller' } });
+    expect(pages).toEqual(['left']);
+  });
+
+  test('closes if another device was faster', async () => {
+    await connect(call('1', 'ringing', 2));
+    expect(pages).toEqual([]);
+    await news(2, call('1', 'provisioning', 3));
+    expect(pages).toEqual(['left']);
+  });
+
+  test('closes if no call comes', async () => {
+    await connect();
+    await vi.advanceTimersByTimeAsync(9_000);
+    expect(pages).toEqual([]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(pages).toEqual(['left']);
+  });
 });

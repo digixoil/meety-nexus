@@ -1,5 +1,6 @@
 import {
   ApiError,
+  isOver,
   Session,
   waitAfter,
   type Api,
@@ -16,6 +17,15 @@ export interface Platform {
   /** Whether somebody can see the page. */
   isVisible(): boolean;
   onVisible(listener: () => void): () => void;
+  /** Whether this page only waits for a meeting, to become it. */
+  readonly becomesMeeting: boolean;
+  /** Opens such a page beside this one. Browsers allow it only directly in a click; if one refuses,
+   * the link to the meeting remains. Returns what closes the page again. */
+  openMeetingPage(): () => void;
+  /** Shows the meeting in place of this page. */
+  enter(link: string): void;
+  /** Closes this page. */
+  leave(): void;
 }
 
 export interface ClientState {
@@ -30,6 +40,7 @@ export interface ClientState {
 }
 
 const startAttempts = 3;
+const longestWaitForCall = 10_000;
 const alreadySignedIn = 'urn:meety-nexus:already-signed-in';
 const nobody: ClientState = {
   account: 'checking',
@@ -61,6 +72,10 @@ export class Client {
     return this.#platform.deviceName;
   }
 
+  get becomesMeeting() {
+    return this.#platform.becomesMeeting;
+  }
+
   getState = () => this.#state;
 
   subscribe = (listener: () => void) => {
@@ -75,6 +90,11 @@ export class Client {
     this.#life = new AbortController();
     const { signal } = this.#life;
     const forget = this.#platform.onVisible(() => this.#session?.check());
+    const waiting = setTimeout(() => {
+      if (this.becomesMeeting && !this.#state.call) {
+        this.#finish(() => this.#platform.leave());
+      }
+    }, longestWaitForCall);
     void this.#repeat(signal, async () => {
       try {
         this.#signedIn((await this.#api.me(signal)).user, signal);
@@ -87,6 +107,7 @@ export class Client {
     });
     return () => {
       this.#life.abort();
+      clearTimeout(waiting);
       forget();
       this.#session?.stop();
       this.#session = null;
@@ -111,8 +132,29 @@ export class Client {
 
   search = (text: string, signal?: AbortSignal) => this.#api.search(text, signal);
 
+  /** Call this directly in the click: it also opens the page that becomes the meeting. */
+  call = (userId: string, type: CallType) => this.#withMeetingPage(() => this.#call(userId, type));
+
+  /** Like `call`, if the action is to accept. */
+  act = (id: string, action: Exclude<CallAction, 'ringing'>) => {
+    const work = async () => {
+      await this.#session?.act(id, action);
+    };
+    return action === 'accept' ? this.#withMeetingPage(work) : work();
+  };
+
+  async #withMeetingPage(work: () => Promise<void>) {
+    const close = this.#platform.openMeetingPage();
+    try {
+      await work();
+    } catch (error) {
+      close();
+      throw error;
+    }
+  }
+
   /** Repeated with the same ID if no answer comes, so there is never a second call. */
-  call = async (userId: string, type: CallType) => {
+  async #call(userId: string, type: CallType) {
     const order = { requestId: crypto.randomUUID(), userId, type };
     for (let attempt = 1; ; attempt++) {
       try {
@@ -125,11 +167,7 @@ export class Client {
         await pause(waitAfter(attempt, this.#random), this.#life.signal);
       }
     }
-  };
-
-  act = async (id: string, action: Exclude<CallAction, 'ringing'>) => {
-    await this.#session?.act(id, action);
-  };
+  }
 
   /** Removes a call that is over from the screen. */
   close = (id: string) => this.#session?.dismiss(id);
@@ -171,6 +209,10 @@ export class Client {
       this.#update({ ...nobody, account: 'signedOut' }, signal);
       return;
     }
+    if (this.becomesMeeting && (call ? isElsewhereOrOver(call) : this.#state.call)) {
+      this.#finish(() => this.#platform.leave());
+      return;
+    }
     const joinable = call?.state === 'ready' && call.onThisDevice ? call.id : null;
     const link = joinable === this.#joining ? this.#state.link : null;
     this.#update({ connected: connection === 'connected', call, link }, signal);
@@ -179,6 +221,16 @@ export class Client {
       if (joinable) {
         void this.#fetchLink(joinable, signal);
       }
+    }
+  }
+
+  /** The page that becomes the meeting does one last thing. What happens to the call while the
+   * browser carries it out must not change it. */
+  #finish(last: () => void) {
+    if (!this.#life.signal.aborted) {
+      this.#life.abort();
+      this.#session?.stop();
+      last();
     }
   }
 
@@ -191,6 +243,9 @@ export class Client {
       const answer = await this.#api.join(id, signal);
       if (this.#joining === id && typeof answer === 'string') {
         this.#update({ link: answer }, signal);
+        if (this.becomesMeeting) {
+          this.#finish(() => this.#platform.enter(answer));
+        }
       }
     });
   }
@@ -236,6 +291,9 @@ export class Client {
     }
   }
 }
+
+const isElsewhereOrOver = (call: Call) =>
+  isOver(call) || (['provisioning', 'ready'].includes(call.state) && !call.onThisDevice);
 
 const pause = (time: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {

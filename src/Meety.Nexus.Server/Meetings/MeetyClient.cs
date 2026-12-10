@@ -50,13 +50,14 @@ public sealed partial class MeetyClient : IDisposable
 
     /// <summary>Creates one meeting. Only an answer that says "not started" is repeated, once:
     /// otherwise a second meeting could stay behind.</summary>
+    /// <param name="type">Both people have agreed to it: one by calling, the other by accepting.</param>
     /// <param name="deadline">There is no waiting beyond it.</param>
     /// <param name="stopping">The server stops.</param>
-    public async Task<MeetingAnswer> CreateAsync(DateTimeOffset deadline, CancellationToken stopping)
+    public async Task<MeetingAnswer> CreateAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
     {
         for (bool first = true; ; first = false)
         {
-            (MeetingAnswer? answer, TimeSpan pause) = await AskAsync(deadline, stopping).ConfigureAwait(false);
+            (MeetingAnswer? answer, TimeSpan pause) = await AskAsync(type, deadline, stopping).ConfigureAwait(false);
             if (answer is not null)
             {
                 return answer;
@@ -75,7 +76,7 @@ public sealed partial class MeetyClient : IDisposable
     public void Dispose() => _http.Dispose();
 
     /// <returns>No answer if Meety asks to come back after the pause.</returns>
-    private async Task<(MeetingAnswer? Answer, TimeSpan Pause)> AskAsync(DateTimeOffset deadline, CancellationToken stopping)
+    private async Task<(MeetingAnswer? Answer, TimeSpan Pause)> AskAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
     {
         TimeSpan left = deadline - _time.GetUtcNow();
         if (left <= TimeSpan.Zero)
@@ -87,8 +88,10 @@ public sealed partial class MeetyClient : IDisposable
         limit.CancelAfter(left < Patience ? left : Patience);
         try
         {
-            // Without a body, so without any option that would switch on somebody's devices.
-            using HttpRequestMessage request = new(HttpMethod.Post, new Uri("/integration/v1/meetings", UriKind.Relative));
+            using HttpRequestMessage request = new(HttpMethod.Post, new Uri("/integration/v1/meetings", UriKind.Relative))
+            {
+                Content = JsonContent.Create(new Opening(Camera: type is CallType.Video, Microphone: true, JoinDirectly: true)),
+            };
             using HttpResponseMessage response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
             string body = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Created)
@@ -103,8 +106,8 @@ public sealed partial class MeetyClient : IDisposable
                 return (Unavailable, default);
             }
 
-            string? type = Text(body, "type");
-            switch (response.StatusCode, type)
+            string? problem = Text(body, "type");
+            switch (response.StatusCode, problem)
             {
                 case (HttpStatusCode.ServiceUnavailable, ServerBusy):
                     return (null, response.Headers.RetryAfter?.Delta ?? BusyPause);
@@ -150,6 +153,9 @@ public sealed partial class MeetyClient : IDisposable
             return null;
         }
     }
+
+    /// <summary>How the link opens: in the conversation, without Meety's page for choosing devices.</summary>
+    private sealed record Opening(bool Camera, bool Microphone, bool JoinDirectly);
 
     [LoggerMessage(EventId = 4000, Level = LogLevel.Warning, Message = "Meety has no free meeting")]
     private static partial void NoFreeMeeting(ILogger logger);

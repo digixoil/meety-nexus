@@ -29,27 +29,22 @@ async function signedIn(browser: Browser, code: string) {
   return page;
 }
 
-const card = (page: Page) => page.getByRole('region', { name: 'Video call' });
+const card = (page: Page, type = 'Video') => page.getByRole('region', { name: `${type} call` });
 const press = (page: Page, name: string) => page.getByRole('button', { name }).click();
 
-/** Opens the meeting from Nexus and goes in, with both devices switched on by hand. */
-async function join(nexus: Page, name: string) {
+/** Presses a button in Nexus that opens another page. */
+async function opens(nexus: Page, name: string) {
   const opened = nexus.context().waitForEvent('page');
-  await card(nexus).getByRole('link', { name: 'Open meeting' }).click();
-  const meeting = await opened;
+  await press(nexus, name);
+  return opened;
+}
+
+/** The opened page becomes the meeting by itself. Meety asks only for a name, once per browser. */
+async function inMeeting(meeting: Page, name: string) {
+  await meeting.waitForURL((url) => url.origin === new URL(meetyUrl).origin);
   await meeting.getByLabel('Your name').fill(name);
   await meeting.getByRole('button', { name: 'Continue' }).click();
-  expect(new URL(meeting.url()).origin).toBe(new URL(meetyUrl).origin);
   expect(await meeting.evaluate(() => window.opener as unknown)).toBeNull();
-
-  // Although it is a video call, nothing is on before the person says so.
-  for (const device of ['Microphone', 'Camera']) {
-    const own = meeting.getByRole('switch', { name: device });
-    await expect(own).toHaveAttribute('aria-checked', 'false');
-    await own.click();
-    await expect(own).toHaveAttribute('aria-checked', 'true');
-  }
-  await meeting.getByRole('button', { name: 'Join meeting' }).click();
   return meeting;
 }
 
@@ -87,12 +82,21 @@ const moving = (page: Page): Promise<number> =>
     return frames().filter((count, index) => count > (before[index] ?? 0)).length;
   });
 
-test('Two people call, meet, hear and see each other', async ({ browser }) => {
-  test.setTimeout(120_000);
+test('Two people call each other and are connected at once', async ({ browser }) => {
+  test.setTimeout(180_000);
   expect(codes, 'NEXUS_E2E_CALL_CODES').toHaveLength(2);
   expect(meetyUrl, 'NEXUS_E2E_MEETY_PUBLIC_URL').not.toBe('');
   const caller = await signedIn(browser, codes[0] ?? '');
   const recipient = await signedIn(browser, codes[1] ?? '');
+
+  // A call that an interrupted run has left behind.
+  const field = caller.getByLabel('Find people');
+  const left = caller.getByRole('button', { name: /^(Hang up|Cancel)$/ });
+  await expect(field.or(left)).toBeVisible();
+  if (await left.isVisible()) {
+    await left.click();
+    await expect(field).toBeVisible();
+  }
 
   // Longer than a client waits in silence: the heartbeats arrive through the development server.
   await caller.waitForTimeout(13_000);
@@ -106,16 +110,20 @@ test('Two people call, meet, hear and see each other', async ({ browser }) => {
     await route.continue();
   });
   await caller.getByLabel('Find people').fill('check-recip');
-  await press(caller, `Video call to ${recipientName}`);
+  const callerPage = await opens(caller, `Video call to ${recipientName}`);
   await expect(card(recipient).getByRole('heading')).toHaveText(callerName);
   await expect(recipient).toHaveTitle(`${callerName} is calling`);
   await caller.waitForTimeout(1_000);
   await expect(card(caller).getByRole('status')).toHaveText('Connecting…');
   report();
   await expect(card(caller).getByRole('status')).toHaveText('Ringing…');
+  await expect(card(callerPage).getByRole('status')).toHaveText('Ringing…');
 
-  await press(recipient, 'Accept');
-  const meetings = [await join(caller, 'Alice'), await join(recipient, 'Bob')] as const;
+  const recipientPage = await opens(recipient, 'Accept');
+  const meetings = [
+    await inMeeting(callerPage, 'Alice'),
+    await inMeeting(recipientPage, 'Bob'),
+  ] as const;
   expect(meetings[0].url().split('?')[0]).toBe(meetings[1].url().split('?')[0]);
   for (const meeting of meetings) {
     await expect.poll(() => heard(meeting), { timeout: 20_000 }).toBeGreaterThan(0.01);
@@ -131,6 +139,30 @@ test('Two people call, meet, hear and see each other', async ({ browser }) => {
   await press(caller, 'Hang up');
   await expect(card(recipient).getByRole('status')).toHaveText('Call ended');
   expect(await heard(meetings[0])).toBeGreaterThan(0.01);
+
+  // The browsers are known to Meety now: an audio call connects without any question.
+  await Promise.all(meetings.map((meeting) => meeting.close()));
+  await press(caller, 'Close');
+  await caller.getByLabel('Find people').fill('check-recip');
+  const callerTalk = await opens(caller, `Audio call to ${recipientName}`);
+  await expect(card(recipient, 'Audio').getByRole('status')).toHaveText('Incoming call');
+  const recipientTalk = await opens(recipient, 'Accept');
+  for (const talk of [callerTalk, recipientTalk]) {
+    await expect.poll(() => heard(talk), { timeout: 20_000 }).toBeGreaterThan(0.01);
+    await expect(talk.getByRole('button', { name: 'Camera: off' })).toBeAttached();
+    expect(await moving(talk)).toBe(0);
+  }
+  await press(recipient, 'Hang up');
+  await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Call ended');
+
+  // Without a meeting the caller's second page closes by itself.
+  await press(caller, 'Close');
+  await caller.getByLabel('Find people').fill('check-recip');
+  const inVain = await opens(caller, `Audio call to ${recipientName}`);
+  const closed = inVain.waitForEvent('close');
+  await press(recipient, 'Decline');
+  await closed;
+  await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Declined');
 
   for (const nexus of [caller, recipient]) {
     expect(await nexus.evaluate(() => (window as Watched).deviceRequests ?? 0)).toBe(0);

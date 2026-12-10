@@ -1,4 +1,16 @@
-import { nameOf } from './browser';
+import { browser, nameOf } from './browser';
+
+test('opens the page that becomes the meeting, and closes it again', () => {
+  const page = { close: vi.fn() };
+  const open = vi.spyOn(window, 'open').mockReturnValue(page as unknown as Window);
+  const close = browser.openMeetingPage();
+  expect(open).toHaveBeenCalledExactlyOnceWith('/#meeting', '_blank');
+  close();
+  expect(page.close).toHaveBeenCalledOnce();
+
+  open.mockReturnValue(null); // refused
+  expect(browser.openMeetingPage()).not.toThrow();
+});
 
 test.each([
   ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/148.0.0.0 Safari/537.36', 'Chrome on Windows'],

@@ -22,7 +22,7 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
 
         (string state, string? failure, string? link) = await CallAsync();
         Assert.Equal(("ready", null), (state, failure));
-        Assert.Matches($"^{MeetyServer.PublicUrl}/conference/[A-Za-z0-9_-]{{22}}$", link); // without launch options
+        Assert.Matches($"^{MeetyServer.PublicUrl}/conference/[A-Za-z0-9_-]{{22}}\\?launch=[^&#]+$", link); // with the way to open it
 
         Assert.Equal(("failed", "noFreeMeeting", null), await CallAsync());
     }
@@ -36,7 +36,9 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         JsonElement description = await response.Content.ReadFromJsonAsync<JsonElement>(Cancelled);
         Assert.NotEmpty(description.GetProperty("info").GetProperty("version").GetString()!);
         JsonElement create = description.GetProperty("paths").GetProperty("/integration/v1/meetings").GetProperty("post");
-        Assert.False(create.TryGetProperty("requestBody", out JsonElement body) && body.TryGetProperty("required", out JsonElement required) && required.GetBoolean());
+        string request = create.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
+        JsonElement options = description.GetProperty("components").GetProperty("schemas").GetProperty(request.Split('/')[^1]).GetProperty("properties");
+        Assert.All((string[])["camera", "microphone", "joinDirectly"], option => Assert.True(options.TryGetProperty(option, out _), option));
 
         // This Meety is never busy here, so only the description can say it.
         Assert.Contains(

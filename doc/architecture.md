@@ -144,7 +144,7 @@ sequenceDiagram
 
 - **In the background.** A worker finds accepted calls in the database, so it does not matter whether the recipient's browser is still there. It asks for at most four meetings at a time.
 - **Never two meetings for one call.** Before asking, the worker notes that it does. Calls that were waiting for Meety when the server stopped end as `failed` after the next start. Only the answer "busy, not started" is repeated, once.
-- **No options.** Camera and microphone are off on Meety's page until each person switches them on.
+- **The link opens in the conversation.** Nexus asks Meety to skip its page for choosing devices: the microphone is on, the camera only in a video call. The caller has chosen the type and the recipient has seen it before accepting. Meety honours this for 15 minutes and for the first opening; later the link leads to its usual page.
 - **A late answer is of no use.** If the call is over when Meety answers, nobody gets the link. Meety ends a meeting that nobody enters.
 - **The link must lead to the configured Meety.** Scheme, host and port are compared, and a user name in the link is refused.
 - **The link is a secret,** because whoever has it can enter the meeting. It is stored encrypted, is readable only together with the ID of its call, and is deleted when the call ends. It appears in no log and no trace.
@@ -232,7 +232,7 @@ The client has four parts. A lint rule checks that each uses only what it may:
 |---|---|---|
 | `protocol` | Requests, event stream and the rules above | Nothing else |
 | `app` | What the client does: sign in, search, call, report ringing, fetch the link | `protocol` |
-| `platform` | What only a browser knows: whether the page is visible, the name of the device | `app` |
+| `platform` | What only a browser knows: whether the page is visible, the name of the device, opening and closing pages | `app` |
 | `ui` | Views in React | `app` |
 
 `protocol` and `app` know neither React nor the page. The types in
@@ -240,8 +240,9 @@ The client has four parts. A lint rule checks that each uses only what it may:
 a change that does not fit breaks the build.
 
 - **Ringing is reported when the call is on a visible page.** A hidden page reports nothing, so the caller sees "Connecting…" and not "Ringing…".
-- **The meeting opens only from a click,** in a new tab without a connection back to Nexus. The link stays in memory and is dropped when the call ends.
-- **Nexus never uses the camera or the microphone.** Each person switches them on in Meety.
+- **One click leads into the meeting.** Browsers allow a new tab only in a click, and when the meeting is ready nobody clicks. So calling and accepting open a second Nexus page at once. It follows the call and then becomes the meeting, without a connection back to Nexus. It closes by itself if the call comes to nothing. If the browser refuses the tab, "Open meeting" in the first page does the same.
+- **The link stays in memory** and is dropped when the call ends.
+- **Nexus never uses the camera or the microphone;** Meety does. The browser asks each person once whether Meety may, and Meety asks once for a name.
 - **A start is repeated with the same request ID** if no answer comes, so one click never makes two calls.
 
 ## Errors

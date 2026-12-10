@@ -11,7 +11,9 @@ export function App({ client }: { client: Client }) {
   );
   useEffect(() => client.start(), [client]);
 
-  const calling = call?.role === 'recipient' && ['connecting', 'ringing'].includes(call.state);
+  const unanswered = call?.role === 'recipient' && ['connecting', 'ringing'].includes(call.state);
+  const { becomesMeeting } = client;
+  const calling = unanswered && !becomesMeeting;
   return (
     <main>
       <title>{calling ? `${call.otherUser.displayName} is calling` : 'Meety Nexus'}</title>
@@ -26,8 +28,13 @@ export function App({ client }: { client: Client }) {
           <p role="status" className={connected ? 'connection' : 'connection lost'}>
             {connected ? 'Connected' : 'Not connected. You cannot be called.'}
           </p>
-          {call && <CallCard key={call.id} client={client} call={call} link={link} />}
-          {(!call || isOver(call)) && <People client={client} connected={connected} />}
+          {becomesMeeting && (!call || unanswered) && <p>Starting the call…</p>}
+          {call && !(becomesMeeting && unanswered) && (
+            <CallCard key={call.id} client={client} call={call} link={link} />
+          )}
+          {!becomesMeeting && (!call || isOver(call)) && (
+            <People client={client} connected={connected} />
+          )}
         </>
       )}
     </main>

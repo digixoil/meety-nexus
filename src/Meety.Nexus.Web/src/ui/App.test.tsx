@@ -12,13 +12,17 @@ type Call = ReturnType<typeof call>;
 
 let server: FakeServer;
 
-const open = () => {
+const open = (becomesMeeting = false) => {
   vi.useFakeTimers();
   server = new FakeServer();
   const platform = {
     deviceName: 'Chrome on Linux',
     isVisible: () => true,
     onVisible: () => () => undefined,
+    becomesMeeting,
+    openMeetingPage: () => () => undefined,
+    enter: () => undefined,
+    leave: () => undefined,
   };
   const client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
   render(
@@ -30,8 +34,8 @@ const open = () => {
 };
 const answer = (body: unknown, status = 200) => act(() => server.answer(body, status));
 const wait = (time: number) => act(() => vi.advanceTimersByTimeAsync(time));
-const connect = async (current: Call | null = null) => {
-  open();
+const connect = async (current: Call | null = null, becomesMeeting = false) => {
+  open(becomesMeeting);
   await answer(signedIn);
   await act(() => server.event('sync'));
   await answer({ revision: 1, current });
@@ -132,6 +136,17 @@ test('being called: shown first, then reported', async () => {
   expect(screen.getByText('On another device')).toBeInTheDocument();
   expect(buttons()).toEqual(['Hang up']);
   expect(document.title).toBe('Meety Nexus');
+});
+
+test('the page that becomes the meeting asks and reports nothing', async () => {
+  await connect(call('1', 'ringing', 2), true);
+  expect(screen.getByText('Starting the call…')).toBeInTheDocument();
+  expect(document.title).toBe('Meety Nexus');
+  expect(buttons()).toEqual([]);
+  expect(screen.queryByLabelText('Find people')).toBeNull();
+  expect(server.requests).toHaveLength(0);
+  await news(2, { ...call('1', 'provisioning', 3), onThisDevice: true });
+  expect(screen.getByText('Preparing the meeting…')).toBeInTheDocument();
 });
 
 test('a meeting on another device is not offered here', async () => {

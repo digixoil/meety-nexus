@@ -170,17 +170,17 @@ public sealed partial class CallService(
             cancellationToken);
 
     /// <summary>Notes that Meety is about to be asked.</summary>
-    /// <returns>Until when an answer is of use, or <c>null</c> if no meeting is wanted any more.</returns>
-    internal Task<DateTimeOffset?> BeginMeetingAsync(Guid callId, CancellationToken cancellationToken) =>
-        RunAsync<DateTimeOffset?>([], async work =>
+    /// <returns>What to ask for and until when an answer is of use, or <c>null</c> if no meeting is wanted any more.</returns>
+    internal Task<(CallType Type, DateTimeOffset Deadline)?> BeginMeetingAsync(Guid callId, CancellationToken cancellationToken) =>
+        RunAsync<(CallType, DateTimeOffset)?>([], async work =>
         {
-            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Provisioning, MeetingRequestedAt: null } call)
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Provisioning, MeetingRequestedAt: null, Deadline: { } deadline } call)
             {
                 return null;
             }
 
             call.MeetingRequestedAt = work.Change.Now;
-            return call.Deadline;
+            return (call.Type, deadline);
         }, cancellationToken);
 
     internal Task MeetingCreatedAsync(Guid callId, string protectedLink, CancellationToken cancellationToken) =>

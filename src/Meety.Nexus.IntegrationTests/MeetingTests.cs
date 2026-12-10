@@ -45,8 +45,10 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Accounts.Answer stranger = await scene.Carol.ActAsync(id, "join");
         Assert.Equal((HttpStatusCode.NotFound, Problems.CallNotFound), (stranger.Status, stranger.Type));
 
-        // One request, with the key and without any option.
-        Assert.Equal($"POST /integration/v1/meetings Bearer {FakeMeety.Key} []", Assert.Single(_meety.Requests));
+        // One request with the key. Nobody's camera goes on in an audio call.
+        Assert.Equal(
+            $$"""POST /integration/v1/meetings Bearer {{FakeMeety.Key}} [{"camera":false,"microphone":true,"joinDirectly":true}]""",
+            Assert.Single(_meety.Requests));
 
         string stored = await StoredLinkAsync(scene, id);
         Assert.NotEmpty(stored);
@@ -82,6 +84,16 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
             return true;
         }, Cancelled);
         Assert.Equal(HttpStatusCode.Unauthorized, (await Assert.Single(waiting)).Status);
+    }
+
+    [Fact]
+    public async Task VideoCall_OpensWithCamera()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = (await scene.Alice.CallAsync(scene.Bob, type: "video")).Body.GetProperty("call").GetProperty("id").GetGuid();
+        await scene.Bob.ActAsync(id, "accept");
+        await UntilAsync(scene, id, "ready");
+        Assert.EndsWith("""[{"camera":true,"microphone":true,"joinDirectly":true}]""", Assert.Single(_meety.Requests), StringComparison.Ordinal);
     }
 
     [Fact]

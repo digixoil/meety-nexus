@@ -1,5 +1,8 @@
 import type { Platform } from '../app';
 
+/** Marks the page that waits for a meeting. */
+const meetingPage = '#meeting';
+
 export const browser: Platform = {
   deviceName: nameOf(navigator.userAgent),
   isVisible: () => document.visibilityState === 'visible',
@@ -11,6 +14,19 @@ export const browser: Platform = {
     };
     document.addEventListener('visibilitychange', changed);
     return () => document.removeEventListener('visibilitychange', changed);
+  },
+  becomesMeeting: location.hash === meetingPage,
+  openMeetingPage: () => {
+    const page = window.open(`/${meetingPage}`, '_blank');
+    return () => page?.close();
+  },
+  enter: (link) => {
+    window.opener = null; // Meety gets no hold on Nexus.
+    location.replace(link);
+  },
+  leave: () => {
+    window.close();
+    location.replace('/'); // For a page that the browser does not let close itself.
   },
 };
 

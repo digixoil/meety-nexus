@@ -104,9 +104,9 @@ public sealed partial class MeetingWorker(
         try
         {
             // Saved first: if Nexus stops now, the meeting is not asked for a second time.
-            if (await calls.BeginMeetingAsync(call, stoppingToken).ConfigureAwait(false) is { } deadline)
+            if (await calls.BeginMeetingAsync(call, stoppingToken).ConfigureAwait(false) is var (type, deadline))
             {
-                (string? link, CallFailure? failure) = await meety.CreateAsync(deadline, stoppingToken).ConfigureAwait(false);
+                (string? link, CallFailure? failure) = await meety.CreateAsync(type, deadline, stoppingToken).ConfigureAwait(false);
                 trace?.SetTag("nexus.outcome", failure?.ToString() ?? "Created");
                 string? protectedLink = link is null ? null : links.Protect(call, link);
                 await SaveAsync(call, protectedLink, failure ?? CallFailure.Unavailable, deadline, stoppingToken).ConfigureAwait(false);
