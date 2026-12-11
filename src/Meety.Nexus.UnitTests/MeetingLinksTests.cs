@@ -1,4 +1,3 @@
-using System.Text;
 using Meety.Nexus.Server.Meetings;
 using Microsoft.Extensions.Options;
 
@@ -12,7 +11,7 @@ public sealed class MeetingLinksTests
     [InlineData("https://meet.test", "https://MEET.test:443/conference/abc")]
     [InlineData("https://meet.test:8443", "https://meet.test:8443/conference/abc")]
     [InlineData("http://127.0.0.1:5184", "http://127.0.0.1:5184/conference/abc")]
-    public void LeadsTo_ItsOwnMeety(string meety, string link) => Assert.True(MeetingLinks.LeadsTo(new Uri(meety), link));
+    public void LeadsTo_ItsOwnMeety(string meety, string link) => Assert.True(MeetingLinks.LeadsTo(new Uri(meety), link, "abc"));
 
     [Theory]
     [InlineData(null)]
@@ -37,16 +36,28 @@ public sealed class MeetingLinksTests
     [InlineData("https://meet.test/conference/\tabc")]
     [InlineData("https://meet.test/conference/abc\n")]
     [InlineData("https://m\u0435et.test/conference/abc")] // a Cyrillic letter
-    public void LeadsTo_SomewhereElse_IsNoticed(string? link) => Assert.False(MeetingLinks.LeadsTo(new Uri("https://meet.test"), link));
+    [InlineData("https://meet.test")] // Meety, but not this meeting
+    [InlineData("https://meet.test/conference/other")]
+    [InlineData("https://meet.test/conference/abc/")]
+    [InlineData("https://meet.test/elsewhere?to=/conference/abc")]
+    [InlineData("https://meet.test/elsewhere#/conference/abc")]
+    [InlineData("https://meet.test/conference/ABC")]
+    public void LeadsTo_SomewhereElse_IsNoticed(string? link) => Assert.False(MeetingLinks.LeadsTo(new Uri("https://meet.test"), link, "abc"));
 
     [Fact]
     public void LeadsTo_HasALimitedLength()
     {
         const string Start = "https://meet.test/";
-        StringBuilder link = new StringBuilder(Start).Append('a', 2048 - Start.Length);
-        Assert.True(MeetingLinks.LeadsTo(new Uri("https://meet.test"), link.ToString()));
-        Assert.False(MeetingLinks.LeadsTo(new Uri("https://meet.test"), link.Append('a').ToString()));
+        string key = new('a', 2048 - Start.Length);
+        Assert.True(MeetingLinks.LeadsTo(new Uri("https://meet.test"), Start + key, key));
+        Assert.False(MeetingLinks.LeadsTo(new Uri("https://meet.test"), $"{Start}{key}a", $"{key}a"));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void LeadsTo_WithoutKey_IsNoMeeting(string? key) =>
+        Assert.False(MeetingLinks.LeadsTo(new Uri("https://meet.test"), "https://meet.test/conference/", key));
 
     [Theory]
     [InlineData("https://meet.test", "", true)]

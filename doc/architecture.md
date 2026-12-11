@@ -195,15 +195,18 @@ sequenceDiagram
 - **In the background.** A worker finds accepted calls in the database, so it does not matter whether the recipient's browser is still there. It asks for at most four meetings at a time.
 - **Never two meetings for one call.** Before asking, the worker notes that it does. Calls that were waiting for Meety when the server stopped end as `failed` after the next start. Only the answer "busy, not started" is repeated, once.
 - **The link opens in the conversation.** Nexus asks Meety to skip its page for choosing devices: the microphone is on, the camera only in a video call. The caller has chosen the type and the recipient has seen it before accepting. Meety honours this for 15 minutes and for the first opening; later the link leads to its usual page.
+- **The work belongs to one ownership of the database** (see below). If the server loses the database while it waits for Meety, it gives up the request, does not ask again, and uses no answer that still comes. The call ends as `failed` when the database is back.
 - **A late answer is of no use.** If the call is over when Meety answers, nobody gets the link. Meety ends a meeting that nobody enters.
-- **The link must lead to the configured Meety.** Scheme, host and port are compared, and a user name in the link is refused.
+- **The link must lead to the configured Meety.** Scheme, host and port are compared, a user name in the link is refused, and its last part must be the `key` of the meeting, as Meety promises. Nexus expects nothing else of the path.
 - **The link is a secret,** because whoever has it can enter the meeting. It is stored encrypted, is readable only together with the ID of its call, and is deleted when the call ends. It appears in no log and no trace.
 
 The key for the encryption is in the same database. A copy of the link column
 alone is therefore of no use, but a copy of the whole database is. ASP.NET Core
 writes a warning about this ("No XML encryptor configured") when it creates a
-key. If the key is lost, only the calls that are `ready` end; nobody is signed
-out.
+key. Keys are written like every other change, so only the owner of the
+database can add one. After every takeover they are read again, because a
+restored database may not have the newest one. If the key is lost, only the
+calls that are `ready` end; nobody is signed out.
 
 | Meety answers | The call | Log |
 |---|---|---|

@@ -29,7 +29,11 @@ public sealed class MeetingLinks(IDataProtectionProvider protection)
     /// <summary>Whether the link leads to the configured Meety. It compares the parts and not the
     /// text: <c>https://meet.example.com.evil.org</c> and <c>https://meet.example.com@evil.org</c>
     /// begin like the right address.</summary>
-    public static bool LeadsTo(Uri meety, string? link)
+    /// <param name="meety">Its address for people.</param>
+    /// <param name="link">What Meety calls the link to the meeting.</param>
+    /// <param name="key">The key of the meeting. Meety promises that it is the last part of the link, so a
+    /// link to another page is noticed. What stands before it is Meety's own business.</param>
+    public static bool LeadsTo(Uri meety, string? link, string? key)
     {
         ArgumentNullException.ThrowIfNull(meety);
 
@@ -40,7 +44,9 @@ public sealed class MeetingLinks(IDataProtectionProvider protection)
             && address.Scheme == meety.Scheme
             && string.Equals(address.IdnHost, meety.IdnHost, StringComparison.OrdinalIgnoreCase)
             && address.Port == meety.Port
-            && address.UserInfo.Length == 0;
+            && address.UserInfo.Length == 0
+            && key is { Length: > 0 }
+            && address.AbsolutePath.Split('/')[^1] == key;
     }
 
     private IDataProtector For(Guid call) => protection.CreateProtector(Purpose, call.ToString());

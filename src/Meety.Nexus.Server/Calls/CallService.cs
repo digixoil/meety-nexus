@@ -70,7 +70,7 @@ public sealed partial class CallService(
         {
             await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
             await CurrentAsync(work, me).ConfigureAwait(false); // The answer also contains the present call, which can be another one.
-            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call || (call.CallerId != me && call.RecipientId != me))
+            if (await LoadAsync(work, callId, me).ConfigureAwait(false) is not { } call)
             {
                 return new CallResult(CallOutcome.UnknownCall);
             }
@@ -188,7 +188,7 @@ public sealed partial class CallService(
         {
             await work.Change.RequireSignedInAsync(device).ConfigureAwait(false);
             await CurrentAsync(work, me).ConfigureAwait(false);
-            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call || (call.CallerId != me && call.RecipientId != me))
+            if (await LoadAsync(work, callId, me).ConfigureAwait(false) is not { } call)
             {
                 return (new CallResult(CallOutcome.UnknownCall), null);
             }
@@ -213,8 +213,11 @@ public sealed partial class CallService(
             cancellationToken);
 
     /// <summary>Notes that Meety is about to be asked.</summary>
+    /// <param name="ownership">Until it ends, nobody else asks for a meeting for this call.</param>
+    /// <param name="callId">The call.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
     /// <returns>What to ask for and until when an answer is of use, or <c>null</c> if no meeting is wanted any more.</returns>
-    internal Task<(CallType Type, DateTimeOffset Deadline)?> BeginMeetingAsync(Guid callId, CancellationToken cancellationToken) =>
+    internal Task<(CallType Type, DateTimeOffset Deadline)?> BeginMeetingAsync(Ownership ownership, Guid callId, CancellationToken cancellationToken) =>
         RunAsync<(CallType, DateTimeOffset)?>([], async work =>
         {
             if (await LoadAsync(work, callId).ConfigureAwait(false) is not { State: CallState.Provisioning, MeetingRequestedAt: null, Deadline: { } deadline } call)
@@ -224,33 +227,38 @@ public sealed partial class CallService(
 
             call.MeetingRequestedAt = work.Change.Now;
             return (call.Type, deadline);
-        }, cancellationToken);
+        }, cancellationToken, ownership);
 
-    internal Task MeetingCreatedAsync(Guid callId, string protectedLink, CancellationToken cancellationToken) =>
+    /// <param name="ownership">The one under which Meety was asked. Under another one the answer does not count.</param>
+    /// <param name="callId">The call.</param>
+    /// <param name="protectedLink">The encrypted link.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    internal Task MeetingCreatedAsync(Ownership ownership, Guid callId, string protectedLink, CancellationToken cancellationToken) =>
         ChangeAsync(callId, (call, progress, now) =>
         {
             (CallProgress Call, Verdict Verdict) answered = CallRules.MeetingAnswered(progress, null, now, options.Value);
             call.MeetingLink = answered.Verdict is Verdict.Done ? protectedLink : call.MeetingLink;
             return answered;
-        }, cancellationToken);
+        }, cancellationToken, ownership);
 
-    internal Task MeetingFailedAsync(Guid callId, CallFailure failure, CancellationToken cancellationToken) =>
-        ChangeAsync(callId, (_, progress, now) => CallRules.MeetingAnswered(progress, failure, now, options.Value), cancellationToken);
+    internal Task MeetingFailedAsync(Ownership ownership, Guid callId, CallFailure failure, CancellationToken cancellationToken) =>
+        ChangeAsync(callId, (_, progress, now) => CallRules.MeetingAnswered(progress, failure, now, options.Value), cancellationToken, ownership);
 
     /// <summary>Ends accepted calls from before this server took over.</summary>
-    internal async Task FailInterruptedAsync(DateTimeOffset before, CancellationToken cancellationToken)
+    internal async Task FailInterruptedAsync(Ownership ownership, CancellationToken cancellationToken)
     {
-        DateTimeOffset start = before.ToStoredPrecision();
+        DateTimeOffset start = ownership.Since;
         foreach (Guid interrupted in await ReadAsync(
             database => database.Calls.Where(call => call.State == CallState.Provisioning && call.Deadline != null && call.AcceptedAt < start)
                 .Select(call => call.Id).ToListAsync(cancellationToken), cancellationToken).ConfigureAwait(false))
         {
-            await MeetingFailedAsync(interrupted, CallFailure.Unavailable, cancellationToken).ConfigureAwait(false);
+            await MeetingFailedAsync(ownership, interrupted, CallFailure.Unavailable, cancellationToken).ConfigureAwait(false);
         }
     }
 
     /// <summary>A change that comes from the server itself and not from a device.</summary>
-    private Task<bool> ChangeAsync(Guid callId, Func<Call, CallProgress, DateTimeOffset, (CallProgress Call, Verdict Verdict)> decide, CancellationToken cancellationToken) =>
+    private Task<bool> ChangeAsync(
+        Guid callId, Func<Call, CallProgress, DateTimeOffset, (CallProgress Call, Verdict Verdict)> decide, CancellationToken cancellationToken, Ownership? during = null) =>
         RunAsync([], async work =>
         {
             if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call)
@@ -265,7 +273,7 @@ public sealed partial class CallService(
             }
 
             return verdict is Verdict.Done;
-        }, cancellationToken);
+        }, cancellationToken, during);
 
     /// <summary>Changes only what this user sees of calls that are over. The user's other devices learn
     /// about it as about a changed call; the other people do not.</summary>
@@ -410,9 +418,15 @@ public sealed partial class CallService(
     }
 
     /// <summary>Loads a call with both people locked and applies a passed deadline.</summary>
-    private static async Task<Call?> LoadAsync(Work work, Guid id)
+    /// <param name="work">The running change.</param>
+    /// <param name="id">The call.</param>
+    /// <param name="participant">Whoever asks for it. Calls of others do not exist for them, so they can
+    /// neither lock nor change anything there.</param>
+    private static async Task<Call?> LoadAsync(Work work, Guid id, Guid? participant = null)
     {
-        Call? call = await work.Change.Database.Calls.SingleOrDefaultAsync(row => row.Id == id, CancellationToken.None).ConfigureAwait(false);
+        Call? call = await work.Change.Database.Calls
+            .SingleOrDefaultAsync(row => row.Id == id && (participant == null || row.CallerId == participant || row.RecipientId == participant), CancellationToken.None)
+            .ConfigureAwait(false);
         if (call is null)
         {
             return null;
@@ -478,10 +492,10 @@ public sealed partial class CallService(
         }
     }
 
-    private async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Work, Task<T>> work, CancellationToken cancellationToken)
+    private async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Work, Task<T>> work, CancellationToken cancellationToken, Ownership? during = null)
     {
         Work? done = null;
-        T result = await changes.RunAsync(users, change => work(done = new Work(change)), cancellationToken).ConfigureAwait(false);
+        T result = await changes.RunAsync(users, change => work(done = new Work(change)), cancellationToken, during).ConfigureAwait(false);
         foreach ((Guid call, CallState state) in done!.Changed)
         {
             CallChanged(logger, call, state);

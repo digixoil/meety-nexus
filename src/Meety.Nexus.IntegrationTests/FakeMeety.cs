@@ -64,10 +64,11 @@ internal sealed class FakeMeety : IAsyncDisposable
         await context.Response.WriteAsJsonAsync(new { type, status }, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json");
     };
 
+    /// <summary>The key is the last part of the link, as Meety's documentation says.</summary>
     public static Func<HttpContext, Task> Created(string? url) => async context =>
     {
         context.Response.StatusCode = StatusCodes.Status201Created;
-        await context.Response.WriteAsJsonAsync(new { key = "k", url, testMeeting = false, somethingNew = new { a = 1 } });
+        await context.Response.WriteAsJsonAsync(new { key = url?.Split('/')[^1], url, testMeeting = false, somethingNew = new { a = 1 } });
     };
 
     public Task CreateAsync(HttpContext context) => Created($"{PublicUrl}/conference/meeting-{Interlocked.Increment(ref _created)}")(context);

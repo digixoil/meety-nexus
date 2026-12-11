@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
-using System.Threading.Channels;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
@@ -9,22 +8,29 @@ namespace Meety.Nexus.Server.Meetings;
 
 /// <summary>Wakes the worker as soon as a call has changed. Without it an accepted call would wait
 /// for the next round.</summary>
-public sealed class MeetingWakeUp : INotifier
+public sealed class MeetingWakeUp : INotifier, IDisposable
 {
-    private readonly Channel<bool> _news = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
+    private readonly SemaphoreSlim _news = new(0, 1);
 
     public void Changed(IReadOnlyDictionary<Guid, long> revisions) => Wake();
 
     public void Uncertain(IReadOnlyCollection<Guid> users) => Wake();
 
-    internal void Wake() => _news.Writer.TryWrite(true);
+    public void Dispose() => _news.Dispose();
 
-    internal async Task WaitAsync(TimeSpan atMost, CancellationToken cancellationToken)
+    internal void Wake()
     {
-        await ((Task)_news.Reader.WaitToReadAsync(cancellationToken).AsTask()).WaitAsync(atMost, cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
-        cancellationToken.ThrowIfCancellationRequested();
-        _news.Reader.TryRead(out _);
+        try
+        {
+            _news.Release();
+        }
+        catch (SemaphoreFullException)
+        {
+            // The worker looks anyway.
+        }
     }
+
+    internal Task WaitAsync(TimeSpan atMost, CancellationToken cancellationToken) => _news.WaitAsync(atMost, cancellationToken);
 }
 
 /// <summary>Gets a meeting for every accepted call. It finds its work in the database, so it does
@@ -70,7 +76,7 @@ public sealed partial class MeetingWorker(
             if (ownership != _cleaned)
             {
                 // Nobody knows whether Meety has created these meetings.
-                await calls.FailInterruptedAsync(ownership.Since, stoppingToken).ConfigureAwait(false);
+                await calls.FailInterruptedAsync(ownership, stoppingToken).ConfigureAwait(false);
                 _cleaned = ownership;
             }
 
@@ -78,7 +84,7 @@ public sealed partial class MeetingWorker(
             foreach (Guid call in free > 0 ? await calls.WithoutMeetingAsync([.. _running.Keys], free, stoppingToken).ConfigureAwait(false) : [])
             {
                 _running[call] = Task.CompletedTask; // Before it starts, because it removes itself.
-                Task work = CreateAsync(call, stoppingToken);
+                Task work = CreateAsync(call, ownership, stoppingToken);
                 _running.TryUpdate(call, work, Task.CompletedTask);
             }
 
@@ -95,26 +101,30 @@ public sealed partial class MeetingWorker(
 #pragma warning restore CA1031
     }
 
-    private async Task CreateAsync(Guid call, CancellationToken stoppingToken)
+    /// <summary>Belongs to one ownership from beginning to end. When that is lost, nobody is asked any more,
+    /// and an answer that still comes is not used: another server may have the database, or it was restored.
+    /// The call fails as soon as somebody owns the database again.</summary>
+    private async Task CreateAsync(Guid call, Ownership ownership, CancellationToken stoppingToken)
     {
         await Task.Yield();
+        using CancellationTokenSource ending = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, ownership.Lost);
         using Activity? trace = Traces.Source.StartActivity("nexus.meeting.create");
         trace?.SetTag("nexus.call.id", call);
 #pragma warning disable CA1031 // One call must not end the worker. Its deadline ends the call.
         try
         {
             // Saved first: if Nexus stops now, the meeting is not asked for a second time.
-            if (await calls.BeginMeetingAsync(call, stoppingToken).ConfigureAwait(false) is var (type, deadline))
+            if (await calls.BeginMeetingAsync(ownership, call, ending.Token).ConfigureAwait(false) is var (type, deadline))
             {
-                (string? link, CallFailure? failure) = await meety.CreateAsync(type, deadline, stoppingToken).ConfigureAwait(false);
+                (string? link, CallFailure? failure) = await meety.CreateAsync(type, deadline, ending.Token).ConfigureAwait(false);
                 trace?.SetTag("nexus.outcome", failure?.ToString() ?? "Created");
                 string? protectedLink = link is null ? null : links.Protect(call, link);
-                await SaveAsync(call, protectedLink, failure ?? CallFailure.Unavailable, deadline, stoppingToken).ConfigureAwait(false);
+                await SaveAsync(ownership, call, protectedLink, failure ?? CallFailure.Unavailable, deadline, ending.Token).ConfigureAwait(false);
             }
         }
-        catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (ending.IsCancellationRequested)
         {
-            // Stopping.
+            trace?.SetTag("nexus.outcome", "GivenUp");
         }
         catch (Exception exception)
         {
@@ -129,20 +139,21 @@ public sealed partial class MeetingWorker(
     }
 
     /// <summary>The meeting exists already, so a database that is busy for a moment must not waste it.</summary>
-    private async Task SaveAsync(Guid call, string? protectedLink, CallFailure failure, DateTimeOffset deadline, CancellationToken stoppingToken)
+    private async Task SaveAsync(
+        Ownership ownership, Guid call, string? protectedLink, CallFailure failure, DateTimeOffset deadline, CancellationToken ending)
     {
         while (true)
         {
             try
             {
                 await (protectedLink is null
-                    ? calls.MeetingFailedAsync(call, failure, stoppingToken)
-                    : calls.MeetingCreatedAsync(call, protectedLink, stoppingToken)).ConfigureAwait(false);
+                    ? calls.MeetingFailedAsync(ownership, call, failure, ending)
+                    : calls.MeetingCreatedAsync(ownership, call, protectedLink, ending)).ConfigureAwait(false);
                 return;
             }
             catch (Exception exception) when (exception is ChangeRefusedException or ChangeUncertainException && time.GetUtcNow() < deadline)
             {
-                await Task.Delay(Round, stoppingToken).ConfigureAwait(false);
+                await Task.Delay(Round, ending).ConfigureAwait(false);
             }
         }
     }

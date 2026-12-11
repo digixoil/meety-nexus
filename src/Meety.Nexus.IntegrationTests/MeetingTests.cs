@@ -3,9 +3,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Meetings;
+using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Meety.Nexus.IntegrationTests;
@@ -164,6 +167,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
     [InlineData("https://somebody@meet.test/conference/abc")]
     [InlineData("https://meet.test:8443/conference/abc")]
     [InlineData("http://meet.test/conference/abc")]
+    [InlineData("https://meet.test/")]
     [InlineData("/conference/abc")]
     [InlineData(null)]
     public async Task LinkToSomewhereElse_IsNeverHandedOut(string? link)
@@ -299,6 +303,78 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         release.SetResult();
     }
 
+    /// <summary>Another server could own the database by now, so nothing may go on.</summary>
+    [Fact]
+    public async Task OwnershipIsLostWhileMeetyCreates_TheRequestIsGivenUp_AndTheCallFails()
+    {
+        TaskCompletionSource givenUp = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _meety.Answer = context =>
+        {
+            context.RequestAborted.Register(givenUp.SetResult);
+            return givenUp.Task;
+        };
+        await using Scene scene = await SceneAsync();
+        Guid id = await AcceptedAsync(scene);
+        await scene.Server.UntilAsync(() => !_meety.Requests.IsEmpty);
+        await RestoreAsync(scene);
+        await givenUp.Task.WaitAsync(TimeSpan.FromSeconds(5), Cancelled);
+        await UntilAsync(scene, id, "failed");
+
+        // The worker goes on under the new ownership.
+        _meety.Answer = null;
+        await UntilAsync(scene, await AcceptedAsync(scene), "ready");
+        Assert.Equal(2, _meety.Requests.Count);
+    }
+
+    [Fact]
+    public async Task OwnershipIsLostWhileMeetyIsBusy_ItIsNotAskedAgain()
+    {
+        _meety.Answer = FakeMeety.Problem(503, "urn:meety:server-busy", retryAfter: 2);
+        await using Scene scene = await SceneAsync();
+        Guid id = await AcceptedAsync(scene);
+        await scene.Server.UntilAsync(() => !_meety.Requests.IsEmpty);
+        await RestoreAsync(scene);
+        await UntilAsync(scene, id, "failed");
+        await Task.Delay(2500, Cancelled);
+        Assert.Single(_meety.Requests);
+    }
+
+    /// <summary>The server still has a key in its memory that the restored database does not have.</summary>
+    [Fact]
+    public async Task DatabaseIsRestoredWhileRunning_NewLinksStayReadableAfterTheNextStart()
+    {
+        string connection = await postgres.CreateDatabaseAsync();
+        Guid id;
+        Device alice;
+        await using (Scene scene = await SceneAsync(connection))
+        {
+            Guid before = await AcceptedAsync(scene);
+            await UntilAsync(scene, before, "ready");
+            await scene.Alice.ActAsync(before, "hang-up");
+            Assert.Equal(1, await PostgresServer.ExecuteAsync(connection, "DELETE FROM data_protection_keys"));
+            await RestoreAsync(scene);
+            id = await AcceptedAsync(scene);
+            await UntilAsync(scene, id, "ready");
+            alice = scene.Alice;
+        }
+
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: Configure);
+        Assert.Equal(HttpStatusCode.OK, (await (alice with { Server = server }).ActAsync(id, "join")).Status);
+    }
+
+    /// <summary>The framework creates keys on its own, but only the owner may write.</summary>
+    [Fact]
+    public async Task ServerThatIsNotTheOwner_WritesNoKey()
+    {
+        string connection = await postgres.CreateDatabaseAsync();
+        await using RunningServer server = await RunningServer.StartReadyAsync(
+            connection, RunningServer.ShortTimes with { Check = TimeSpan.FromHours(1) }, RunningServer.WithoutBackgroundWork);
+        await PostgresServer.ExecuteAsync(connection, "UPDATE instance SET owner = gen_random_uuid()"); // It has not noticed.
+        MeetingLinks links = server.Services.GetRequiredService<MeetingLinks>();
+        Assert.ThrowsAny<Exception>(() => links.Protect(Guid.NewGuid(), FakeMeety.PublicUrl));
+        Assert.Equal(0, await PostgresServer.ReadAsync<long>(connection, "SELECT count(*) FROM data_protection_keys"));
+    }
+
     [Fact]
     public async Task KeyIsGone_TheCallEnds_TheOperatorIsTold_AndEverybodyStaysSignedIn()
     {
@@ -357,6 +433,14 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         }
 
         Assert.Equal((6, 4), (_meety.Requests.Count, _meety.MostAtOnce));
+    }
+
+    /// <summary>As if the operator restored a backup while the server runs. It then takes over anew.</summary>
+    private static async Task RestoreAsync(Scene scene)
+    {
+        Ownership before = scene.Server.Owner.Current!;
+        await PostgresServer.ExecuteAsync(scene.Connection, "UPDATE instance SET owner = gen_random_uuid()");
+        await scene.Server.UntilAsync(() => scene.Server.Owner.Current is { } now && now != before);
     }
 
     private static async Task<Guid> CallAsync(Scene scene) =>

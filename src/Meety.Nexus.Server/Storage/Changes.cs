@@ -90,9 +90,11 @@ public sealed partial class Changes(
     /// <param name="work">Decides and changes. Saving and committing happen afterwards.</param>
     /// <param name="cancellationToken">Counts only until the first transaction begins. After that the
     /// change is completed, even if the caller has gone and the change has to begin again.</param>
+    /// <param name="during">For work that has begun under an ownership and may not be finished under
+    /// another one, for example because the database was restored in between.</param>
     /// <exception cref="ChangeRefusedException">Nothing was changed.</exception>
     /// <exception cref="ChangeUncertainException">The result is unknown.</exception>
-    public async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Change, Task<T>> work, CancellationToken cancellationToken)
+    public async Task<T> RunAsync<T>(IEnumerable<Guid> users, Func<Change, Task<T>> work, CancellationToken cancellationToken, Ownership? during = null)
     {
         ArgumentNullException.ThrowIfNull(users);
         ArgumentNullException.ThrowIfNull(work);
@@ -103,7 +105,7 @@ public sealed partial class Changes(
         {
             try
             {
-                return await RunOnceAsync(involved, work, cancellationToken).ConfigureAwait(false);
+                return await RunOnceAsync(involved, work, during, cancellationToken).ConfigureAwait(false);
             }
             catch (MoreUsersInvolvedException more) when (widenings < MaxWidenings)
             {
@@ -135,9 +137,13 @@ public sealed partial class Changes(
         }
     }
 
-    private async Task<T> RunOnceAsync<T>(HashSet<Guid> involved, Func<Change, Task<T>> work, CancellationToken cancellationToken)
+    private async Task<T> RunOnceAsync<T>(HashSet<Guid> involved, Func<Change, Task<T>> work, Ownership? during, CancellationToken cancellationToken)
     {
-        Ownership ownership = owner.Current ?? throw new ChangeRefusedException(ChangeRefusal.NotOwner);
+        if (owner.Current is not { } ownership || (during is not null && during != ownership))
+        {
+            throw new ChangeRefusedException(ChangeRefusal.NotOwner);
+        }
+
         string transactionId;
         T result;
         Change change;

@@ -377,6 +377,26 @@ public sealed class CallTests(PostgresServer postgres)
         Assert.Equal((state, version), (call.GetProperty("state").GetString(), call.GetProperty("version").GetInt32()));
     }
 
+    /// <summary>Whoever knows the ID of a call of others can neither hold them up nor change anything.</summary>
+    [Theory]
+    [InlineData("accept")]
+    [InlineData("hang-up")]
+    [InlineData("ringing")]
+    [InlineData("join")]
+    public async Task Stranger_LocksNobody_AndDoesNotEvenEndACallWhoseTimeIsOver(string action)
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        scene.Clock.Forward(TimeSpan.FromSeconds(30));
+        await scene.Server.Changes.RunAsync([scene.Alice.User, scene.Bob.User], async _ =>
+        {
+            Accounts.Answer answer = await scene.Carol.ActAsync(id, action); // If it had to wait, it would not be 404.
+            Assert.Equal((HttpStatusCode.NotFound, Problems.CallNotFound), (answer.Status, answer.Type));
+            return true;
+        }, TestContext.Current.CancellationToken);
+        Assert.Equal("connecting", await scene.StoredStateAsync(id));
+    }
+
     /// <summary>A refusal also says what is true now.</summary>
     private static void AssertRefused(Accounts.Answer answer, string type, string? state = null)
     {

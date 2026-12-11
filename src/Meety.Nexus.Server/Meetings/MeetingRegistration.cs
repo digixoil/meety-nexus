@@ -7,10 +7,11 @@ public static class MeetingRegistration
 {
     public static void AddMeetings(this IServiceCollection services)
     {
-        services.AddDataProtection().SetApplicationName("meety-nexus").PersistKeysToDbContext<NexusDbContext>();
+        // The sign-in adds it as well. What replaces parts of it has to come afterwards.
+        services.AddDataProtection();
+        services.AddSingleton<IDataProtectionProvider, ProtectionKeys>();
 
-        // The framework would read the keys while starting. On a new database the table does not
-        // exist yet, so every installation would begin with an error in the log.
+        // While starting, the framework would create a key of its own in the home folder.
         foreach (ServiceDescriptor early in services
             .Where(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType?.Assembly == typeof(DataProtectionOptions).Assembly).ToList())
         {

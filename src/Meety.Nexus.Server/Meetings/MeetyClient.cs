@@ -52,7 +52,7 @@ public sealed partial class MeetyClient : IDisposable
     /// otherwise a second meeting could stay behind.</summary>
     /// <param name="type">Both people have agreed to it: one by calling, the other by accepting.</param>
     /// <param name="deadline">There is no waiting beyond it.</param>
-    /// <param name="stopping">The server stops.</param>
+    /// <param name="stopping">Ends the request and the waiting.</param>
     public async Task<MeetingAnswer> CreateAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
     {
         for (bool first = true; ; first = false)
@@ -97,7 +97,7 @@ public sealed partial class MeetyClient : IDisposable
             if (response.StatusCode == HttpStatusCode.Created)
             {
                 string? link = Text(body, "url");
-                if (MeetingLinks.LeadsTo(_meety, link))
+                if (MeetingLinks.LeadsTo(_meety, link, Text(body, "key")))
                 {
                     return (new MeetingAnswer(link, null), default);
                 }
@@ -172,6 +172,6 @@ public sealed partial class MeetyClient : IDisposable
     [LoggerMessage(EventId = 4004, Level = LogLevel.Error, Message = "Meety refuses to create meetings (status {Status}): {Reason}")]
     private static partial void Refused(ILogger logger, int status, string reason);
 
-    [LoggerMessage(EventId = 4005, Level = LogLevel.Error, Message = "Meety answered with a link that does not lead to the address in {Setting}. It is not used")]
+    [LoggerMessage(EventId = 4005, Level = LogLevel.Error, Message = "Meety answered with a link that does not lead to a meeting at the address in {Setting}. It is not used")]
     private static partial void ForeignLink(ILogger logger, string setting);
 }

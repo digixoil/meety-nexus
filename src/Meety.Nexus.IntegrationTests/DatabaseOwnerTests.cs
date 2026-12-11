@@ -163,6 +163,29 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
         await ChangesTests.AddUserAsync(server, "alice");
     }
 
+    /// <summary>Work from before the loss must not be finished afterwards, although the server may change
+    /// the database again.</summary>
+    [Fact]
+    public async Task ChangeThatBelongsToAnOwnership_IsRefusedUnderTheNextOne()
+    {
+        string connection = await postgres.CreateDatabaseAsync();
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection);
+        Guid alice = await ChangesTests.AddUserAsync(server, "alice");
+        Ownership before = server.Owner.Current!;
+        Assert.Equal(1, await ChangeAsync(before));
+
+        await FreeLockAsync(connection);
+        await server.UntilAsync(() => server.Owner.Current is { } now && now != before);
+
+        ChangeRefusedException refused = await Assert.ThrowsAsync<ChangeRefusedException>(() => ChangeAsync(before));
+        Assert.Equal((ChangeRefusal.NotOwner, 1), (refused.Refusal, await ChangesTests.RevisionAsync(connection)));
+        Assert.Equal(2, await ChangeAsync(server.Owner.Current));
+        Assert.Equal(3, await ChangeAsync(null));
+
+        Task<long> ChangeAsync(Ownership? during) =>
+            server.Changes.RunAsync([alice], change => ChangesTests.RaiseRevisionAsync(change, alice), Cancelled, during);
+    }
+
     [Fact]
     public async Task Start_TablesAreOldAndUpdatingIsOff_StopsUntilMigrated()
     {
