@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using Meety.Nexus.Server.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +40,8 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
     }
 
     /// <summary>After a crash PostgreSQL gives the ID of a lost transaction to a new one. Asked about the
-    /// lost one, it answers "committed" as soon as the new one is.</summary>
+    /// lost one, it answers "committed" as soon as the new one is. This happens only if nothing of the lost
+    /// one was on the disk yet. Otherwise the change is repeated, and the test tries once more.</summary>
     [Fact]
     public async Task ChangeIsLostInTheCrash_AndItsTransactionIdIsUsedAgain_IsNotReportedAsSaved()
     {
@@ -47,20 +49,45 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
         await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: RunningServer.WithoutBackgroundWork);
         Guid alice = await ChangesTests.AddUserAsync(server, "alice");
         await PostgresServer.ExecuteAsync(connection, "CREATE TABLE others (number int)");
-        string? status = null;
-
-        await Assert.ThrowsAsync<ChangeUncertainException>(() => server.Changes.RunAsync([alice], async change =>
+        int saved = 0;
+        for (int attempt = 0; attempt < 5; attempt++)
         {
-            long revision = await ChangesTests.RaiseRevisionAsync(change, alice);
-            string lost = await change.Database.Database.SqlQuery<string>($"SELECT pg_current_xact_id()::text AS \"Value\"").SingleAsync();
-            await postgres.CrashAsync();
-            await PostgresServer.ExecuteAsync(connection, "INSERT INTO others VALUES (1)");
-            status = await PostgresServer.ReadAsync<string>(connection, $"SELECT pg_xact_status('{lost}'::xid8)");
-            return revision;
-        }, Cancelled));
+            await server.UntilAsync(() => server.Owner.Current is not null);
+            string? status = null;
+            Exception? problem = await Record.ExceptionAsync(() => server.Changes.RunAsync([alice], async change =>
+            {
+                long revision = await ChangesTests.RaiseRevisionAsync(change, alice);
+                if (status is null)
+                {
+                    string lost = await change.Database.Database.SqlQuery<string>($"SELECT pg_current_xact_id()::text AS \"Value\"").SingleAsync();
+                    await postgres.CrashAsync();
+                    await PostgresServer.ExecuteAsync(connection, "INSERT INTO others VALUES (1)");
+                    status = await PostgresServer.ReadAsync<string>(connection, $"SELECT pg_xact_status('{lost}'::xid8)");
+                }
 
-        Assert.Equal("committed", status);
-        Assert.Equal(0, await ChangesTests.RevisionAsync(connection));
+                return revision;
+            }, Cancelled));
+
+            if (status is "committed")
+            {
+                Assert.IsType<ChangeUncertainException>(problem);
+                Assert.Equal(saved, await ChangesTests.RevisionAsync(connection));
+                return;
+            }
+
+            Assert.Equal("aborted", status);
+            if (problem is null)
+            {
+                saved++;
+            }
+            else
+            {
+                // The server had noticed the crash, so it did not own the database when it repeated the change.
+                Assert.Equal(ChangeRefusal.NotOwner, Assert.IsType<ChangeRefusedException>(problem).Refusal);
+            }
+        }
+
+        Assert.Fail("No ID was used again.");
     }
 
     [Fact]
@@ -68,7 +95,7 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
     {
         string connection = await DatabaseAsync();
         await using Scene scene = await Scene.CreateAsync(connection, builder => builder.Configuration.AddInMemoryCollection(
-            [new("Nexus:Calls:StartsPerMinute", "10000"), new("Nexus:Accounts:EnrolmentsPerMinute", "1000")]));
+            [new("Nexus:Calls:StartsPerMinute", "10000"), new("Nexus:Calls:ConnectingSeconds", "300"), new("Nexus:Accounts:EnrolmentsPerMinute", "1000")]));
         List<(Device, Device)> pairs = [];
         for (int pair = 0; pair < 6; pair++)
         {
@@ -76,16 +103,18 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
         }
 
         using CancellationTokenSource enough = new();
-        Task<List<Guid>[]> working = Task.WhenAll(pairs.Select(pair => Persistence.CallAgainAndAgainAsync(pair.Item1, pair.Item2, enough.Token)));
-        for (int round = 0; round < 5; round++)
+        ConcurrentQueue<Guid> confirmed = [];
+        Task working = Task.WhenAll(pairs.Select(pair => Persistence.CallAgainAndAgainAsync(pair.Item1, pair.Item2, confirmed, enough.Token)));
+        for (int round = 0; round < 4; round++)
         {
-            await Task.Delay(700, Cancelled);
+            await Persistence.UntilMoreAsync(confirmed, working);
             await postgres.CrashAsync();
         }
 
-        await Task.Delay(700, Cancelled);
+        await Persistence.UntilMoreAsync(confirmed, working);
         await enough.CancelAsync();
-        await Persistence.AssertNothingLostAsync(connection, (await working).SelectMany(calls => calls));
+        await working;
+        await Persistence.AssertNothingLostAsync(connection, confirmed);
         Assert.Equal(HttpStatusCode.OK, await scene.Server.StatusAsync("/health/ready"));
     }
 

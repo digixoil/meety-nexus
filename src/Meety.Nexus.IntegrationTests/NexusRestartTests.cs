@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
@@ -7,8 +8,6 @@ namespace Meety.Nexus.IntegrationTests;
 /// <summary>Nexus is killed, so it can neither save anything nor say goodbye, and starts again.</summary>
 public sealed class NexusRestartTests(PostgresServer postgres)
 {
-    private static readonly (string, string) ManyStarts = ("Nexus__Calls__StartsPerMinute", "10000");
-
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -52,7 +51,9 @@ public sealed class NexusRestartTests(PostgresServer postgres)
         (Device alice, Device bob, Guid id) = await CallingAsync(server, state);
         await server.KillAsync();
         Assert.Equal(state, await PostgresServer.ReadAsync<string>(connection, "SELECT state FROM calls"));
-        while (await PostgresServer.ReadAsync<bool>(connection, "SELECT deadline > now() FROM calls"))
+
+        // Well past it, because clocks of virtual machines are set back by seconds now and then.
+        while (await PostgresServer.ReadAsync<bool>(connection, "SELECT deadline > now() - interval '3 seconds' FROM calls"))
         {
             await Task.Delay(100, Cancelled);
         }
@@ -100,7 +101,7 @@ public sealed class NexusRestartTests(PostgresServer postgres)
     public async Task KilledUnderLoad_NothingIsLostOrDoneTwice()
     {
         string connection = await postgres.CreateDatabaseAsync();
-        await using ServerProcess server = new(connection, null, ManyStarts, ("Nexus__Accounts__EnrolmentsPerMinute", "1000"));
+        await using ServerProcess server = new(connection, null, ("Nexus__Calls__StartsPerMinute", "10000"), ("Nexus__Calls__ConnectingSeconds", "300"), ("Nexus__Accounts__EnrolmentsPerMinute", "1000"));
         await server.StartReadyAsync();
         List<(Device, Device)> pairs = [];
         for (int pair = 0; pair < 6; pair++)
@@ -109,17 +110,19 @@ public sealed class NexusRestartTests(PostgresServer postgres)
         }
 
         using CancellationTokenSource enough = new();
-        Task<List<Guid>[]> working = Task.WhenAll(pairs.Select(pair => Persistence.CallAgainAndAgainAsync(pair.Item1, pair.Item2, enough.Token)));
+        ConcurrentQueue<Guid> confirmed = [];
+        Task working = Task.WhenAll(pairs.Select(pair => Persistence.CallAgainAndAgainAsync(pair.Item1, pair.Item2, confirmed, enough.Token)));
         for (int round = 0; round < 3; round++)
         {
-            await Task.Delay(700, Cancelled);
+            await Persistence.UntilMoreAsync(confirmed, working);
             await server.KillAsync();
             await server.StartReadyAsync();
         }
 
-        await Task.Delay(300, Cancelled);
+        await Persistence.UntilMoreAsync(confirmed, working);
         await enough.CancelAsync();
-        await Persistence.AssertNothingLostAsync(connection, (await working).SelectMany(calls => calls));
+        await working;
+        await Persistence.AssertNothingLostAsync(connection, confirmed);
     }
 
     private static async Task<(Device Alice, Device Bob, Guid Call)> CallingAsync(ServerProcess server, string state)

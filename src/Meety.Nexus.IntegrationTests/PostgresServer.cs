@@ -23,12 +23,18 @@ public sealed class PostgresServer : IAsyncLifetime
         {
             _admin = external;
             await WaitUntilReadyAsync();
-            return;
+        }
+        else
+        {
+            _container = new PostgreSqlBuilder(Image).Build();
+            await _container.StartAsync();
+            _admin = _container.GetConnectionString();
         }
 
-        _container = new PostgreSqlBuilder(Image).Build();
-        await _container.StartAsync();
-        _admin = _container.GetConnectionString();
+        // Otherwise it writes each file of each database on its own when it recovers from a crash, which
+        // takes long with the many databases of the tests.
+        await ExecuteAsync(_admin, "ALTER SYSTEM SET recovery_init_sync_method = syncfs");
+        await ExecuteAsync(_admin, "SELECT pg_reload_conf()");
     }
 
     /// <summary>Creates an empty database and returns its connection string.</summary>
@@ -41,9 +47,12 @@ public sealed class PostgresServer : IAsyncLifetime
 
     /// <summary>Kills one of PostgreSQL's processes, as a lack of memory would. PostgreSQL then ends all
     /// connections, forgets what was not written yet and recovers. Only for tests that run alone.</summary>
-    /// <returns>When it answers again.</returns>
+    /// <returns>When it answers again. With real writes to a disk that can take many seconds.</returns>
     public async Task CrashAsync()
     {
+        // PostgreSQL may accept connections for a moment until it notices. This one shows that it has.
+        await using NpgsqlConnection witness = new(new NpgsqlConnectionStringBuilder(_admin) { Pooling = false }.ConnectionString);
+        await witness.OpenAsync();
         try
         {
             await ExecuteAsync(_admin, "COPY (SELECT 1) TO PROGRAM 'kill -9 $PPID'");
@@ -53,6 +62,8 @@ public sealed class PostgresServer : IAsyncLifetime
             // Nobody answers any more.
         }
 
+        await using NpgsqlCommand wait = new("SELECT pg_sleep(60)", witness) { CommandTimeout = 70 };
+        await Assert.ThrowsAnyAsync<NpgsqlException>(() => wait.ExecuteNonQueryAsync());
         await WaitUntilReadyAsync();
     }
 
