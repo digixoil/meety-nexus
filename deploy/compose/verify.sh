@@ -107,6 +107,11 @@ case "$meety" in
   *"does not answer"*) fail "Nexus does not reach it. Check NEXUS_MEETY_API_URL or NEXUS_MEETY_PUBLIC_URL" ;;
   *) pass "Nexus reaches it: ${meety:-$status}" ;;
 esac
+oldest=0.3.2
+version="$(sed -nE 's/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' <<<"$meety")"
+if [ -n "$version" ] && [ "$(printf '%s\n' "$oldest" "$version" | sort -V | head -1)" != "$oldest" ]; then
+  warn "Meety $version is older than $oldest, the oldest version that Nexus supports. Update Meety"
+fi
 
 echo "== A call between two users"
 api() { # method path token [body]
