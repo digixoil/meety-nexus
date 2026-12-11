@@ -24,6 +24,8 @@ internal sealed class FakeMeety : IAsyncDisposable
     /// <summary>Method, path, authorization and body of every request.</summary>
     public ConcurrentQueue<string> Requests { get; } = [];
 
+    public string ApiUrl => _app.Urls.Single();
+
     public int MostAtOnce => Volatile.Read(ref _mostAtOnce);
 
     /// <summary>Runs instead of creating a meeting.</summary>
@@ -43,7 +45,7 @@ internal sealed class FakeMeety : IAsyncDisposable
 
     public void Configure(WebApplicationBuilder nexus) => nexus.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
     {
-        ["Nexus:Meety:ApiUrl"] = _app.Urls.Single(),
+        ["Nexus:Meety:ApiUrl"] = ApiUrl,
         ["Nexus:Meety:PublicUrl"] = PublicUrl,
         ["Nexus:Meety:ApiKey"] = Key,
     });

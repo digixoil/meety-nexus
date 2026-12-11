@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using Meety.Nexus.Server.Diagnostics;
@@ -13,6 +14,7 @@ namespace Meety.Nexus.Server.Storage;
 public sealed class Ownership
 {
     private readonly CancellationTokenSource _lost = new();
+    private readonly ConcurrentQueue<TaskCompletionSource> _questions = [];
 
     internal Ownership(Guid id, DateTimeOffset since)
     {
@@ -32,6 +34,25 @@ public sealed class Ownership
     public CancellationToken Lost { get; }
 
     internal Task EndAsync() => _lost.CancelAsync();
+
+    /// <summary>Is done when a check that begins after this has succeeded.</summary>
+    internal Task NextCheckAsync()
+    {
+        TaskCompletionSource question = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _questions.Enqueue(question);
+        return question.Task.WaitAsync(Lost);
+    }
+
+    internal TaskCompletionSource[] TakeQuestions()
+    {
+        List<TaskCompletionSource> questions = [];
+        while (_questions.TryDequeue(out TaskCompletionSource? question))
+        {
+            questions.Add(question);
+        }
+
+        return [.. questions];
+    }
 }
 
 /// <summary>Waiting times; tests shorten them.</summary>
@@ -78,6 +99,23 @@ public sealed partial class DatabaseOwner(
         if (ReferenceEquals(ownership, Current))
         {
             CheckNow();
+        }
+    }
+
+    /// <summary>Whether PostgreSQL has run without a break since this ownership began. It ends all
+    /// connections when it stops or crashes.</summary>
+    internal async Task<bool> IsStillConnectedAsync(Ownership ownership)
+    {
+        try
+        {
+            Task check = ownership.NextCheckAsync();
+            CheckNow();
+            await check.ConfigureAwait(false);
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
         }
     }
 
@@ -187,10 +225,16 @@ public sealed partial class DatabaseOwner(
             while (true)
             {
                 await _checkNow.WaitAsync(times.Check, stoppingToken).ConfigureAwait(false);
+                TaskCompletionSource[] questions = ownership.TakeQuestions();
                 if (await ReadOwnerAsync(connection, CancellationToken.None).ConfigureAwait(false) != ownership.Id)
                 {
                     OwnerChanged(logger);
                     return;
+                }
+
+                foreach (TaskCompletionSource question in questions)
+                {
+                    question.SetResult();
                 }
             }
         }

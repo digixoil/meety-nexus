@@ -11,8 +11,16 @@ using Microsoft.Extensions.Hosting;
 
 namespace Meety.Nexus.IntegrationTests;
 
-/// <summary>The real server on a free port, with short waiting times.</summary>
-public sealed class RunningServer : IAsyncDisposable
+/// <summary>What a client and an operator need.</summary>
+public interface ITestServer
+{
+    HttpClient Client { get; }
+
+    string SocketPath { get; }
+}
+
+/// <summary>The real server on a free port, inside the test process and with short waiting times.</summary>
+public sealed class RunningServer : ITestServer, IAsyncDisposable
 {
     public static readonly DatabaseOwnerTimes ShortTimes = new()
     {

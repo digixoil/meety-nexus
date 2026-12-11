@@ -91,6 +91,17 @@ results="$(mktemp -d)"
   fi
 ) || { status=1; echo "FAIL  see $results"; }
 
+printf '\n== PostgreSQL stops for a while; the server waits for it and goes on\n'
+until_status() { for _ in $(seq 1 60); do [ "$(status_of "$2")" = "$1" ] && break; sleep 0.5; done; status_of "$2"; }
+process() { ss -ltnpH 'sport = :8090' | grep -oE 'pid=[0-9]+' | sort -u; }
+before="$(process)"
+aspire resource database stop >/dev/null
+expect "not ready without PostgreSQL" 503 "$(until_status 503 "$server/health/ready")"
+expect "alive all the same" 200 "$(status_of "$server/health/live")"
+aspire resource database start >/dev/null
+expect "ready again" 200 "$(until_status 200 "$server/health/ready")"
+expect "still the same process" "${before:-a process}" "$(process)"
+
 printf '\n== stop; nothing is left behind\n'
 aspire stop >/dev/null
 until_gone || true

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -49,7 +50,7 @@ internal sealed record Scene(string Connection, RunningServer Server, Adjustable
 
     public ValueTask DisposeAsync() => Server.DisposeAsync();
 
-    private static async Task<Device> SignInAsync(RunningServer server, string login, string name)
+    public static async Task<Device> SignInAsync(ITestServer server, string login, string name)
     {
         string token = await server.SignInAsync(login, name);
         return new Device(server, token, (await server.SendAsync(HttpMethod.Get, "/api/v1/me", token: token)).Body.GetProperty("user").GetProperty("id").GetGuid());
@@ -57,7 +58,7 @@ internal sealed record Scene(string Connection, RunningServer Server, Adjustable
 }
 
 /// <summary>What a client does, as short calls.</summary>
-internal sealed record Device(RunningServer Server, string Token, Guid User)
+internal sealed record Device(ITestServer Server, string Token, Guid User)
 {
     public Task<Accounts.Answer> GetAsync(string path) => Server.SendAsync(HttpMethod.Get, path, token: Token);
 
@@ -73,6 +74,14 @@ internal sealed record Device(RunningServer Server, string Token, Guid User)
         Accounts.Answer answer = await GetAsync("/api/v1/calls/current");
         Assert.Equal(HttpStatusCode.OK, answer.Status);
         return answer.Body;
+    }
+
+    /// <summary>The situation without the seconds that are left, to compare it at two moments.</summary>
+    public async Task<string> TimelessSituationAsync()
+    {
+        JsonNode situation = JsonNode.Parse((await SituationAsync()).GetRawText())!;
+        (situation["current"] as JsonObject)?.Remove("secondsLeft");
+        return situation.ToJsonString();
     }
 
     public async Task<long> RevisionAsync() => (await SituationAsync()).GetProperty("revision").GetInt64();
@@ -101,7 +110,7 @@ internal sealed class Listener : IAsyncDisposable
     public HttpResponseMessage Response => _response;
 
     /// <summary>Returns after <c>sync</c>.</summary>
-    public static async Task<Listener> OpenAsync(RunningServer server, string token)
+    public static async Task<Listener> OpenAsync(ITestServer server, string token)
     {
         using HttpRequestMessage request = new(HttpMethod.Get, new Uri("/api/v1/events", UriKind.Relative));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);

@@ -39,6 +39,23 @@ public sealed class PostgresServer : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(_admin) { Database = name, Pooling = false }.ConnectionString;
     }
 
+    /// <summary>Kills one of PostgreSQL's processes, as a lack of memory would. PostgreSQL then ends all
+    /// connections, forgets what was not written yet and recovers. Only for tests that run alone.</summary>
+    /// <returns>When it answers again.</returns>
+    public async Task CrashAsync()
+    {
+        try
+        {
+            await ExecuteAsync(_admin, "COPY (SELECT 1) TO PROGRAM 'kill -9 $PPID'");
+        }
+        catch (NpgsqlException)
+        {
+            // Nobody answers any more.
+        }
+
+        await WaitUntilReadyAsync();
+    }
+
     public static async Task<int> ExecuteAsync(string connectionString, string sql)
     {
         await using NpgsqlConnection connection = new(connectionString);
@@ -72,9 +89,9 @@ public sealed class PostgresServer : IAsyncLifetime
                 await ExecuteAsync(_admin, "SELECT 1");
                 return;
             }
-            catch (NpgsqlException) when (attempt < 60)
+            catch (NpgsqlException) when (attempt < 600)
             {
-                await Task.Delay(TimeSpan.FromSeconds(1));
+                await Task.Delay(TimeSpan.FromMilliseconds(100));
             }
         }
     }

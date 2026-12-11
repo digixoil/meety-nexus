@@ -155,6 +155,9 @@ public sealed partial class Changes(
         NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (database.ConfigureAwait(false))
         {
+            // Otherwise EF Core hides the loss of the connection after saving, and the next command fails for
+            // a reason that looks like a mistake. A change is rolled back as a whole, so nobody needs them.
+            database.Database.AutoSavepointsEnabled = false;
             await database.Database.OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
 
             // From here on nothing can be cancelled by the caller.
@@ -193,7 +196,7 @@ public sealed partial class Changes(
         }
 
         // Here the broken connection is closed, so PostgreSQL ends the transaction if it is still open.
-        switch (await AskForResultAsync(transactionId).ConfigureAwait(false))
+        switch (await AskForResultAsync(transactionId, ownership).ConfigureAwait(false))
         {
             case true:
                 CommitConfirmed(logger);
@@ -270,7 +273,10 @@ public sealed partial class Changes(
     }
 
     /// <returns><c>true</c> committed, <c>false</c> rolled back, <c>null</c> unknown.</returns>
-    private async Task<bool?> AskForResultAsync(string transactionId)
+    /// <remarks>After a crash PostgreSQL gives the ID of a lost transaction to a new one, and "committed" can
+    /// then mean that one. A crash ends every connection, so the answer counts only if the connection that
+    /// proves the ownership is older than the change and still there.</remarks>
+    private async Task<bool?> AskForResultAsync(string transactionId, Ownership ownership)
     {
         long started = Stopwatch.GetTimestamp();
         do
@@ -284,7 +290,7 @@ public sealed partial class Changes(
                     switch (await command.ExecuteScalarAsync(CancellationToken.None).ConfigureAwait(false) as string)
                     {
                         case "committed":
-                            return true;
+                            return await owner.IsStillConnectedAsync(ownership).ConfigureAwait(false) ? true : null;
                         case "aborted":
                             return false;
                         case "in progress":

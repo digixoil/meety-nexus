@@ -1,0 +1,101 @@
+using System.Net;
+using Meety.Nexus.Server.Storage;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Npgsql;
+
+namespace Meety.Nexus.IntegrationTests;
+
+/// <summary>PostgreSQL crashes and recovers while Nexus goes on. Runs alone, because all tests share it.</summary>
+[CollectionDefinition(nameof(DatabaseRestartTests), DisableParallelization = true)]
+[Collection(nameof(DatabaseRestartTests))]
+public sealed class DatabaseRestartTests(PostgresServer postgres)
+{
+    private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task Calls_GoOn_AndClientsAreToldToLookAgain()
+    {
+        await using FakeMeety meety = await FakeMeety.StartAsync();
+        await using Scene scene = await Scene.CreateAsync(await DatabaseAsync(), meety.Configure);
+        Guid id = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.ActAsync(id, "ringing")).Status);
+        string before = await scene.Bob.TimelessSituationAsync();
+        await using Listener stream = await scene.Bob.ListenAsync();
+        Ownership ownership = scene.Server.Owner.Current!;
+
+        await postgres.CrashAsync();
+        Assert.Null(await stream.NextAsync());
+        await scene.Server.UntilAsync(() => scene.Server.Owner.Current is { } current && current != ownership);
+
+        Assert.Equal(HttpStatusCode.OK, await scene.Server.StatusAsync("/health/ready"));
+        await using Listener again = await scene.Bob.ListenAsync();
+        Assert.Equal(before, await scene.Bob.TimelessSituationAsync());
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.ActAsync(id, "accept")).Status);
+        while (await scene.Alice.StateAsync(id) != "ready")
+        {
+            await Task.Delay(20, Cancelled);
+        }
+    }
+
+    /// <summary>After a crash PostgreSQL gives the ID of a lost transaction to a new one. Asked about the
+    /// lost one, it answers "committed" as soon as the new one is.</summary>
+    [Fact]
+    public async Task ChangeIsLostInTheCrash_AndItsTransactionIdIsUsedAgain_IsNotReportedAsSaved()
+    {
+        string connection = await DatabaseAsync();
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: RunningServer.WithoutBackgroundWork);
+        Guid alice = await ChangesTests.AddUserAsync(server, "alice");
+        await PostgresServer.ExecuteAsync(connection, "CREATE TABLE others (number int)");
+        string? status = null;
+
+        await Assert.ThrowsAsync<ChangeUncertainException>(() => server.Changes.RunAsync([alice], async change =>
+        {
+            long revision = await ChangesTests.RaiseRevisionAsync(change, alice);
+            string lost = await change.Database.Database.SqlQuery<string>($"SELECT pg_current_xact_id()::text AS \"Value\"").SingleAsync();
+            await postgres.CrashAsync();
+            await PostgresServer.ExecuteAsync(connection, "INSERT INTO others VALUES (1)");
+            status = await PostgresServer.ReadAsync<string>(connection, $"SELECT pg_xact_status('{lost}'::xid8)");
+            return revision;
+        }, Cancelled));
+
+        Assert.Equal("committed", status);
+        Assert.Equal(0, await ChangesTests.RevisionAsync(connection));
+    }
+
+    [Fact]
+    public async Task CrashesUnderLoad_NothingIsLostOrDoneTwice()
+    {
+        string connection = await DatabaseAsync();
+        await using Scene scene = await Scene.CreateAsync(connection, builder => builder.Configuration.AddInMemoryCollection(
+            [new("Nexus:Calls:StartsPerMinute", "10000"), new("Nexus:Accounts:EnrolmentsPerMinute", "1000")]));
+        List<(Device, Device)> pairs = [];
+        for (int pair = 0; pair < 6; pair++)
+        {
+            pairs.Add((await scene.SignInAsync($"caller{pair}"), await scene.SignInAsync($"recipient{pair}")));
+        }
+
+        using CancellationTokenSource enough = new();
+        Task<List<Guid>[]> working = Task.WhenAll(pairs.Select(pair => Persistence.CallAgainAndAgainAsync(pair.Item1, pair.Item2, enough.Token)));
+        for (int round = 0; round < 5; round++)
+        {
+            await Task.Delay(700, Cancelled);
+            await postgres.CrashAsync();
+        }
+
+        await Task.Delay(700, Cancelled);
+        await enough.CancelAsync();
+        await Persistence.AssertNothingLostAsync(connection, (await working).SelectMany(calls => calls));
+        Assert.Equal(HttpStatusCode.OK, await scene.Server.StatusAsync("/health/ready"));
+    }
+
+    /// <summary>With connections that are used again, and with commits that wait for the disk. Both are the
+    /// normal case outside the tests.</summary>
+    private async Task<string> DatabaseAsync()
+    {
+        NpgsqlConnectionStringBuilder connection = new(await postgres.CreateDatabaseAsync()) { Pooling = true };
+        await PostgresServer.ExecuteAsync(connection.ConnectionString, $"ALTER DATABASE {connection.Database} SET synchronous_commit = on");
+        NpgsqlConnection.ClearAllPools();
+        return connection.ConnectionString;
+    }
+}

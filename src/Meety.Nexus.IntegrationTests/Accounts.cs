@@ -19,7 +19,7 @@ internal static class Accounts
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
     /// <summary>Runs a command like the operator and returns what it prints.</summary>
-    public static async Task<(int ExitCode, string Output, string Error)> CommandAsync(this RunningServer server, params string[] args)
+    public static async Task<(int ExitCode, string Output, string Error)> CommandAsync(this ITestServer server, params string[] args)
     {
         await using StringWriter output = new();
         await using StringWriter error = new();
@@ -27,25 +27,25 @@ internal static class Accounts
         return (exitCode, output.ToString(), error.ToString());
     }
 
-    public static async Task CreateUserAsync(this RunningServer server, string login, string? name = null)
+    public static async Task CreateUserAsync(this ITestServer server, string login, string? name = null)
     {
         (int exitCode, _, string error) = await server.CommandAsync(["user", "create", login, .. name is null ? Array.Empty<string>() : ["--name", name]]);
         Assert.Equal((0, string.Empty), (exitCode, error));
     }
 
-    public static async Task<string> CreateCodeAsync(this RunningServer server, string login)
+    public static async Task<string> CreateCodeAsync(this ITestServer server, string login)
     {
         (int exitCode, string output, string error) = await server.CommandAsync("code", "create", login);
         Assert.Equal((0, string.Empty), (exitCode, error));
         return output.Split('\n')[0].Split(": ")[1].Trim();
     }
 
-    public static Task<Answer> EnrolAsync(this RunningServer server, string code, string device = "Test device", string? origin = null, string? cookie = null) =>
+    public static Task<Answer> EnrolAsync(this ITestServer server, string code, string device = "Test device", string? origin = null, string? cookie = null) =>
         server.SendAsync(HttpMethod.Post, "/api/v1/devices", new { code, deviceName = device }, origin: origin, cookie: cookie);
 
     /// <summary>A new user with a signed-in program.</summary>
     /// <returns>The token.</returns>
-    public static async Task<string> SignInAsync(this RunningServer server, string login, string? name = null)
+    public static async Task<string> SignInAsync(this ITestServer server, string login, string? name = null)
     {
         await server.CreateUserAsync(login, name);
         Answer enrolled = await server.EnrolAsync(await server.CreateCodeAsync(login));
@@ -54,7 +54,7 @@ internal static class Accounts
     }
 
     public static async Task<Answer> SendAsync(
-        this RunningServer server, HttpMethod method, string path, object? content = null,
+        this ITestServer server, HttpMethod method, string path, object? content = null,
         string? token = null, string? origin = null, string? cookie = null, HttpClient? through = null)
     {
         using HttpRequestMessage request = new(method, new Uri(path, UriKind.Relative));
@@ -77,7 +77,7 @@ internal static class Accounts
     }
 
     /// <summary>A client that uses the local socket.</summary>
-    public static HttpClient LocalClient(this RunningServer server) => new(new SocketsHttpHandler
+    public static HttpClient LocalClient(this ITestServer server) => new(new SocketsHttpHandler
     {
         ConnectCallback = async (_, cancellationToken) =>
         {
