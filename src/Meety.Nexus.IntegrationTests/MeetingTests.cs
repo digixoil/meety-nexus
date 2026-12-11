@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -245,6 +246,126 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         await UntilAsync(scene, id, "failed");
         await Task.Delay(1200, Cancelled);
         Assert.Single(_meety.Requests);
+    }
+
+    /// <summary>With the shortest time that can be set. The request ends with the call, so Meety's silence
+    /// keeps nobody else waiting.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MeetyDoesNotFinishItsAnswer_TheCallFailsAtItsDeadline_AndTheNextOneWorks(bool begins)
+    {
+        TaskCompletionSource givenUp = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _meety.Answer = async context =>
+        {
+            context.RequestAborted.Register(givenUp.SetResult);
+            if (begins)
+            {
+                context.Response.StatusCode = StatusCodes.Status201Created;
+                await context.Response.WriteAsync("{\"key\":\"abc\",", Cancelled);
+                await context.Response.Body.FlushAsync(Cancelled);
+            }
+
+            await givenUp.Task;
+        };
+        await using Scene scene = await SceneAsync(provisioningSeconds: 5);
+        Guid id = await AcceptedAsync(scene);
+        long accepted = Stopwatch.GetTimestamp();
+        await UntilAsync(scene, id, "failed");
+        Assert.InRange(Stopwatch.GetElapsedTime(accepted).TotalSeconds, 3.5, 7);
+        Assert.Equal("unavailable", (await CallAsync(scene.Alice, id)).GetProperty("failure").GetString());
+        await givenUp.Task.WaitAsync(TimeSpan.FromSeconds(3), Cancelled);
+        _meety.Answer = null;
+        await UntilAsync(scene, await AcceptedAsync(scene), "ready");
+        Assert.Equal(2, _meety.Requests.Count);
+    }
+
+    /// <summary>Slow is not too late.</summary>
+    [Fact]
+    public async Task MeetyNeedsAWhile_TheCallWaits()
+    {
+        _meety.Answer = async context =>
+        {
+            await Task.Delay(3000, Cancelled);
+            await _meety.CreateAsync(context);
+        };
+        await using Scene scene = await SceneAsync(provisioningSeconds: 5);
+        Guid id = await AcceptedAsync(scene);
+        await Task.Delay(2000, Cancelled);
+        Assert.Equal("provisioning", await scene.Alice.StateAsync(id));
+        await UntilAsync(scene, id, "ready");
+    }
+
+    /// <summary>The clock jumps over the deadline while the answer is on its way, so Nexus still waits for it.</summary>
+    [Fact]
+    public async Task MeetyAnswersAfterTheDeadline_TheMeetingIsDiscarded()
+    {
+        TaskCompletionSource release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        _meety.Answer = async context =>
+        {
+            await release.Task;
+            await _meety.CreateAsync(context);
+        };
+        await using Scene scene = await SceneAsync();
+        Guid id = await AcceptedAsync(scene);
+        await scene.Server.UntilAsync(() => !_meety.Requests.IsEmpty);
+        scene.Clock.Forward(TimeSpan.FromSeconds(30));
+        await UntilAsync(scene, id, "failed");
+        release.SetResult();
+        await UntilAsync(scene, await AcceptedAsync(scene), "ready");
+        Assert.Equal("failed", await scene.Bob.StateAsync(id));
+        Assert.Empty(await StoredLinkAsync(scene, id));
+        Assert.Equal(HttpStatusCode.Conflict, (await scene.Alice.ActAsync(id, "join")).Status);
+    }
+
+    [Fact]
+    public async Task MeetyIsAway_CallsFailAtOnce_AndWorkAgainWhenItReturns()
+    {
+        FakeMeety gone = await FakeMeety.StartAsync();
+        string address = gone.ApiUrl;
+        await using Scene scene = await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
+        {
+            Configure(builder);
+            gone.Configure(builder);
+        });
+        Guid before = await AcceptedAsync(scene);
+        await UntilAsync(scene, before, "ready");
+        await scene.Alice.ActAsync(before, "hang-up");
+        await gone.DisposeAsync();
+
+        Guid id = await AcceptedAsync(scene);
+        long accepted = Stopwatch.GetTimestamp();
+        await UntilAsync(scene, id, "failed");
+        Assert.True(Stopwatch.GetElapsedTime(accepted) < TimeSpan.FromSeconds(5));
+        Assert.Equal("unavailable", (await CallAsync(scene.Bob, id)).GetProperty("failure").GetString());
+        Assert.Equal(HttpStatusCode.OK, await scene.Server.StatusAsync("/health/ready"));
+        Assert.Contains(_logs, line => line.StartsWith("Warning Meety cannot be reached", StringComparison.Ordinal));
+
+        await using FakeMeety back = await FakeMeety.StartAsync(address);
+        await UntilAsync(scene, await AcceptedAsync(scene), "ready");
+    }
+
+    /// <summary>Nexus can say nothing about the meeting, which goes on. It only hands out no link any more.</summary>
+    [Fact]
+    public async Task HangingUp_EndsTheCallForBoth_AndMeetyIsNotAsked()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid id = await AcceptedAsync(scene);
+        await UntilAsync(scene, id, "ready");
+        await using Listener alice = await scene.Alice.ListenAsync();
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.ActAsync(id, "hang-up")).Status);
+        Assert.StartsWith("call ", await alice.NextAsync(), StringComparison.Ordinal);
+        foreach (Device device in (Device[])[scene.Alice, scene.Bob])
+        {
+            Assert.Null(await device.StateAsync());
+            Assert.Equal("ended", await device.StateAsync(id));
+            Accounts.Answer refused = await device.ActAsync(id, "join");
+            Assert.Equal((HttpStatusCode.Conflict, Problems.CallMovedOn), (refused.Status, refused.Type));
+        }
+
+        Assert.Empty(await StoredLinkAsync(scene, id));
+        Assert.Single(_meety.Requests);
+        await UntilAsync(scene, await AcceptedAsync(scene), "ready"); // Both can call again at once.
     }
 
     [Fact]
@@ -496,8 +617,12 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Assert.DoesNotContain(_logs, line => line.Contains(FakeMeety.Key, StringComparison.Ordinal) || (link is not null && line.Contains(link, StringComparison.Ordinal)));
     }
 
-    private async Task<Scene> SceneAsync(string? connection = null) =>
-        await Scene.CreateAsync(connection ?? await postgres.CreateDatabaseAsync(), Configure);
+    private async Task<Scene> SceneAsync(string? connection = null, int provisioningSeconds = 30) =>
+        await Scene.CreateAsync(connection ?? await postgres.CreateDatabaseAsync(), builder =>
+        {
+            Configure(builder);
+            builder.Configuration.AddInMemoryCollection([new("Nexus:Calls:ProvisioningSeconds", $"{provisioningSeconds}")]);
+        });
 
     private void Configure(WebApplicationBuilder builder)
     {

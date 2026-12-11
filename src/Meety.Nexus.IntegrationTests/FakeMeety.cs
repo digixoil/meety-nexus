@@ -31,10 +31,11 @@ internal sealed class FakeMeety : IAsyncDisposable
     /// <summary>Runs instead of creating a meeting.</summary>
     public Func<HttpContext, Task>? Answer { get; set; }
 
-    public static async Task<FakeMeety> StartAsync()
+    /// <param name="address">That of one that has gone, to come back in its place.</param>
+    public static async Task<FakeMeety> StartAsync(string address = "http://127.0.0.1:0")
     {
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
-        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        builder.WebHost.UseUrls(address);
         builder.Logging.ClearProviders();
         WebApplication app = builder.Build();
         FakeMeety meety = new(app);
