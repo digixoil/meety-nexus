@@ -8,9 +8,7 @@ public static class HealthProbe
 
     public static async Task<int> RunAsync()
     {
-        string port = (Environment.GetEnvironmentVariable("ASPNETCORE_HTTP_PORTS") ?? "8080")
-            .Split([';', ','], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .FirstOrDefault() ?? "8080";
+        int port = Port(Environment.GetEnvironmentVariable("ASPNETCORE_URLS"));
         using HttpClient client = new() { Timeout = TimeSpan.FromSeconds(3) };
         try
         {
@@ -24,4 +22,10 @@ public static class HealthProbe
             return 1;
         }
     }
+
+    /// <summary>The port for clients: the first one that is configured, or the one of the server itself.</summary>
+    internal static int Port(string? addresses) =>
+        addresses?.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() is { } first
+            ? BindingAddress.Parse(first).Port
+            : Listening.DefaultPort;
 }

@@ -35,9 +35,8 @@ public static class CommandLine
           revoke-all --yes
           cleanup [--yes]
           keys renew --yes
+          migrate          updates the tables; no server may be running
         """;
-
-    public static bool Knows(string? command) => command is "user" or "code" or "device" or "admin" or "status" or "revoke-all" or "cleanup" or "keys";
 
     /// <returns>0, or 1 with a message on <paramref name="error"/>.</returns>
     public static async Task<int> RunAsync(string[] args, string socketPath, TextWriter output, TextWriter error)
@@ -93,6 +92,7 @@ public static class CommandLine
         ["cleanup", "--yes"] => CleanUpAsync(server, output),
         ["keys", "renew"] => throw new CommandException("This makes new encryption keys and ends the present calls. Their meetings go on, and everybody stays signed in. Repeat it with --yes."),
         ["keys", "renew", "--yes"] => RenewKeysAsync(server, output),
+        ["help"] => output.WriteLineAsync(Usage),
         _ => throw new CommandException(Usage),
     };
 

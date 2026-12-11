@@ -4,6 +4,8 @@
     <TargetFramework>$(AppTargetFramework)</TargetFramework>
     <InvariantGlobalization>true</InvariantGlobalization>
     <UserSecretsId>meety-nexus-server-dev</UserSecretsId>
+    <!-- The pages are added to the container image; the build knows nothing of them. -->
+    <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
   <ItemGroup>

@@ -222,6 +222,10 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
 
     /// <summary>The real entry point, from start to exit.</summary>
     [Fact]
+    public async Task RunAsync_WordThatIsNoCommand_DoesNotStartAServer() =>
+        Assert.Equal(ExitCodes.Unexpected, await NexusServer.RunAsync(["usr", "create", "alice"]));
+
+    [Fact]
     public async Task RunAsync_ServerStopsByItself_EndsWithTheReason()
     {
         string connection = await postgres.CreateDatabaseAsync();

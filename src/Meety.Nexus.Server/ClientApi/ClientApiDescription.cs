@@ -14,7 +14,7 @@ internal static class ClientApiDescription
         {
             Title = "Meety Nexus Client API",
             Version = "v1",
-            Description = "For programs that make and receive calls. States, events and the rules for clients are in doc/architecture.md. "
+            Description = "For programs that make and receive calls. States, events and the rules for clients are in doc/client-api.md. "
                 + "Fields and problem types can be added at any time, so ignore what you do not know.",
         },
         "Device",

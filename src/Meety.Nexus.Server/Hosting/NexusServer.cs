@@ -29,14 +29,15 @@ public static partial class NexusServer
             return await HealthProbe.RunAsync().ConfigureAwait(false);
         }
 
-        if (CommandLine.Knows(command))
+        // A word that is no command must not start a server.
+        bool migrate = command == MigrateCommand;
+        if (command is not null && !migrate && !command.StartsWith('-'))
         {
             ConfigurationManager settings = WebApplication.CreateBuilder([]).Configuration;
             string socketPath = (settings.GetSection(AdminOptions.SectionName).Get<AdminOptions>() ?? new AdminOptions()).SocketPath;
             return await CommandLine.RunAsync(args, socketPath, Console.Out, Console.Error).ConfigureAwait(false);
         }
 
-        bool migrate = command == MigrateCommand;
         WebApplication app = Create(migrate ? args[1..] : args);
         ComponentIdentity identity = ComponentIdentity.Current;
         await using (app.ConfigureAwait(false))
@@ -49,6 +50,7 @@ public static partial class NexusServer
                 {
                     _ = app.Services.GetRequiredService<IOptions<NexusOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AdminOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<ProxyOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AccountOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<DeviceOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AuditOptions>>().Value;
@@ -105,6 +107,8 @@ public static partial class NexusServer
         builder.Services.AddOptions<NexusOptions>().Bind(builder.Configuration.GetSection(NexusOptions.SectionName));
         builder.Services.AddSingleton<IValidateOptions<AdminOptions>, AdminOptionsValidator>();
         builder.Services.AddOptions<AdminOptions>().Bind(builder.Configuration.GetSection(AdminOptions.SectionName));
+        builder.Services.AddSingleton<IValidateOptions<ProxyOptions>, ProxyOptionsValidator>();
+        builder.Services.AddOptions<ProxyOptions>().Bind(builder.Configuration.GetSection(ProxyOptions.SectionName));
         builder.Services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddOptions<AuditOptions>().Bind(builder.Configuration.GetSection(AuditOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddOptions<DeviceOptions>().Bind(builder.Configuration.GetSection(DeviceOptions.SectionName)).ValidateDataAnnotations();
@@ -156,19 +160,12 @@ public static partial class NexusServer
         builder.AddEntrances();
 
         WebApplication app = builder.Build();
-        app.Use((context, next) =>
-        {
-            // Every answer, also errors: it can contain a code, a token or somebody's name.
-            context.Response.OnStarting(() =>
-            {
-                context.Response.Headers.CacheControl = "no-store";
-                return Task.CompletedTask;
-            });
-            return next(context);
-        });
+        app.UseResponseHeaders();
+        app.UseTrustedProxies();
         app.UseExceptionHandler();
         app.UseStatusCodePages();
         app.UseEntrances();
+        app.UsePages();
         app.UseOriginCheck();
         app.UseAdminOriginCheck();
         app.UseAuthentication();

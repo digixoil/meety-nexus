@@ -36,7 +36,8 @@ public static class StorageRegistration
     /// transaction from blocking others.</summary>
     internal static string PooledConnectionString(string configured)
     {
-        NpgsqlConnectionStringBuilder builder = new(configured) { ApplicationName = "meety-nexus" };
+        NpgsqlConnectionStringBuilder builder = WithoutKerberos(configured);
+        builder.ApplicationName = "meety-nexus";
         if (!builder.ContainsKey("Maximum Pool Size") || builder.MaxPoolSize == new NpgsqlConnectionStringBuilder().MaxPoolSize)
         {
             builder.MaxPoolSize = DefaultPoolSize;
@@ -52,17 +53,28 @@ public static class StorageRegistration
     internal static NpgsqlDataSource OwnerConnections(string configured) =>
         new NpgsqlDataSourceBuilder(OwnerConnectionString(configured)) { Name = "nexus-owner" }.Build();
 
+    /// <summary>The driver tries Kerberos first, and the runtime writes an error if its library is missing, as
+    /// in the container. Whoever uses Kerberos says so in the connection string.</summary>
+    private static NpgsqlConnectionStringBuilder WithoutKerberos(string configured)
+    {
+        NpgsqlConnectionStringBuilder builder = new(configured);
+        if (!builder.ShouldSerialize("GSS Encryption Mode"))
+        {
+            builder.GssEncryptionMode = GssEncryptionMode.Disable;
+        }
+
+        return builder;
+    }
+
     /// <summary>The connection that holds the instance lock. PostgreSQL notices within about 25
     /// seconds when its other end has disappeared, and frees the lock.</summary>
     internal static string OwnerConnectionString(string configured)
     {
-        NpgsqlConnectionStringBuilder builder = new(configured)
-        {
-            ApplicationName = "meety-nexus-owner",
-            Pooling = false,
-            CommandTimeout = 5,
-            Timeout = 5,
-        };
+        NpgsqlConnectionStringBuilder builder = WithoutKerberos(configured);
+        builder.ApplicationName = "meety-nexus-owner";
+        builder.Pooling = false;
+        builder.CommandTimeout = 5;
+        builder.Timeout = 5;
         AddServerSettings(builder, "-c tcp_keepalives_idle=10 -c tcp_keepalives_interval=5 -c tcp_keepalives_count=3");
         return builder.ConnectionString;
     }
