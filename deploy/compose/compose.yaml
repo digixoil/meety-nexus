@@ -1,0 +1,67 @@
+# Meety Nexus. Settings come from .env; start with ./setup.sh <preset> (doc/deployment.md).
+#
+# COMPOSE_FILE in .env says which files belong to the installation:
+#   compose.yaml              Nexus itself (always)
+#   compose.database.yaml     PostgreSQL in a container. Without it, use a server of your own
+#   compose.meety.yaml        Meety and LiveKit. Without it, use a Meety that runs already
+#   compose.traefik.yaml      Traefik with certificates from Let's Encrypt. Without it, use a proxy of your own
+#   compose.admin-proxy.yaml  Nexus Admin through Traefik, for named networks. Without it, it can be
+#                             reached only from this machine
+
+name: ${COMPOSE_PROJECT_NAME:-meety-nexus}
+
+services:
+  nexus:
+    image: ${NEXUS_IMAGE:-docker.io/russlank/meety-nexus}:${NEXUS_VERSION:?set NEXUS_VERSION in .env}
+    restart: unless-stopped
+    environment:
+      Nexus__PublicBaseUrl: ${NEXUS_URL:?set NEXUS_URL in .env (for example https://nexus.example.com)}
+      Nexus__Admin__PublicBaseUrl: ${NEXUS_ADMIN_URL-http://127.0.0.1:8091}
+      Nexus__Database__ConnectionString: ${NEXUS_DATABASE_CONNECTION:-Host=${COMPOSE_PROJECT_NAME:-meety-nexus}-database;Database=nexus;Username=nexus;Password=${NEXUS_DATABASE_PASSWORD:?set NEXUS_DATABASE_PASSWORD or NEXUS_DATABASE_CONNECTION in .env}}
+      Nexus__Database__MigrateAtStart: ${NEXUS_MIGRATE_AT_START:-true}
+      Nexus__Meety__PublicUrl: ${NEXUS_MEETY_PUBLIC_URL:?set NEXUS_MEETY_PUBLIC_URL in .env (for example https://meet.example.com)}
+      Nexus__Meety__ApiUrl: ${NEXUS_MEETY_API_URL:-}
+      Nexus__Meety__ApiKey: ${NEXUS_MEETY_API_KEY:?set NEXUS_MEETY_API_KEY in .env (a key of Meety's integration API)}
+      Nexus__Proxy__TrustedNetworks__0: ${NEXUS_TRUSTED_PROXY_NETWORK:-}
+      Nexus__Devices__RemoveAfterUnusedDays: ${NEXUS_REMOVE_DEVICES_AFTER_DAYS:-}
+      Nexus__Calls__HistoryDays: ${NEXUS_HISTORY_DAYS:-30}
+      Nexus__Audit__KeepDays: ${NEXUS_AUDIT_DAYS:-365}
+      # Logs, traces and metrics leave the server only if this names a receiver (OpenTelemetry).
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${NEXUS_OTLP_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_PROTOCOL: ${NEXUS_OTLP_PROTOCOL:-grpc}
+      OTEL_EXPORTER_OTLP_HEADERS: ${NEXUS_OTLP_HEADERS:-}
+      OTEL_SERVICE_NAME: ${NEXUS_OTLP_SERVICE_NAME:-meety-nexus}
+    ports:
+      # This machine only. The public way in is a reverse proxy with HTTPS.
+      - "${NEXUS_BIND:-127.0.0.1}:${NEXUS_PORT:-8090}:8090"
+      # Keep it on 127.0.0.1: from elsewhere use "ssh -L 8091:127.0.0.1:8091 <server>".
+      - "${NEXUS_ADMIN_BIND:-127.0.0.1}:${NEXUS_ADMIN_PORT:-8091}:8091"
+    networks: [internal, edge]
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run/nexus:uid=1654,gid=1654,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    labels:
+      - "traefik.enable=${NEXUS_TRAEFIK_ENABLE:-false}"
+      - "traefik.docker.network=${NEXUS_EDGE_NETWORK:-meety-nexus-edge}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}.rule=Host(`${NEXUS_HOST:-nexus.localhost}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}.entrypoints=${NEXUS_TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}.service=${COMPOSE_PROJECT_NAME:-meety-nexus}"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME:-meety-nexus}.loadbalancer.server.port=8090"
+
+# Docker finds services by name in every network that a container has, also in the one that is shared with
+# other installations. So the names used inside begin with the name of this one.
+networks:
+  # The database and Meety's inner addresses. No way out.
+  internal:
+    internal: true
+  # Shared with the reverse proxy: an existing network or one of this installation.
+  edge:
+    name: ${NEXUS_EDGE_NETWORK:-meety-nexus-edge}
+    external: ${NEXUS_EDGE_NETWORK_EXTERNAL:-false}

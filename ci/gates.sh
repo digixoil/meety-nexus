@@ -24,17 +24,22 @@ run_dotnet() {
   step "dotnet build";            dotnet build Meety.Nexus.slnx -c Release --no-restore "${props[@]}"
   step "dotnet format";           dotnet format Meety.Nexus.slnx --verify-no-changes --no-restore
   step "dotnet test";             dotnet test --solution Meety.Nexus.slnx -c Release --no-build
-  # Tests, CI and the development stack run the same PostgreSQL, LiveKit and Meety.
+  # Tests, CI, the development stack and an installation run the same PostgreSQL, LiveKit and Meety.
   step "image pins agree"
   local image pins
   for image in postgres livekit/livekit-server russlank/meety; do
     # The AppHost writes image and tag as two values, its settings on two lines.
-    pins="$(cat "$root"/.woodpecker/*.yaml "$root"/src/*/*.cs "$root/src/Meety.Nexus.AppHost/appsettings.json" | tr -d '\r\n' \
+    pins="$(cat "$root"/.woodpecker/*.yaml "$root"/src/*/*.cs "$root/src/Meety.Nexus.AppHost/appsettings.json" "$root"/deploy/compose/compose*.yaml | tr -d '\r\n' \
       | grep -oE "$image(:|\", \"|\", *\"Tag\": \")v?[0-9]+\.[0-9.]*[0-9]" | sed -E 's/", .*"/:/' | sort | uniq -c || true)"
-    if [ "$(printf '%s\n' "$pins" | grep -c .)" -ne 1 ] || [ "$(printf '%s\n' "$pins" | awk '{print $1}')" -ne 3 ]; then
-      printf 'expected the same image of %s in CI, tests and development stack, found:\n%s\n' "$image" "$pins" >&2
+    if [ "$(printf '%s\n' "$pins" | grep -c .)" -ne 1 ] || [ "$(printf '%s\n' "$pins" | awk '{print $1}')" -ne 4 ]; then
+      printf 'expected the same image of %s in CI, tests, development stack and deploy/compose, found:\n%s\n' "$image" "$pins" >&2
       exit 1
     fi
+    printf '%s\n' "$pins"
+  done
+  for image in mcr.microsoft.com/dotnet/sdk node; do
+    pins="$(cat "$root"/.woodpecker/*.yaml "$root/Dockerfile" | grep -oE "[ =]$image:[0-9][^ ]*" | tr -d ' =' | sort -u)"
+    [ "$(printf '%s\n' "$pins" | grep -c .)" -eq 1 ] || { printf 'expected the same image in CI and Dockerfile, found:\n%s\n' "$pins" >&2; exit 1; }
     printf '%s\n' "$pins"
   done
 }

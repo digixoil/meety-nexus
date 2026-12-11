@@ -1,0 +1,12 @@
+# Nexus Admin at an address of its own through Traefik, for the named networks only.
+# In .env: NEXUS_ADMIN_HOST, NEXUS_ADMIN_URL=https://<that host>, NEXUS_ADMIN_ALLOWED_NETWORKS.
+services:
+  nexus:
+    labels:
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.rule=Host(`${NEXUS_ADMIN_HOST:?set NEXUS_ADMIN_HOST in .env}`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.entrypoints=${NEXUS_TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.service=${COMPOSE_PROJECT_NAME:-meety-nexus}-admin"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.middlewares=${COMPOSE_PROJECT_NAME:-meety-nexus}-admin"
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.ipallowlist.sourcerange=${NEXUS_ADMIN_ALLOWED_NETWORKS:?set NEXUS_ADMIN_ALLOWED_NETWORKS in .env (for example 192.168.1.0/24)}"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.loadbalancer.server.port=8091"

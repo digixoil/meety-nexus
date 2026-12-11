@@ -50,3 +50,20 @@ steps:
     depends_on: []
     commands:
       - bash ci/gates.sh web
+
+  compose:
+    image: docker:29.10.1-cli
+    depends_on: []
+    commands:
+      - sh ci/compose-check.sh
+
+  # Builds the image without publishing it.
+  image:
+    image: woodpeckerci/plugin-docker-buildx:6.1.2
+    depends_on: [dotnet, web, compose]
+    settings:
+      dry_run: true
+      repo: registry.digixoil.se/meety-nexus
+      dockerfile: Dockerfile
+      context: .
+      platforms: linux/amd64

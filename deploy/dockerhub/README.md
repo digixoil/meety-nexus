@@ -1,0 +1,58 @@
+![Meety Nexus](https://raw.githubusercontent.com/russlank/meety-nexus/v0.1.0/doc/branding/banner/meety-nexus-banner-light.png)
+
+**Call people on your own server.** Meety Nexus adds accounts, ringing and accepting to [Meety](https://github.com/russlank/meety), the self-hosted video meetings: press a name, it rings on the other side, and after accepting, both talk in a Meety meeting.
+
+[Source code](https://github.com/russlank/meety-nexus) · [User guide](https://github.com/russlank/meety-nexus/blob/v0.1.0/doc/user-guide.md) · [Deployment](https://github.com/russlank/meety-nexus/blob/v0.1.0/doc/deployment.md) · [Client API](https://github.com/russlank/meety-nexus/blob/v0.1.0/doc/client-api.md) · [Changelog](https://github.com/russlank/meety-nexus/blob/v0.1.0/CHANGELOG.md)
+
+![People, calls and devices in Meety Nexus](https://raw.githubusercontent.com/russlank/meety-nexus/v0.1.0/doc/images/start.png)
+
+## Features
+
+- Runs in the browser; users install nothing.
+- No registration and no passwords: people sign in with a code from you.
+- All devices of a person ring; one accepts.
+- Personal directory, history with missed calls, ringing tones and notifications.
+- Nexus Admin for the people who run it, with audit records.
+- A documented API for other clients.
+- Everything stays on your server.
+
+## The image
+
+It contains the server (ASP.NET Core 10) and its two web applications. It needs a PostgreSQL 18 and a Meety 0.3.1 or newer with its integration API. It runs without root and with a read-only file system.
+
+```sh
+docker pull russlank/meety-nexus:0.1.0
+```
+
+| Tag | Meaning |
+| --- | --- |
+| `0.1.0` | This exact release (recommended) |
+| `0.1`, `0` | The newest release of that minor or major version |
+| `latest` | The newest release |
+
+Built for `linux/amd64` and `linux/arm64`. The image for `arm64` has the same application files, but has not been tried on such a machine yet; [reports](https://github.com/russlank/meety-nexus/issues) are welcome. Only releases are published here.
+
+## Getting started
+
+Use the Compose files of the same version. On your own computer, with Meety and everything else:
+
+```sh
+git clone --branch v0.1.0 --depth 1 https://github.com/russlank/meety-nexus.git
+cd meety-nexus/deploy/compose
+./setup.sh local
+docker compose up -d --wait
+./nexus user create alice && ./nexus code create alice
+```
+
+Then open the link that it shows. There are two more presets: `complete` for a server that has nothing yet (with certificates from Let's Encrypt), and `existing-meety` for a server with Meety and a reverse proxy. All steps are in the [deployment guide](https://github.com/russlank/meety-nexus/blob/v0.1.0/doc/deployment.md).
+
+## Ports
+
+| Port | For |
+| --- | --- |
+| 8090 | Web client and Client API. Put a reverse proxy with HTTPS in front of it |
+| 8091 | Nexus Admin. Keep it closed to the outside |
+
+## License
+
+[MIT](https://github.com/russlank/meety-nexus/blob/v0.1.0/LICENSE)

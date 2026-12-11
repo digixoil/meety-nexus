@@ -12,8 +12,6 @@ node_modules/
 dist/
 coverage/
 *.tsbuildinfo
-# Vite production build, generated into the server's web root
-/src/Meety.Nexus.Server/wwwroot/
 
 # Local configuration and secrets (examples are committed)
 .env
@@ -34,3 +32,11 @@ test-results/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Written by ci/image-tags.sh and the publishing pipeline
+.tags
+/src/Meety.Nexus.Server/.source-revision
+
+# Backups of an installation: names of people and secrets
+/deploy/compose/backups/
+*.dump

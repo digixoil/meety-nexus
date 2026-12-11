@@ -1,0 +1,116 @@
+# Meety and its media server LiveKit next to Nexus. Nexus uses Meety's integration API inside the
+# installation. Meety can do more than is set here: see the documentation of Meety
+# (https://github.com/russlank/meety).
+services:
+  nexus:
+    environment:
+      Nexus__Meety__ApiUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-meety:8080
+
+  meety:
+    image: ${MEETY_IMAGE:-docker.io/russlank/meety:0.3.1}
+    restart: unless-stopped
+    depends_on: [livekit]
+    environment:
+      Meety__PublicBaseUrl: ${NEXUS_MEETY_PUBLIC_URL:?set NEXUS_MEETY_PUBLIC_URL in .env}
+      Meety__LiveKit__PublicUrl: ${MEETY_LIVEKIT_PUBLIC_URL:?set MEETY_LIVEKIT_PUBLIC_URL in .env (for example wss://rtc.example.com)}
+      Meety__LiveKit__ApiUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-livekit:7880
+      Meety__LiveKit__ApiKey: ${MEETY_LIVEKIT_API_KEY:?set MEETY_LIVEKIT_API_KEY in .env}
+      Meety__LiveKit__ApiSecret: ${MEETY_LIVEKIT_API_SECRET:?set MEETY_LIVEKIT_API_SECRET in .env (at least 32 characters)}
+      Meety__Integration__ApiKeys__0: ${NEXUS_MEETY_API_KEY:?set NEXUS_MEETY_API_KEY in .env (at least 32 characters)}
+      # Meety needs a value here. Without a proxy: only itself.
+      Meety__Proxy__TrustedNetworks__0: ${NEXUS_TRUSTED_PROXY_NETWORK:-127.0.0.0/8}
+      Meety__DataProtection__KeysPath: /data/keys
+      # With a code, strangers cannot start meetings on Meety's own page. Calls do not need it.
+      Meety__Abuse__CreationCode: ${MEETY_CREATION_CODE:-}
+    volumes:
+      - meety-keys:/data/keys
+    ports:
+      - "${MEETY_APP_BIND:-127.0.0.1}:${MEETY_APP_PORT:-8080}:8080"
+    networks:
+      internal:
+        aliases: ["${COMPOSE_PROJECT_NAME:-meety-nexus}-meety"]
+      edge:
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: &logging
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+    labels:
+      - "traefik.enable=${NEXUS_TRAEFIK_ENABLE:-false}"
+      - "traefik.docker.network=${NEXUS_EDGE_NETWORK:-meety-nexus-edge}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-meet.rule=Host(`${MEETY_MEET_HOST:-meet.localhost}`) && !PathPrefix(`/system/livekit/`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-meet.entrypoints=${NEXUS_TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-meet.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-meet.service=${COMPOSE_PROJECT_NAME:-meety-nexus}-meet"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME:-meety-nexus}-meet.loadbalancer.server.port=8080"
+
+  livekit:
+    image: ${MEETY_LIVEKIT_IMAGE:-livekit/livekit-server:v1.13.11}
+    restart: unless-stopped
+    user: "65532:65532"
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        logging:
+          json: true
+          pion_level: error
+        keys:
+          "${MEETY_LIVEKIT_API_KEY:?set MEETY_LIVEKIT_API_KEY in .env}": "${MEETY_LIVEKIT_API_SECRET:?set MEETY_LIVEKIT_API_SECRET in .env}"
+        rtc:
+          # LiveKit tells browsers these numbers, so they are the same inside and outside.
+          tcp_port: ${MEETY_RTC_TCP_PORT:-7881}
+          udp_port: ${MEETY_RTC_UDP_PORT:-7882}
+          use_external_ip: ${MEETY_RTC_USE_EXTERNAL_IP:-false}
+          node_ip: "${MEETY_RTC_NODE_IP:-}"
+        room:
+          auto_create: false
+          empty_timeout: 300
+          departure_timeout: 60
+          max_participants: 10
+        turn:
+          enabled: ${MEETY_TURN_ENABLED:-false}
+          domain: "${MEETY_TURN_HOST:-turn.localhost}"
+          udp_port: ${MEETY_TURN_UDP_PORT:-3478}
+          tls_port: 5349
+          external_tls: true
+    ports:
+      - "${MEETY_LIVEKIT_HTTP_BIND:-127.0.0.1}:${MEETY_LIVEKIT_HTTP_PORT:-7880}:7880/tcp"
+      # Sound and picture. Browsers must reach these ports directly, not through a proxy.
+      - "${MEETY_RTC_BIND:-0.0.0.0}:${MEETY_RTC_TCP_PORT:-7881}:${MEETY_RTC_TCP_PORT:-7881}/tcp"
+      - "${MEETY_RTC_BIND:-0.0.0.0}:${MEETY_RTC_UDP_PORT:-7882}:${MEETY_RTC_UDP_PORT:-7882}/udp"
+      - "${MEETY_RTC_BIND:-0.0.0.0}:${MEETY_TURN_UDP_PORT:-3478}:${MEETY_TURN_UDP_PORT:-3478}/udp"
+    networks:
+      internal:
+        aliases: ["${COMPOSE_PROJECT_NAME:-meety-nexus}-livekit"]
+      edge:
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:7880/"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging: *logging
+    labels:
+      - "traefik.enable=${NEXUS_TRAEFIK_ENABLE:-false}"
+      - "traefik.docker.network=${NEXUS_EDGE_NETWORK:-meety-nexus-edge}"
+      # Signalling, without the management API (/twirp), which only Meety uses.
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-rtc.rule=Host(`${MEETY_RTC_HOST:-rtc.localhost}`) && !PathPrefix(`/twirp`)"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-rtc.entrypoints=${NEXUS_TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-rtc.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-rtc.service=${COMPOSE_PROJECT_NAME:-meety-nexus}-rtc"
+      - "traefik.http.services.${COMPOSE_PROJECT_NAME:-meety-nexus}-rtc.loadbalancer.server.port=7880"
+      # TURN over TLS at port 443, for networks that allow nothing else.
+      - "traefik.tcp.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-turn.rule=HostSNI(`${MEETY_TURN_HOST:-turn.localhost}`)"
+      - "traefik.tcp.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-turn.entrypoints=${NEXUS_TRAEFIK_ENTRYPOINT:-websecure}"
+      - "traefik.tcp.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-turn.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
+      - "traefik.tcp.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-turn.service=${COMPOSE_PROJECT_NAME:-meety-nexus}-turn"
+      - "traefik.tcp.services.${COMPOSE_PROJECT_NAME:-meety-nexus}-turn.loadbalancer.server.port=5349"
+
+volumes:
+  # Keeps the names that people entered in Meety readable.
+  meety-keys:

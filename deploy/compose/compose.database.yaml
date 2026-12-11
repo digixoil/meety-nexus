@@ -1,0 +1,41 @@
+# PostgreSQL for Nexus. Everything that Nexus keeps is in the volume "database".
+services:
+  nexus:
+    depends_on:
+      database:
+        condition: service_healthy
+
+  database:
+    image: ${NEXUS_POSTGRES_IMAGE:-postgres:18.7}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: nexus
+      POSTGRES_DB: nexus
+      # Used only when the volume is created. To change it later: doc/operations.md.
+      POSTGRES_PASSWORD: ${NEXUS_DATABASE_PASSWORD:?set NEXUS_DATABASE_PASSWORD in .env}
+    volumes:
+      - database:/var/lib/postgresql
+    networks:
+      internal:
+        aliases: ["${COMPOSE_PROJECT_NAME:-meety-nexus}-database"]
+    user: postgres
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
+    shm_size: 128m
+    stop_grace_period: 60s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "nexus", "-d", "nexus"]
+      interval: 5s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  database:

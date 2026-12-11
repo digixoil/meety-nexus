@@ -1,0 +1,20 @@
+# The build needs only the server and the two web applications. No secrets.
+**/.git
+**/.vs
+**/.vscode
+**/.idea
+**/bin
+**/obj
+**/node_modules
+**/dist
+**/coverage
+**/TestResults
+src/*Tests
+src/Meety.Nexus.E2E
+src/Meety.Nexus.AppHost
+ci
+deploy
+doc
+.woodpecker
+**/.env
+**/*.env

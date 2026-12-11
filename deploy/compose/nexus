@@ -1,0 +1,8 @@
+#!/bin/sh
+# Runs a command of the Nexus server in its container, for example:
+#   ./nexus user create alice --name "Alice"
+#   ./nexus code create alice
+# All commands: ./nexus help, or doc/operations.md.
+cd "$(dirname "$0")" || exit 2
+[ -t 0 ] && [ -t 1 ] || no_terminal=-T
+exec docker compose exec ${no_terminal:-} nexus dotnet Meety.Nexus.Server.dll "$@"

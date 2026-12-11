@@ -1,0 +1,118 @@
+# Publishes the container image after the gates have passed.
+#   push to main              dev
+#   push to feature/NAME      feature-NAME (the same for fix/ and integration/)
+#   tag v1.2.3                1.2.3, 1.2, 1 and latest, for amd64 and arm64; the same image on Docker Hub;
+#                             the release on GitHub with its part of the changelog
+#   manual                    only the text on Docker Hub
+# Branches go to the registry of the project only. No tags for single commits or builds.
+# ($$ is a literal $: Woodpecker substitutes ${NAME} itself.)
+#
+# Secrets: digixoil_registry_username, digixoil_registry_password, dockerhub_username, dockerhub_token
+# ("Read, Write, Delete"), meety_github_release_token ("Contents: read and write" for this repository).
+when:
+  - event: push
+    branch: [main, feature/**, fix/**, integration/**]
+  - event: tag
+    ref: refs/tags/v*
+  - event: manual
+
+depends_on: [ci]
+
+steps:
+  version:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    when:
+      - event: tag
+    commands:
+      - bash ci/check-version.sh "$${CI_COMMIT_TAG}"
+
+  tags:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404-noble
+    when:
+      - event: [push, tag]
+    commands:
+      - bash ci/image-tags.sh "$${CI_COMMIT_TAG:-}" "$${CI_COMMIT_BRANCH:-}"
+      # The commit itself, also if the tag is an object of its own. The Dockerfile reads this file.
+      - git -c safe.directory="*" rev-parse --verify "HEAD^{commit}" > src/Meety.Nexus.Server/.source-revision
+
+  branch-image:
+    image: woodpeckerci/plugin-docker-buildx:6.1.2
+    when:
+      - event: push
+    settings:
+      registry: registry.digixoil.se
+      repo: registry.digixoil.se/meety-nexus
+      tags_file: .tags
+      dockerfile: Dockerfile
+      context: .
+      platforms: linux/amd64
+      username:
+        from_secret: digixoil_registry_username
+      password:
+        from_secret: digixoil_registry_password
+      build_args:
+        SOURCE_REVISION_ID: ${CI_COMMIT_SHA}
+        SOURCE_BRANCH: ${CI_COMMIT_REF}
+        REPOSITORY_URL: ${CI_REPO_URL}
+
+  release-image:
+    image: woodpeckerci/plugin-docker-buildx:6.1.2
+    when:
+      - event: tag
+    settings:
+      registry: registry.digixoil.se
+      repo: registry.digixoil.se/meety-nexus
+      tags_file: .tags
+      dockerfile: Dockerfile
+      context: .
+      platforms: linux/amd64,linux/arm64
+      username:
+        from_secret: digixoil_registry_username
+      password:
+        from_secret: digixoil_registry_password
+      build_args:
+        SOURCE_REVISION_ID: ${CI_COMMIT_SHA}
+        SOURCE_BRANCH: ${CI_COMMIT_REF}
+        REPOSITORY_URL: ${CI_REPO_URL}
+
+  # From registry to registry, without building again. Leaves out pre-releases.
+  dockerhub:
+    image: docker:29.10.1-cli
+    when:
+      - event: tag
+    environment:
+      SOURCE_USERNAME:
+        from_secret: digixoil_registry_username
+      SOURCE_PASSWORD:
+        from_secret: digixoil_registry_password
+      DOCKERHUB_USERNAME:
+        from_secret: dockerhub_username
+      DOCKERHUB_TOKEN:
+        from_secret: dockerhub_token
+    commands:
+      - sh ci/dockerhub-copy.sh "$${CI_COMMIT_TAG}"
+
+  # Only texts: if one of these fails, the release is there all the same. Repeat it by hand.
+  dockerhub-overview:
+    image: python:3.15.2-alpine3.24
+    when:
+      - event: [tag, manual]
+    failure: ignore
+    environment:
+      DOCKERHUB_USERNAME:
+        from_secret: dockerhub_username
+      DOCKERHUB_TOKEN:
+        from_secret: dockerhub_token
+    commands:
+      - python3 ci/dockerhub-overview.py "$${CI_COMMIT_TAG:-}"
+
+  github-release:
+    image: python:3.15.2-alpine3.24
+    when:
+      - event: tag
+    failure: ignore
+    environment:
+      GITHUB_TOKEN:
+        from_secret: meety_github_release_token
+    commands:
+      - python3 ci/github-release.py "$${CI_COMMIT_TAG}"

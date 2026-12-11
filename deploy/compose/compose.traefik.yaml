@@ -1,0 +1,46 @@
+# Traefik for a server without a reverse proxy: ports 80 and 443, certificates from Let's Encrypt.
+services:
+  traefik:
+    image: ${NEXUS_TRAEFIK_IMAGE:-traefik:v3.7.20}
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=${NEXUS_EDGE_NETWORK:-meety-nexus-edge}
+      # Only the containers of this installation.
+      - --providers.docker.constraints=Label(`com.docker.compose.project`,`${COMPOSE_PROJECT_NAME:-meety-nexus}`)
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}.acme.email=${NEXUS_ACME_EMAIL:-}
+      - --certificatesresolvers.${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}.acme.storage=/data/acme.json
+      - --certificatesresolvers.${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}.acme.tlschallenge=true
+      - --certificatesresolvers.${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}.acme.caserver=${NEXUS_ACME_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --ping=true
+      - --log.nocolor=true
+      # No access log: it would record who uses Nexus when, and Meety's links.
+      - --accesslog=false
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    ports:
+      - "${NEXUS_TRAEFIK_BIND:-0.0.0.0}:${NEXUS_TRAEFIK_HTTP_PORT:-80}:80/tcp"
+      - "${NEXUS_TRAEFIK_BIND:-0.0.0.0}:${NEXUS_TRAEFIK_HTTPS_PORT:-443}:443/tcp"
+    volumes:
+      # Traefik reads the labels of the containers there.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik:/data
+    networks: [edge]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  traefik:

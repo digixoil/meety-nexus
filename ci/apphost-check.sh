@@ -8,8 +8,7 @@
 #   Meety__Image, Meety__Tag       another Meety image
 #   Meety__ApiUrl, Meety__PublicUrl, Meety__ApiKey
 #                                  a Meety that runs already
-#   NEXUS_CHECK_BROWSER=container  use Chromium, Firefox and WebKit of the Playwright image instead
-#                                  of the local Chromium (npx playwright install chromium)
+#   NEXUS_CHECK_BROWSER            see ci/browser-tests.sh
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,8 +38,7 @@ if ! all_gone && echo "Waiting for the ports of the development stack" && ! unti
   exit 2
 fi
 
-certificate=""
-trap 'aspire stop >/dev/null 2>&1 || true; [ -z "$certificate" ] || rm -rf "$certificate"' EXIT
+trap 'aspire stop >/dev/null 2>&1 || true' EXIT
 
 printf '== start (Aspire %s)\n' "$version"
 aspire start
@@ -57,26 +55,6 @@ expect "no administration at the port for users" 404 "$(status_of "$server/admin
 expect "Meety alive" 200 "$(status_of "$meety/health/live")"
 expect "integration API refuses a missing key" 401 "$(status_of -X POST "$meety/integration/v1/meetings")"
 
-printf '\n== the operator creates users and codes\n'
-nexus() { dotnet run --no-build --project src/Meety.Nexus.Server -- "$@"; }
-code_for() {
-  nexus user create "$1" >&2 || true # There since an earlier check; the database stays.
-  nexus code create "$1" | sed -nE 's/^Code for .*: (.*)$/\1/p'
-}
-code="$(code_for stack-check)"
-call_codes="$(code_for stack-check-caller) $(code_for stack-check-recipient)"
-connection_codes="$(code_for stack-check-friend) $(code_for stack-check-traveller)"
-tab_codes=""
-for browser in chromium firefox webkit; do
-  tab_codes+=" $(code_for "stack-check-$browser-caller") $(code_for "stack-check-$browser-recipient")"
-done
-tab_codes="${tab_codes# }"
-expect "one-time codes" "14 29 29 89" "${#code} ${#call_codes} ${#connection_codes} ${#tab_codes}"
-
-# There since an earlier check, or new.
-admin_link="$( (nexus admin reset stack-check 2>/dev/null || nexus admin create stack-check) | sed -nE 's/.*(http[^ ]+#setup=[^ ]+).*/\1/p')"
-expect "setup link" "$admin/#setup=" "${admin_link%%=*}="
-
 printf '\n== telemetry reaches the dashboard, without connection strings\n'
 spans=""
 for _ in $(seq 1 20); do
@@ -90,28 +68,10 @@ done
 if grep -qiE '(password|username)=' <<<"$spans"; then echo "FAIL  a trace holds a connection string"; status=1; else echo "ok    no connection string"; fi
 
 printf '\n== browsers sign in; people call each other, meet, and lose the connection\n'
-export NEXUS_E2E_URL="$web" NEXUS_E2E_CODE="$code" NEXUS_E2E_CALL_CODES="$call_codes"
-export NEXUS_E2E_CONNECTION_CODES="$connection_codes" NEXUS_E2E_TAB_CODES="$tab_codes"
-export NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public" NEXUS_E2E_ADMIN_LINK="$admin_link"
-results="$(mktemp -d)"
-certificate="$(mktemp -d)"
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
-  -keyout "$certificate/key" -out "$certificate/cert" 2>/dev/null
-cat "$certificate/key" "$certificate/cert" >"$certificate/both.pem"
-(
-  cd src/Meety.Nexus.E2E
-  npm ci --no-audit >/dev/null
-  if [ "${NEXUS_CHECK_BROWSER:-}" = container ]; then
-    playwright="$(sed -nE 's/.*"@playwright\/test": "([^"]+)".*/\1/p' package.json)"
-    docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
-      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES -e NEXUS_E2E_CONNECTION_CODES -e NEXUS_E2E_TAB_CODES -e NEXUS_E2E_MEETY_PUBLIC_URL -e NEXUS_E2E_ADMIN_LINK \
-      -e NEXUS_E2E_CERTIFICATE=/certificate/both.pem \
-      -v "$PWD:/work:ro" -v "$results:/results" -v "$certificate:/certificate:ro" -w /work "mcr.microsoft.com/playwright:v$playwright-noble" \
-      node_modules/.bin/playwright test --reporter=line --output /results/run
-  else
-    npx playwright test --project=chromium --reporter=line --output "$results"
-  fi
-) || { status=1; echo "FAIL  see $results"; }
+nexus() { dotnet run --no-build --project src/Meety.Nexus.Server -- "$@"; }
+# shellcheck source=ci/browser-tests.sh
+. ci/browser-tests.sh
+browser_tests "$web" "$admin" "$meety_public" || status=1
 
 printf '\n== PostgreSQL stops for a while; the server waits for it and goes on\n'
 until_status() { for _ in $(seq 1 60); do [ "$(status_of "$2")" = "$1" ] && break; sleep 0.5; done; status_of "$2"; }
