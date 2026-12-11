@@ -253,7 +253,7 @@ files; `ci/gates.sh` checks that they agree.
 There are no tags for single commits or builds; `/version` names the commit.
 
 To make a release: set the version in `src/Directory.Build.props`, in the
-presets of `deploy/compose` and in `deploy/dockerhub/README.md`, give the
+presets of `deploy/compose`, in `README.md` and in `deploy/dockerhub/README.md`, give the
 *Unreleased* part of the changelog its number and date, run
 `ci/check-version.sh v1.2.3` and `ci/image-check.sh`, merge, and push the tag.
 Pipeline and the names of its secrets: `.woodpecker/publish.yaml`.

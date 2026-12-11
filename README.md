@@ -26,7 +26,8 @@ talk in a Meety meeting.
 - [A documented API](doc/client-api.md) for other clients.
 - Everything stays on your server. Nothing is sent to others.
 
-**State:** version 0.1 is being prepared; there is no release yet.
+**State:** version 0.1 is the first release, meant for small groups. The
+[changelog](CHANGELOG.md) names what is missing.
 
 ## How it works
 
@@ -56,12 +57,9 @@ You need Docker. This starts Nexus, PostgreSQL, Meety and LiveKit on your
 computer:
 
 ```bash
-git clone https://github.com/russlank/meety-nexus.git
-cd meety-nexus
-docker build -t meety-nexus:local .
-cd deploy/compose
+git clone --branch v0.1.0 --depth 1 https://github.com/russlank/meety-nexus.git
+cd meety-nexus/deploy/compose
 ./setup.sh local
-sed -i 's#^NEXUS_VERSION=.*#NEXUS_IMAGE=meety-nexus\nNEXUS_VERSION=local#' .env
 docker compose up -d --wait
 ./nexus user create alice && ./nexus code create alice
 ./nexus user create bob && ./nexus code create bob

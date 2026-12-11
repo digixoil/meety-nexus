@@ -6,6 +6,14 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
+The first release: people on your server call each other by name, it rings on all
+their devices, and after accepting they talk in a Meety meeting.
+
+Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
+[Deployment](doc/deployment.md).
+
 ### Added
 
 - Logo, icons, colours and typeface that match those of Meety.
@@ -70,3 +78,18 @@ All notable changes are recorded here. The format follows
   event stream.
 - Documentation: guides for users, administrators and operators, for both APIs,
   and about security and privacy, with pictures, and an example client in Python.
+
+### Known limitations
+
+- Calls ring only while Nexus is open in a browser. There are no push messages,
+  so a phone cannot be called while the browser is in the background.
+- Meety asks for a name when a browser joins its first meeting. It does not know
+  the name from Nexus yet.
+- Until version 1.0.0 both APIs can still change. The changelog says so.
+- Administrators sign in with a password only; there is no second factor. Keep
+  Nexus Admin closed to the outside.
+- The `arm64` image has not been tried on such a machine yet. It has the same
+  application files as the one for `amd64`.
+
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/russlank/meety-nexus/releases/tag/v0.1.0
