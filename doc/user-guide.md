@@ -133,7 +133,7 @@ runs the server.
 - The people who run the server see your name, your devices, how many calls
   there were and who is in a call now. They cannot listen: Nexus does not carry sound
   or pictures.
-- What you say and show goes through Meety, not through Nexus. Nexus does not
-  know how long you talked.
+- What you say and show goes through Meety, not through Nexus. Nexus only asks
+  Meety whether the meeting is still running, not who is in it.
 
 More: [Security and privacy](security.md#privacy).
