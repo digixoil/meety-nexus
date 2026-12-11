@@ -160,7 +160,7 @@ services:
 | `Nexus:Calls:ConnectingSeconds` | `20` | Time for a device to report that it rings |
 | `Nexus:Calls:RingingSeconds` | `45` | Time to answer |
 | `Nexus:Calls:ProvisioningSeconds` | `30` | Time to create the meeting |
-| `Nexus:Calls:ReadyMinutes` | `120` | After this time a call ends by itself; the meeting does not |
+| `Nexus:Calls:ReadyMinutes` | `120` | After this time a call ends in any case; the meeting does not. Usually the call ends earlier, with its meeting |
 | `Nexus:Calls:HistoryDays` | `30` | How long calls stay in the history |
 | `Nexus:Calls:StartsPerMinute` | `10` | Calls that a user may start |
 | `ASPNETCORE_URLS` | `http://*:8090` in the image | Where the server listens for clients |

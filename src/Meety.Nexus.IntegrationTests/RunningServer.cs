@@ -147,10 +147,12 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
         return response.StatusCode;
     }
 
-    public async Task UntilAsync(Func<bool> condition)
+    public Task UntilAsync(Func<bool> condition) => UntilAsync(() => Task.FromResult(condition()));
+
+    public async Task UntilAsync(Func<Task<bool>> condition)
     {
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
-        while (!condition())
+        while (!await condition())
         {
             Assert.False(limit.IsCancellationRequested, $"Did not happen in time (exit code {ExitCode}).");
             await Task.Delay(20);

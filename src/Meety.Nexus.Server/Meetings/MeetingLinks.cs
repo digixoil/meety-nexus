@@ -46,8 +46,13 @@ public sealed class MeetingLinks(IDataProtectionProvider protection)
             && address.Port == meety.Port
             && address.UserInfo.Length == 0
             && key is { Length: > 0 }
-            && address.AbsolutePath.Split('/')[^1] == key;
+            && KeyOf(address) == key;
     }
+
+    /// <summary>The key of the meeting, from a link that <see cref="LeadsTo"/> has accepted.</summary>
+    public static string KeyOf(string link) => KeyOf(new Uri(link));
+
+    private static string KeyOf(Uri link) => link.AbsolutePath.Split('/')[^1];
 
     private IDataProtector For(Guid call) => protection.CreateProtector(Purpose, call.ToString());
 }

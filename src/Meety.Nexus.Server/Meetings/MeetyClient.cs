@@ -18,6 +18,22 @@ public sealed record MeetingAnswer(string? Link, CallFailure? Failure);
 /// <param name="CheckedAt">When Nexus asked.</param>
 public sealed record MeetyState(bool Reachable, bool? IntegrationApi, string? Version, DateTimeOffset CheckedAt);
 
+/// <summary>What Meety says about a meeting that it has created.</summary>
+public enum MeetingPresence
+{
+    /// <summary>Meety says nothing at all at the moment.</summary>
+    NoAnswer,
+
+    /// <summary>Meety does not know this meeting, or cannot tell. That is no sign that it is over.</summary>
+    Unknown,
+
+    /// <summary>It exists. Perhaps nobody is in it.</summary>
+    Running,
+
+    /// <summary>It has ended and does not come back.</summary>
+    Over,
+}
+
 public enum MeetingRequestResult
 {
     Created,
@@ -40,6 +56,7 @@ public sealed partial class MeetyClient : IDisposable
     /// <summary>Slightly longer than Meety itself waits for LiveKit.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
     private static readonly TimeSpan CheckPatience = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan PresencePatience = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan BusyPause = TimeSpan.FromSeconds(2);
     private static readonly MeetingAnswer Unavailable = new(null, CallFailure.Unavailable);
 
@@ -117,13 +134,34 @@ public sealed partial class MeetyClient : IDisposable
         return new MeetyState(true, on, status is HttpStatusCode.OK ? Text(body, "version") : null, _time.GetUtcNow());
     }
 
+    /// <summary>Asks whether a meeting is still running. This does not keep it alive.</summary>
+    /// <param name="link">What Meety called the link to the meeting.</param>
+    /// <param name="cancellationToken">Ends the request.</param>
+    /// <returns>With the reason for the log, which names neither the link nor the key.</returns>
+    public async Task<(MeetingPresence Presence, string Reason)> LookForAsync(string link, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(PresencePatience);
+        (HttpStatusCode? status, string body) = await LookAsync($"/integration/v1/meetings/{MeetingLinks.KeyOf(link)}", limit.Token, _key).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        MeetingPresence presence = (status, status is HttpStatusCode.OK ? Running(body) : null) switch
+        {
+            (_, true) => MeetingPresence.Running,
+            (_, false) => MeetingPresence.Over,
+            (HttpStatusCode.OK or HttpStatusCode.NotFound, _) => MeetingPresence.Unknown,
+            _ => MeetingPresence.NoAnswer,
+        };
+        return (presence, status is { } answered ? $"status {(int)answered}" : "no answer");
+    }
+
     public void Dispose() => _http.Dispose();
 
-    private async Task<(HttpStatusCode? Status, string Body)> LookAsync(string path, CancellationToken cancellationToken)
+    private async Task<(HttpStatusCode? Status, string Body)> LookAsync(string path, CancellationToken cancellationToken, AuthenticationHeaderValue? key = null)
     {
         try
         {
             using HttpRequestMessage request = new(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            request.Headers.Authorization = key;
             using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
         }
@@ -217,19 +255,22 @@ public sealed partial class MeetyClient : IDisposable
     }
 
     /// <summary>One text from the answer. Everything else in it is ignored, as Meety asks.</summary>
-    private static string? Text(string body, string name)
+    private static string? Text(string body, string name) =>
+        Read(body, name, value => value.ValueKind is JsonValueKind.String ? value.GetString() : null);
+
+    private static bool? Running(string body) =>
+        Read<bool?>(body, "running", value => value.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => null });
+
+    private static T? Read<T>(string body, string name, Func<JsonElement, T?> read)
     {
         try
         {
             using JsonDocument document = JsonDocument.Parse(body);
-            return document.RootElement.ValueKind is JsonValueKind.Object
-                && document.RootElement.TryGetProperty(name, out JsonElement value) && value.ValueKind is JsonValueKind.String
-                ? value.GetString()
-                : null;
+            return document.RootElement.ValueKind is JsonValueKind.Object && document.RootElement.TryGetProperty(name, out JsonElement value) ? read(value) : default;
         }
         catch (JsonException)
         {
-            return null;
+            return default;
         }
     }
 

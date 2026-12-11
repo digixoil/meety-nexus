@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Text.Json;
+using Meety.Nexus.Server.Meetings;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using OpenTelemetry.Trace;
@@ -28,6 +29,7 @@ public sealed class LeakTests(PostgresServer postgres)
         {
             ["Meety's key"] = FakeMeety.Key,
             ["the link"] = "conference/meeting-",
+            ["the question about the meeting"] = "meetings/meeting-",
             ["the password"] = AdminPage.Password,
             ["the new password"] = NewPassword,
             ["a wrong password"] = WrongPassword,
@@ -40,6 +42,7 @@ public sealed class LeakTests(PostgresServer postgres)
         {
             meety.Configure(builder);
             builder.Logging.AddProvider(new LogCollector(logs));
+            builder.Services.AddSingleton(new WatchTimes { Between = TimeSpan.FromMilliseconds(100) });
             builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddInMemoryExporter(spans));
         }, ["--OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:9", "--OTEL_EXPORTER_OTLP_TIMEOUT=200"]))
         {
@@ -83,6 +86,8 @@ public sealed class LeakTests(PostgresServer postgres)
             }
 
             Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(call, "join")).Status);
+            meety.AnswerQuestion = FakeMeety.Problem(404, "urn:meety:conference-not-found");
+            await server.UntilAsync(() => logs.Any(line => line.Contains("whether a meeting is still running", StringComparison.Ordinal)));
             Assert.Equal(HttpStatusCode.NotFound, (await scene.Carol.ActAsync(call, "join")).Status);
 
             // What administrators see, while the call has a link.

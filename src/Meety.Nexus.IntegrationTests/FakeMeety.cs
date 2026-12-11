@@ -21,8 +21,11 @@ internal sealed class FakeMeety : IAsyncDisposable
 
     private FakeMeety(WebApplication app) => _app = app;
 
-    /// <summary>Method, path, authorization and body of every request.</summary>
+    /// <summary>Method, path, authorization and body of every request, except questions about a meeting.</summary>
     public ConcurrentQueue<string> Requests { get; } = [];
+
+    /// <summary>The questions whether a meeting is still running.</summary>
+    public ConcurrentQueue<string> Questions { get; } = [];
 
     public string ApiUrl => _app.Urls.Single();
 
@@ -30,6 +33,9 @@ internal sealed class FakeMeety : IAsyncDisposable
 
     /// <summary>Runs instead of creating a meeting.</summary>
     public Func<HttpContext, Task>? Answer { get; set; }
+
+    /// <summary>Answers the questions. Without it, every meeting is running.</summary>
+    public Func<HttpContext, Task>? AnswerQuestion { get; set; }
 
     /// <param name="address">That of one that has gone, to come back in its place.</param>
     public static async Task<FakeMeety> StartAsync(string address = "http://127.0.0.1:0")
@@ -74,6 +80,9 @@ internal sealed class FakeMeety : IAsyncDisposable
         await context.Response.WriteAsJsonAsync(new { key = url?.Split('/')[^1], url, testMeeting = false, somethingNew = new { a = 1 } });
     };
 
+    public static Func<HttpContext, Task> Running(bool running) => context =>
+        context.Response.WriteAsJsonAsync(new { running, participants = running ? 1 : 0, somethingNew = new { a = 1 } });
+
     public Task CreateAsync(HttpContext context) => Created($"{PublicUrl}/conference/meeting-{Interlocked.Increment(ref _created)}")(context);
 
     public async ValueTask DisposeAsync()
@@ -85,7 +94,14 @@ internal sealed class FakeMeety : IAsyncDisposable
     private async Task HandleAsync(HttpContext context)
     {
         using StreamReader body = new(context.Request.Body);
-        Requests.Enqueue($"{context.Request.Method} {context.Request.Path}{context.Request.QueryString} {context.Request.Headers.Authorization} [{await body.ReadToEndAsync()}]");
+        bool question = HttpMethods.IsGet(context.Request.Method) && context.Request.Path.StartsWithSegments("/integration/v1/meetings", StringComparison.Ordinal);
+        (question ? Questions : Requests).Enqueue($"{context.Request.Method} {context.Request.Path}{context.Request.QueryString} {context.Request.Headers.Authorization} [{await body.ReadToEndAsync()}]");
+        if (question)
+        {
+            await (AnswerQuestion ?? Running(true))(context);
+            return;
+        }
+
         int now = Interlocked.Increment(ref _atOnce);
         int most;
         while (now > (most = Volatile.Read(ref _mostAtOnce)))

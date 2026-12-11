@@ -59,7 +59,8 @@ If no tab opens, press **Open meeting**:
 
 **When you have finished,** leave the meeting, and press **Hang up** in Nexus.
 Until then you are "in a call", and others cannot call you. If you forget it,
-Nexus does it after 2 hours.
+Nexus ends the call soon after both of you have left the meeting, usually within
+two minutes.
 
 ## When somebody calls you
 

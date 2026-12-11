@@ -218,6 +218,25 @@ public sealed partial class CallService(
     internal Task EndUnreadableAsync(Guid callId, CancellationToken cancellationToken) =>
         ChangeAsync(callId, (call, progress, now) => CallRules.Apply(progress, CallAction.HangUp, CallRole.Caller, Guid.Empty, now, options.Value), cancellationToken);
 
+    /// <summary>Calls with a meeting, and their encrypted links. Not those that have just got it.</summary>
+    internal Task<List<(Guid Call, string ProtectedLink)>> WithMeetingAsync(TimeSpan atLeast, CancellationToken cancellationToken)
+    {
+        DateTimeOffset before = time.GetUtcNow() - atLeast;
+        return ReadAsync(
+            async database => (await database.Calls
+                .Where(call => call.State == CallState.Ready && call.MeetingLink != null && call.ChangedAt <= before)
+                .OrderBy(call => call.ChangedAt).Select(call => new { call.Id, call.MeetingLink }).ToListAsync(cancellationToken).ConfigureAwait(false))
+                .ConvertAll(call => (call.Id, call.MeetingLink!)),
+            cancellationToken);
+    }
+
+    /// <summary>The meeting is over, so the call is too, as if somebody had hung up.</summary>
+    /// <param name="ownership">The one under which Meety was asked.</param>
+    /// <param name="callId">The call. Each has one meeting only.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    internal Task MeetingOverAsync(Ownership ownership, Guid callId, CancellationToken cancellationToken) =>
+        ChangeAsync(callId, (_, progress, now) => CallRules.Apply(progress, CallAction.HangUp, CallRole.Caller, Guid.Empty, now, options.Value), cancellationToken, ownership);
+
     /// <summary>For somebody who may not call any more: ends their call as if they had cancelled, declined or
     /// hung up, and does the rest in the same change.</summary>
     /// <param name="user">Is locked, and so is the other person.</param>

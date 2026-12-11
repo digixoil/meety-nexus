@@ -39,9 +39,9 @@ flowchart LR
 | A stolen copy of the database | It has only hashes of codes, tokens and passwords, and links to present meetings are encrypted. The key for them is in the same database, so it protects the links only when the links alone are copied |
 | Other web pages | The cookie cannot be read by scripts, and changes are accepted only from Nexus' own address. The pages load nothing from elsewhere and cannot be put into a frame |
 | Users who want more | Nexus Admin has its own port, accounts and cookies. At the address for users the administration does not exist |
-| Guessed passwords of administrators | At least 12 characters, few attempts, the port closed to the outside, and the password again before something dangerous |
+| Guessed passwords of administrators | At least 12 characters, few attempts, the port closed to the outside, and the password again before something dangerous, such as creating a code for a user |
 | Administrators who deny something | Every change leaves an audit record in the same step. Without a record, nothing changes |
-| Meety's links in wrong hands | They go only to the two devices of a call, appear in no log, and are deleted when the call ends |
+| Meety's links in wrong hands | They go only to the two devices of a call, appear in no log of Nexus, and are deleted when the call ends. Nexus asks Meety with the key of the meeting in the address, so let no proxy between them write addresses to a log |
 | A hole in Nexus | The container runs without root, without additional rights and with a read-only file system. The database is in a network without a way out |
 
 Nexus gives up camera and microphone for its own pages. Only Meety uses them.
@@ -66,7 +66,7 @@ After something has happened: [After an incident](operations.md#after-an-inciden
 ## What Nexus does not protect from
 
 - **Whoever controls the server** can read the database and change Nexus.
-- **Administrators** can create a code for every user and sign in with it as that user. The audit records
+- **Administrators** can create a code for every user, after entering their password, and sign in with it as that user. The audit records
   say who created a code for whom, and the user sees the new device in their list. An administrator also sees who is
   in a call with whom at the moment, but not what they say.
 - **A hole in Traefik** of this installation: it reads the socket of Docker, and whoever controls that

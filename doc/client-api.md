@@ -226,6 +226,9 @@ sequenceDiagram
     Note over A,B: The call is over. The meeting goes on until both have left it
 ```
 
+If nobody hangs up, the call ends by itself when the meeting is over. That can be some minutes after both have left
+it, so a client should still offer to hang up.
+
 ## States of a call
 
 ```mermaid
@@ -244,7 +247,7 @@ stateDiagram-v2
     ringing --> cancelled: cancel
     provisioning --> cancelled: cancel, hang up
     provisioning --> failed: no meeting, or 30 s
-    ready --> ended: hang up, or 2 h
+    ready --> ended: hang up, meeting over, or 2 h
 ```
 
 | State | Show the caller | Show the recipient | Over |

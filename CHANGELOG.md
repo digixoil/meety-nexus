@@ -51,6 +51,10 @@ All notable changes are recorded here. The format follows
   integration API stays compatible.
 - A meeting from Meety for every accepted call. The two devices get its link,
   which is checked and stored encrypted.
+- A call ends by itself when its meeting is over, so nobody stays "in a call" after
+  forgetting to hang up.
+- Nexus Admin asks for the password again before something dangerous, such as
+  deleting a user or creating a code for one.
 - Event stream that tells clients when a call has changed. The web client
   reconnects by itself.
 - Logs, traces and metrics with OpenTelemetry. Off unless a receiver is set.

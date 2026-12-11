@@ -89,7 +89,7 @@ signs any of them out, also the present one ([requests](client-api.md#account-an
 
 - **Removed means out at once.** The change deletes the device and the unused code of the user while the user is locked. Every other change checks the device again under the same lock. So whatever a removed device was doing has either happened completely before, or is refused. Then its streams are closed, also one that opens at the same moment.
 - **A removed device cannot come back** with a code that it created before. Devices that were added earlier stay; the user checks the list.
-- **A call goes on** if its device is removed. That device gets no link to the meeting any more. The user can hang up with another device; otherwise the call ends at its deadline.
+- **A call goes on** if its device is removed. That device gets no link to the meeting any more. The user can hang up with another device; otherwise the call ends with its meeting, or at its deadline.
 - **The link `/#code=…`** only fills in the code. It is used when the person presses "Sign in". The part after `#` is not sent to servers.
 - **The last contact** is written at most once an hour for each device, so it can be a little older than the truth. An open stream counts as contact.
 
@@ -184,7 +184,7 @@ stateDiagram-v2
     connecting --> unavailable: 20 s
     ringing --> missed: 45 s
     provisioning --> failed: no meeting, or 30 s
-    ready --> ended: hang up, or 2 h
+    ready --> ended: hang up, meeting over, or 2 h
 ```
 
 The recipient can also decline until the call is accepted (`declined`). The
@@ -273,6 +273,25 @@ calls that are `ready` end; nobody is signed out.
 
 `noFreeMeeting` and `unavailable` are values of `failure` in the answers about
 a call.
+
+**When the meeting is over, so is the call.** People forget to hang up, and would
+stay "in a call". So Nexus asks Meety about the meeting of every `ready` call,
+every 30 seconds, one after the other:
+
+```mermaid
+flowchart LR
+    Q["GET /integration/v1/meetings/{key}"] --> A{Answer}
+    A -- "running: true" --> K[The call goes on]
+    A -- "running: false" --> E["The call ends: ended"]
+    A -- "Anything else, or none" --> K
+    K -- "after 30 s" --> Q
+    K -- "after 2 h" --> E
+```
+
+- **Only a clear answer ends a call.** If Meety is away, busy, or does not know the meeting, people may well be talking. Nexus writes one warning and asks again.
+- **Meety decides when a meeting is over:** in the installation of this repository one minute after the last person has left, or 5 minutes after it was created if nobody came. Asking does not keep a meeting alive.
+- **Hanging up stays the quick way,** and the only one that ends the call while somebody is still in the meeting.
+- **The key of the meeting is in the address of this request.** Nexus writes it to no log and no trace. A proxy between Nexus and Meety could.
 
 ## Events
 

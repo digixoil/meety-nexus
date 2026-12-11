@@ -26,6 +26,13 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         Assert.Equal(("ready", null), (state, failure));
         Assert.Matches($"^{MeetyServer.PublicUrl}/conference/[A-Za-z0-9_-]{{22}}\\?launch=[^&#]+$", link); // with the way to open it
 
+        // Nobody has joined yet, but the meeting exists. One that does not exist has ended.
+        await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync(), configure: builder => meety.Configure(builder));
+        MeetyClient client = server.Services.GetRequiredService<MeetyClient>();
+        Assert.Equal(MeetingPresence.Running, (await client.LookForAsync(link!, Cancelled)).Presence);
+        Assert.Equal(MeetingPresence.Over, (await client.LookForAsync($"{MeetyServer.PublicUrl}/conference/AAAAAAAAAAAAAAAAAAAAAA", Cancelled)).Presence);
+        Assert.Equal((MeetingPresence.Unknown, "status 404"), await client.LookForAsync($"{MeetyServer.PublicUrl}/conference/no-key", Cancelled));
+
         Assert.Equal(("failed", "noFreeMeeting", null), await CallAsync());
     }
 
@@ -41,6 +48,10 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         string request = create.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
         JsonElement options = description.GetProperty("components").GetProperty("schemas").GetProperty(request.Split('/')[^1]).GetProperty("properties");
         Assert.All((string[])["camera", "microphone", "joinDirectly"], option => Assert.True(options.TryGetProperty(option, out _), option));
+
+        JsonElement status = description.GetProperty("paths").GetProperty("/integration/v1/meetings/{key}").GetProperty("get").GetProperty("responses");
+        Assert.Contains("running", status.GetProperty("200").ToString() + description.GetProperty("components").GetProperty("schemas"), StringComparison.Ordinal);
+        Assert.True(status.TryGetProperty("503", out _));
 
         // This Meety is never busy and always has its LiveKit, so only the description can say these.
         JsonElement unavailable = create.GetProperty("responses").GetProperty("503");
