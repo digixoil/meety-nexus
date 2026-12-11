@@ -188,6 +188,23 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.ToTable("devices", (string)null);
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.DirectoryEntry", b =>
+                {
+                    b.Property<Guid>("OwnerId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("owner_id");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("OwnerId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("directory", (string)null);
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.EnrolmentCode", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -421,6 +438,21 @@ namespace Meety.Nexus.Server.Storage.Migrations
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Device", b =>
                 {
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.DirectoryEntry", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")

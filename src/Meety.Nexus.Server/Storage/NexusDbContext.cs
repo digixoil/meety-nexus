@@ -18,6 +18,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<EnrolmentCode> Codes => Set<EnrolmentCode>();
 
+    public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
+
     public DbSet<UserSetting> UserSettings => Set<UserSetting>();
 
     public DbSet<Call> Calls => Set<Call>();
@@ -58,6 +60,14 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             setting.Property(row => row.Key).HasMaxLength(UserSetting.MaxKeyLength);
             setting.Property(row => row.Value).HasMaxLength(UserSetting.MaxValueLength);
             setting.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DirectoryEntry>(entry =>
+        {
+            entry.ToTable("directory");
+            entry.HasKey(row => new { row.OwnerId, row.UserId });
+            entry.HasOne<User>().WithMany().HasForeignKey(row => row.OwnerId).OnDelete(DeleteBehavior.Cascade);
+            entry.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Device>(device =>

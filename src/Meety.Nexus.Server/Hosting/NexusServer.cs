@@ -118,6 +118,7 @@ public static partial class NexusServer
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
         builder.Services.AddSingleton<AccountService>();
         builder.Services.AddSingleton<DeviceService>();
+        builder.Services.AddSingleton<DirectoryService>();
         builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton(new EventTimes());
         builder.Services.AddSingleton<Subscriptions>();

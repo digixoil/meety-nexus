@@ -7,6 +7,7 @@ export {
   isOver,
   type Call,
   type CallType,
+  type Contact,
   type NewCode,
   type OwnDevice,
   type PastCall,

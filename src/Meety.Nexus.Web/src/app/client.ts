@@ -7,6 +7,7 @@ import {
   type Call,
   type CallAction,
   type CallType,
+  type Contact,
   type OwnDevice,
   type Person,
 } from '../protocol';
@@ -32,6 +33,8 @@ export interface ClientState {
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
   history: HistoryState;
+  /** The personal directory, by name. `null` until it is known; see `watchContacts`. */
+  contacts: readonly Contact[] | null;
   /** The newest first. `null` until they are known; see `watchDevices`. */
   devices: readonly OwnDevice[] | null;
   /** How incoming calls ring. `null` until it is known. */
@@ -54,6 +57,7 @@ const nobody: ClientState = {
   doubtful: false,
   link: null,
   history: noHistory,
+  contacts: null,
   devices: null,
   ringing: null,
   silenced: null,
@@ -76,6 +80,7 @@ export class Client {
   readonly #history: History;
   /** The user's revision for which the history was fetched. */
   #historyRevision: number | null = null;
+  readonly #contacts: Watched<Contact[]>;
   readonly #devices: Watched<OwnDevice[]>;
   readonly #settings: Settings;
   readonly #ringer: Ringer;
@@ -86,6 +91,11 @@ export class Client {
     this.#random = random;
     this.#history = new History(api, platform, random, (history) =>
       this.#update({ history }, this.#life.signal),
+    );
+    this.#contacts = new Watched(
+      (signal) => api.directory(signal),
+      random,
+      (contacts) => this.#update({ contacts }, this.#life.signal),
     );
     this.#devices = new Watched(
       (signal) => api.devices(signal),
@@ -190,6 +200,13 @@ export class Client {
     this.#platform.forgetCode();
     this.#update({ offeredCode: null }, this.#life.signal);
   };
+
+  /** Keeps the personal directory up to date until the returned function is called. */
+  watchContacts = () => this.#contacts.watch();
+
+  addContact = (userId: string) => this.#api.addToDirectory(userId);
+
+  removeContact = (userId: string) => this.#api.removeFromDirectory(userId);
 
   /** Of the own user. Keeps the list up to date until the returned function is called. */
   watchDevices = () => this.#devices.watch();
@@ -343,6 +360,7 @@ export class Client {
     this.#slept &&= !upToDate;
     this.#update({ connected: connection === 'connected', call, link }, signal);
     this.#settings.follow(connection === 'connected' ? settingsVersion : null);
+    this.#contacts.follow(connection === 'connected' ? revision : null);
     this.#devices.follow(connection === 'connected' ? revision : null);
     this.#doubt();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
@@ -403,6 +421,7 @@ export class Client {
     this.#slept = false;
     this.#historyRevision = null;
     this.#history.forget();
+    this.#contacts.forget();
     this.#devices.forget();
     this.#settings.forget();
     this.#ringer.stop();

@@ -14,9 +14,7 @@ test('A lost connection: shown, then the truth, and nothing rings for too long',
   expect(codes, 'NEXUS_E2E_CONNECTION_CODES').toHaveLength(2);
   const train = await network();
   const friend = await signedIn(browser, codes[0] ?? '');
-  const traveller = await signedIn(browser, codes[1] ?? '', {
-    proxy: { server: train.address },
-  });
+  const traveller = await signedIn(browser, codes[1] ?? '', { proxy: { server: train.address } });
   const connected = traveller.getByText('Connected', { exact: true });
   const lost = traveller.getByText('Not connected. You cannot be called.');
   // Longer than a page waits in silence, so this network passes everything on.

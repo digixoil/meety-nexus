@@ -2,10 +2,7 @@ import { expect, type Browser, type BrowserContextOptions, type Page } from '@pl
 
 export const nexusUrl = process.env.NEXUS_E2E_URL ?? '';
 
-export type Watched = Window & {
-  deviceRequests?: number;
-  tones?: Set<AudioBufferSourceNode>;
-};
+export type Watched = Window & { deviceRequests?: number; tones?: Set<AudioBufferSourceNode> };
 
 /** A person in a browser of their own. */
 export async function signedIn(browser: Browser, code: string, options?: BrowserContextOptions) {

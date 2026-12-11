@@ -17,7 +17,7 @@ public sealed class User
 
     public bool Disabled { get; set; }
 
-    /// <summary>Grows with every change to the calls, settings or devices of this user.</summary>
+    /// <summary>Grows with every change to the calls, settings, devices or directory of this user.</summary>
     public long Revision { get; set; }
 
     public long SettingsVersion { get; set; }

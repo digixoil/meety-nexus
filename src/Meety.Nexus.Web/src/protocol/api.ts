@@ -1,5 +1,6 @@
 import type {
   DevicesAnswer,
+  DirectoryAnswer,
   EnrolRequest,
   JoinAnswer,
   OneCallAnswer,
@@ -13,6 +14,7 @@ import type {
   Call,
   CallAction,
   CallData,
+  Contact,
   HistoryPage,
   NewCode,
   OwnDevice,
@@ -102,6 +104,19 @@ export class Api {
   async search(text: string, signal?: AbortSignal): Promise<Person[]> {
     const path = `/users?search=${encodeURIComponent(text)}`;
     return ((await this.#json('GET', path, { signal })).body as UsersAnswer).users;
+  }
+
+  /** The personal directory, by name. */
+  async directory(signal?: AbortSignal): Promise<Contact[]> {
+    return ((await this.#json('GET', '/directory', { signal })).body as DirectoryAnswer).users;
+  }
+
+  async addToDirectory(userId: string): Promise<void> {
+    await this.#json('PUT', `/directory/${encodeURIComponent(userId)}`, {});
+  }
+
+  async removeFromDirectory(userId: string): Promise<void> {
+    await this.#json('DELETE', `/directory/${encodeURIComponent(userId)}`, {});
   }
 
   /** Keys and values that clients keep for the user. Ignore those you do not know. */

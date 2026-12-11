@@ -5,6 +5,7 @@ export type {
   CallRole,
   CallState,
   CallType,
+  ContactAnswer as Contact,
   DeviceAnswer,
   HistoryAnswer as HistoryPage,
   OwnCodeAnswer as NewCode,

@@ -150,6 +150,10 @@ button:disabled {
   gap: 0.5rem;
 }
 
+.star {
+  padding-inline: 0.6rem;
+}
+
 .people span {
   flex: 1;
   overflow-wrap: anywhere;

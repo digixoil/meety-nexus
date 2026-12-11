@@ -374,3 +374,34 @@ test('the page that becomes the meeting does not ask for sound', async () => {
   expect(screen.getByText('Starting the call…')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Turn on sound' })).toBeNull();
 });
+
+test('people are marked to find them again, and called from the list', async () => {
+  open();
+  server.contacts = [
+    { ...bob, id: 'b', displayName: 'Bob', canCall: true },
+    { id: 'c', loginName: 'carol', displayName: 'Carol', canCall: false },
+  ];
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  expect(screen.getByRole('button', { name: 'Audio call to Bob' })).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Audio call to Carol' })).toBeNull(); // Disabled.
+
+  await press('Bob in my list');
+  server.contacts = [];
+  await answer(null, 204);
+  await news(2, null);
+  expect(screen.getByText('Mark people with ☆ to see them here.')).toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('Find people'), { target: { value: 'bob' } });
+  await wait(1000);
+  await answer({ users: [{ ...bob, id: 'b' }] });
+  const star = screen.getByRole('button', { name: 'Bob in my list' });
+  expect(star).toHaveAttribute('aria-pressed', 'false');
+  await press('Bob in my list');
+  expect(server.requests[0]?.path).toBe('/directory/b');
+  server.contacts = [{ ...bob, id: 'b', canCall: true }];
+  await answer(null, 204);
+  await news(3, null);
+  expect(star).toHaveAttribute('aria-pressed', 'true');
+});

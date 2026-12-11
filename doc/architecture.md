@@ -19,7 +19,7 @@ that it uses only what it may.
 
 | Folder | Responsible for |
 |---|---|
-| `Accounts` | Users, devices, one-time codes, search, settings of users |
+| `Accounts` | Users, devices, one-time codes, search, personal directory, settings of users |
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Events` | Open event streams of the devices |
@@ -88,6 +88,14 @@ signs any of them out, also the present one.
 - **The link `/#code=…`** only fills in the code. It is used when the person presses "Sign in". The part after `#` is not sent to servers.
 - **The last contact** is written at most once an hour for each device, so it can be a little older than the truth. An open stream counts as contact.
 - After the last device has signed out, only the operator can let the user back in.
+
+### Personal directory
+
+Each user keeps a list of people to find them again quickly. `GET
+/api/v1/directory` returns it by name, `PUT` and `DELETE
+/api/v1/directory/{userId}` change it. Nobody else can see it, and being in it
+gives no rights: everybody can search for everybody. Somebody who was disabled
+stays in the list with `canCall: false`; somebody who was deleted disappears.
 
 ## Calls
 

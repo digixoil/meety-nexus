@@ -478,6 +478,161 @@
         ]
       }
     },
+    "/api/v1/directory": {
+      "get": {
+        "tags": [
+          "DirectoryEndpoints"
+        ],
+        "summary": "The personal directory of the own user",
+        "description": "Nobody else can see it, and being in it gives no rights.",
+        "operationId": "Directory",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DirectoryAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/directory/{id}": {
+      "put": {
+        "tags": [
+          "DirectoryEndpoints"
+        ],
+        "summary": "Add a user to the personal directory",
+        "operationId": "AddToDirectory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "DirectoryEndpoints"
+        ],
+        "summary": "Remove a user from the personal directory",
+        "operationId": "RemoveFromDirectory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/settings": {
       "get": {
         "tags": [
@@ -1701,6 +1856,34 @@
         ],
         "type": "string"
       },
+      "ContactAnswer": {
+        "required": [
+          "id",
+          "loginName",
+          "displayName",
+          "canCall"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "To call the person.",
+            "format": "uuid"
+          },
+          "loginName": {
+            "type": "string",
+            "description": "Unique."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "For people to read."
+          },
+          "canCall": {
+            "type": "boolean",
+            "description": "The person has not been disabled."
+          }
+        }
+      },
       "DeviceAnswer": {
         "required": [
           "id",
@@ -1729,6 +1912,21 @@
               "$ref": "#/components/schemas/OwnDeviceAnswer"
             },
             "description": "The newest first."
+          }
+        }
+      },
+      "DirectoryAnswer": {
+        "required": [
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContactAnswer"
+            },
+            "description": "By name."
           }
         }
       },
@@ -2252,6 +2450,9 @@
     },
     {
       "name": "DeviceEndpoints"
+    },
+    {
+      "name": "DirectoryEndpoints"
     },
     {
       "name": "SettingsEndpoints"

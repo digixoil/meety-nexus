@@ -17,6 +17,7 @@ export function App({ client }: { client: Client }) {
     doubtful,
     link,
     history,
+    contacts,
     devices,
     ringing,
     silenced,
@@ -75,7 +76,7 @@ export function App({ client }: { client: Client }) {
           )}
           {!becomesMeeting && (!call || isOver(call)) && (
             <>
-              <People client={client} connected={connected} />
+              <People client={client} contacts={contacts} connected={connected} />
               <History client={client} history={history} connected={connected} />
               {ringing && (
                 <RingingSettings client={client} ringing={ringing} connected={connected} />

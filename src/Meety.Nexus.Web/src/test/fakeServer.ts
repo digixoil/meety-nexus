@@ -1,4 +1,4 @@
-import type { CallData, CallState, HistoryPage, PastCall } from '../protocol';
+import type { CallData, CallState, Contact, HistoryPage, PastCall } from '../protocol';
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
 export class FakeServer {
@@ -16,6 +16,7 @@ export class FakeServer {
   /** Answered at once, because the history is fetched beside everything else. `null`: not now. */
   history: HistoryPage | Promise<HistoryPage> | null = page(1, []);
   histories: string[] = [];
+  contacts: Contact[] = [];
   /** Answered at once, too. */
   settings = { version: 0, settings: {} as Record<string, string> };
 
@@ -43,6 +44,9 @@ export class FakeServer {
       return Promise.resolve(this.history ?? {}).then(
         (answer) => new Response(JSON.stringify(answer), { status }),
       );
+    }
+    if (init?.method === 'GET' && path === '/directory') {
+      return Promise.resolve(new Response(JSON.stringify({ users: this.contacts })));
     }
     if (init?.method === 'GET' && path === '/settings') {
       return Promise.resolve(new Response(JSON.stringify(this.settings)));

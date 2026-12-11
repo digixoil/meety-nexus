@@ -51,6 +51,17 @@ export type CallState =
 
 export type CallType = 'audio' | 'video';
 
+export interface ContactAnswer {
+  /** To call the person. */
+  id: string;
+  /** Unique. */
+  loginName: string;
+  /** For people to read. */
+  displayName: string;
+  /** The person has not been disabled. */
+  canCall: boolean;
+}
+
 export interface DeviceAnswer {
   id: string;
   name: string;
@@ -59,6 +70,11 @@ export interface DeviceAnswer {
 export interface DevicesAnswer {
   /** The newest first. */
   devices: OwnDeviceAnswer[];
+}
+
+export interface DirectoryAnswer {
+  /** By name. */
+  users: ContactAnswer[];
 }
 
 export interface EnrolRequest {
