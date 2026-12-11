@@ -13,7 +13,8 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
 {
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
-    /// <summary>The server does not look at its connection during the test.</summary>
+    /// <summary>The server does not look at its connection during the test. Background work has to be off as
+    /// well, because every refused change makes it look.</summary>
     private static readonly DatabaseOwnerTimes NeverChecks = RunningServer.ShortTimes with { Check = TimeSpan.FromHours(1) };
 
     [Fact]
@@ -106,7 +107,7 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
     public async Task Takeover_OldServerHasNotNoticed_CannotChangeAnythingAnymore()
     {
         string connection = await postgres.CreateDatabaseAsync();
-        await using RunningServer old = await RunningServer.StartReadyAsync(connection, NeverChecks);
+        await using RunningServer old = await RunningServer.StartReadyAsync(connection, NeverChecks, RunningServer.WithoutBackgroundWork);
         Guid alice = await ChangesTests.AddUserAsync(old, "alice");
         await FreeLockAsync(connection);
         await using RunningServer next = await RunningServer.StartReadyAsync(connection);
@@ -127,7 +128,7 @@ public sealed class DatabaseOwnerTests(PostgresServer postgres)
     public async Task Takeover_WaitsForAChangeThatIsStillRunning()
     {
         string connection = await postgres.CreateDatabaseAsync();
-        await using RunningServer old = await RunningServer.StartReadyAsync(connection, NeverChecks);
+        await using RunningServer old = await RunningServer.StartReadyAsync(connection, NeverChecks, RunningServer.WithoutBackgroundWork);
         Guid alice = await ChangesTests.AddUserAsync(old, "alice");
         TaskCompletionSource running = new();
         TaskCompletionSource release = new();
