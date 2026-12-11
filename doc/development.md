@@ -235,6 +235,9 @@ restore, the steps after an incident, a database on another server, and the [exa
 client](api/example-client.py). Run it after changing the Dockerfile or
 `deploy/compose`, and before a release.
 
+`ci/scan-image.sh IMAGE` looks for known security holes in a finished image. It
+is prepared, but not part of any pipeline yet.
+
 The versions of PostgreSQL, Meety, LiveKit, .NET and Node.js are in several
 files; `ci/gates.sh` checks that they agree.
 
