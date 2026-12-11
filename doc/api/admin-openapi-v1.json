@@ -904,7 +904,7 @@
           "UserEndpoints"
         ],
         "summary": "Create a one-time code for a user",
-        "description": "An earlier code that was not used stops working.",
+        "description": "An earlier code that was not used stops working. Needs a confirmation.",
         "operationId": "CreateUserCode",
         "parameters": [
           {
@@ -944,6 +944,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/CodeAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }

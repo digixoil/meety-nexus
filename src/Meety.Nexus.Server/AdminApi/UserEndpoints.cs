@@ -53,8 +53,8 @@ public static class UserEndpoints
             .WithDescription("Ends the present call. The calls of other people stay in their history, without a name. Needs a confirmation.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status403Forbidden);
         user.MapPost("/code", CreateCodeAsync).WithName("CreateUserCode").WithSummary("Create a one-time code for a user")
-            .WithDescription("An earlier code that was not used stops working.")
-            .Produces<CodeAnswer>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status409Conflict);
+            .WithDescription("An earlier code that was not used stops working. Needs a confirmation.")
+            .Produces<CodeAnswer>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status403Forbidden).ProducesProblem(StatusCodes.Status409Conflict);
         user.MapDelete("/code", WithdrawCodeAsync).WithName("WithdrawUserCode").WithSummary("Withdraw the unused code of a user")
             .Produces(StatusCodes.Status204NoContent);
         user.MapGet("/devices", DevicesAsync).WithName("UserDevices").WithSummary("The devices of a user").Produces<UserDevicesAnswer>();

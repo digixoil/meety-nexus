@@ -61,7 +61,8 @@ If somebody has lost their password: `./nexus admin reset <name>`.
 
    <img src="images/admin-users.png" width="640" alt="The list of users, and creating a new one">
 
-2. Press **Create code**.
+2. Press **Create code**. If you have not entered your password in the last 10 minutes, Nexus Admin asks for it:
+   whoever has a code can sign in as this user.
 
    <img src="images/admin-code.png" width="640" alt="A one-time code for a user">
 

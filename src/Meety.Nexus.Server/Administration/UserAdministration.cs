@@ -148,7 +148,8 @@ public sealed class UserAdministration(
         }, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Makes a new code. An earlier one that was not used stops working.</summary>
+    /// <summary>Makes a new code. An earlier one that was not used stops working. Whoever has a code becomes this
+    /// user, so an administrator has to have entered the password recently.</summary>
     public async Task<(AdministrationOutcome Outcome, NewCode? Code)> CreateCodeAsync(Actor actor, Guid id, TimeSpan validity, CancellationToken cancellationToken)
     {
         (string code, byte[] hash) = Secrets.NewCodeWithHash();
@@ -161,7 +162,7 @@ public sealed class UserAdministration(
                 return (disabled is null ? AdministrationOutcome.UnknownUser : AdministrationOutcome.UserDisabled, null);
             }
 
-            await change.RecordAsync(actor, AuditAction.CreateCode, id).ConfigureAwait(false);
+            await change.RecordAsync(actor, AuditAction.CreateCode, id, dangerous: true).ConfigureAwait(false);
             return (AdministrationOutcome.Done, await change.ReplaceCodeAsync(id, code, hash, validity).ConfigureAwait(false));
         }, cancellationToken).ConfigureAwait(false);
     }

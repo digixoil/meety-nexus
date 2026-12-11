@@ -131,12 +131,14 @@ public sealed class AdministratorTests(PostgresServer postgres)
 
         _clock.Forward(TimeSpan.FromMinutes(10));
         Assert.Equal((HttpStatusCode.Forbidden, Problems.ConfirmationRequired), Short(await page.SendAsync(HttpMethod.Delete, $"users/{user}")));
+        Assert.Equal((HttpStatusCode.Forbidden, Problems.ConfirmationRequired), Short(await page.SendAsync(HttpMethod.Post, $"users/{user}/code")));
         Assert.Equal((HttpStatusCode.Forbidden, Problems.ConfirmationRequired), Short(await page.SendAsync(HttpMethod.Put, "me/password", new { password = "another long one" })));
         Assert.Equal(HttpStatusCode.OK, (await page.GetAsync($"users/{user}")).Status);
         Assert.Equal((HttpStatusCode.BadRequest, Problems.WrongPassword), Short(await page.SendAsync(HttpMethod.Post, "session/confirmation", new { password = "wrong" })));
         Assert.Equal(HttpStatusCode.Forbidden, (await page.SendAsync(HttpMethod.Delete, $"users/{user}")).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await page.SendAsync(HttpMethod.Post, "session/confirmation", new { password = AdminPage.Password })).Status);
 
+        Assert.Equal(HttpStatusCode.Created, (await page.SendAsync(HttpMethod.Post, $"users/{user}/code")).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await page.SendAsync(HttpMethod.Delete, $"users/{user}")).Status);
         Assert.Equal(HttpStatusCode.NoContent, (await page.SendAsync(HttpMethod.Put, "me/password", new { password = "another long one" })).Status);
         Assert.Equal(HttpStatusCode.OK, (await page.GetAsync("session")).Status);

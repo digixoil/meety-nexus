@@ -124,7 +124,7 @@ are allowed for each address, and 20 for each name.
 | `GET /users/{id}` | → the user | `user-not-found` |
 | `PATCH /users/{id}` | Any of `loginName`, `displayName`, `disabled` → the user | `invalid-name`, `login-name-taken`, `user-not-found` |
 | `DELETE /users/{id}` | → `204` | `confirmation-required`, `user-not-found` |
-| `POST /users/{id}/code` | → `201` `code`, `url`, `expiresAt` | `user-disabled`, `user-not-found` |
+| `POST /users/{id}/code` | → `201` `code`, `url`, `expiresAt` | `confirmation-required`, `user-disabled`, `user-not-found` |
 | `DELETE /users/{id}/code` | → `204`. The unused code stops working | `user-not-found` |
 | `GET /users/{id}/devices` | → `devices`: `id`, `name`, `enrolledAt`, `lastContactAt`, `connected` | `user-not-found` |
 | `DELETE /users/{id}/devices` | → `removed`: how many were signed out | `user-not-found` |
