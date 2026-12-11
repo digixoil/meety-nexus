@@ -21,6 +21,12 @@ public static class Secrets
         return $"{plain[..4]}-{plain[4..8]}-{plain[8..]}";
     }
 
+    internal static (string Code, byte[] Hash) NewCodeWithHash()
+    {
+        string code = NewCode();
+        return (code, HashCode(code)!);
+    }
+
     /// <summary>Accepts a code as people type it: any case, with or without hyphens and spaces, and
     /// with the letters that are easily mistaken for digits.</summary>
     /// <returns><c>null</c> if it cannot be a code.</returns>

@@ -76,11 +76,8 @@ public static class DeviceEndpoints
 
     private static async Task<IResult> CreateCodeAsync(AccountService accounts, IOptions<AccountOptions> options, PublicAddress address, HttpContext context)
     {
-        SignedInDevice me = context.Device();
         TimeSpan validity = TimeSpan.FromMinutes(options.Value.OwnCodeMinutes);
-
-        // Without a refusal: somebody who is signed in exists and is not disabled.
-        NewCode code = (await accounts.CreateCodeAsync(me.User.Id, validity, me, context.RequestAborted).ConfigureAwait(false)).Code!;
+        NewCode code = await accounts.CreateCodeAsync(context.Device(), validity, context.RequestAborted).ConfigureAwait(false);
         return TypedResults.Json(new OwnCodeAnswer(code.Code, address.SignInLink(code.Code), (int)validity.TotalSeconds), statusCode: StatusCodes.Status201Created);
     }
 

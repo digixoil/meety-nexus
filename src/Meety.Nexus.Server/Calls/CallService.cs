@@ -204,6 +204,31 @@ public sealed partial class CallService(
     internal Task EndUnreadableAsync(Guid callId, CancellationToken cancellationToken) =>
         ChangeAsync(callId, (call, progress, now) => CallRules.Apply(progress, CallAction.HangUp, CallRole.Caller, Guid.Empty, now, options.Value), cancellationToken);
 
+    /// <summary>For somebody who may not call any more: ends their call as if they had cancelled, declined or
+    /// hung up, and does the rest in the same change.</summary>
+    /// <param name="user">Is locked, and so is the other person.</param>
+    /// <param name="rest">Runs after the end of the call.</param>
+    /// <param name="cancellationToken">Counts until the change begins.</param>
+    internal Task<T> EndingCallOfAsync<T>(Guid user, Func<Change, Task<T>> rest, CancellationToken cancellationToken) =>
+        RunAsync([user], async work =>
+        {
+            if (await CurrentAsync(work, user).ConfigureAwait(false) is { } call)
+            {
+                CallRole role = call.CallerId == user ? CallRole.Caller : CallRole.Recipient;
+                CallAction action = (role, call.State) switch
+                {
+                    (_, CallState.Ready) or (CallRole.Recipient, CallState.Provisioning) => CallAction.HangUp,
+                    (CallRole.Caller, _) => CallAction.Cancel,
+                    _ => CallAction.Decline,
+                };
+                (CallProgress ended, _) = CallRules.Apply(Progress(call), action, role, Guid.Empty, work.Change.Now, options.Value);
+                await SaveAsync(work, call, ended).ConfigureAwait(false);
+            }
+
+            await work.Change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+            return await rest(work.Change).ConfigureAwait(false);
+        }, cancellationToken);
+
     /// <summary>Accepted calls for which nobody has asked Meety yet, oldest first.</summary>
     internal Task<List<Guid>> WithoutMeetingAsync(Guid[] except, int limit, CancellationToken cancellationToken) =>
         ReadAsync(

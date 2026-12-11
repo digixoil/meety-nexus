@@ -37,8 +37,9 @@ public sealed class Change
     /// back with a code that it created before. After the commit their streams are closed.</summary>
     /// <param name="user">Whose devices.</param>
     /// <param name="device">Only this one, or <c>null</c> for all.</param>
+    /// <param name="keepCode">For a device that nobody has removed deliberately.</param>
     /// <returns>How many there were. The code is withdrawn in any case, except if one device is named and is not there.</returns>
-    public async Task<int> SignOutAsync(Guid user, Guid? device)
+    public async Task<int> SignOutAsync(Guid user, Guid? device, bool keepCode = false)
     {
         RequireLocked(user);
         List<Guid> found = await Database.Devices
@@ -49,7 +50,11 @@ public sealed class Change
             return 0;
         }
 
-        await Database.Codes.Where(code => code.UserId == user).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        if (!keepCode)
+        {
+            await Database.Codes.Where(code => code.UserId == user).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+
         await Database.Devices.Where(row => found.Contains(row.Id)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
         _signedOut.UnionWith(found);
         await RaiseRevisionsAsync(user).ConfigureAwait(false);

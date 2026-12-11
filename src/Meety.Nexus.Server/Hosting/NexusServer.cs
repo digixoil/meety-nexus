@@ -1,5 +1,6 @@
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.AdminApi;
+using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
@@ -49,6 +50,7 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<NexusOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AdminOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<AccountOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<DeviceOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<CallOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<MeetyOptions>>().Value;
                 }
@@ -103,6 +105,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<IValidateOptions<AdminOptions>, AdminOptionsValidator>();
         builder.Services.AddOptions<AdminOptions>().Bind(builder.Configuration.GetSection(AdminOptions.SectionName));
         builder.Services.AddOptions<AccountOptions>().Bind(builder.Configuration.GetSection(AccountOptions.SectionName)).ValidateDataAnnotations();
+        builder.Services.AddOptions<DeviceOptions>().Bind(builder.Configuration.GetSection(DeviceOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddOptions<CallOptions>().Bind(builder.Configuration.GetSection(CallOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddSingleton<IValidateOptions<MeetyOptions>, MeetyOptionsValidator>();
         builder.Services.AddOptions<MeetyOptions>().Bind(builder.Configuration.GetSection(MeetyOptions.SectionName));
@@ -124,6 +127,7 @@ public static partial class NexusServer
         builder.Services.AddSingleton<Subscriptions>();
         builder.Services.AddSingleton<INotifier>(provider => provider.GetRequiredService<Subscriptions>());
         builder.Services.AddSingleton<CallService>();
+        builder.Services.AddSingleton<UserAdministration>();
         builder.Services.AddHostedService<DeadlineTimer>();
         builder.Services.AddSingleton<DeviceContacts>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<DeviceContacts>());

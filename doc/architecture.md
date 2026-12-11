@@ -24,6 +24,7 @@ that it uses only what it may.
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
+| `Administration` | What operators do with users, codes and devices |
 | `AdminApi` | Requests of operators, and the commands that send them |
 | `Storage` | Tables, migrations, ownership of the database, changes, and the interface that is told about them |
 | `Hosting` | Start, settings, entrances, errors, exit codes |
@@ -89,6 +90,12 @@ signs any of them out, also the present one.
 - **The last contact** is written at most once an hour for each device, so it can be a little older than the truth. An open stream counts as contact.
 - After the last device has signed out, only the operator can let the user back in.
 
+**Unused devices** stay until somebody removes them. An operator can set a
+number of days (`Nexus:Devices:RemoveAfterUnusedDays`). Then devices without
+contact for so long are signed out, but never one with an open stream, and
+none in the first 24 hours after a start: otherwise a long outage or an old
+backup would sign out everybody.
+
 ### Personal directory
 
 Each user keeps a list of people to find them again quickly. `GET
@@ -96,6 +103,16 @@ Each user keeps a list of people to find them again quickly. `GET
 /api/v1/directory/{userId}` change it. Nobody else can see it, and being in it
 gives no rights: everybody can search for everybody. Somebody who was disabled
 stays in the list with `canCall: false`; somebody who was deleted disappears.
+
+### Administration
+
+The operator creates, renames, disables, enables and deletes users, creates
+and withdraws codes, and removes devices. These changes follow the same rules
+as those of the users:
+
+- **Disabling** ends the present call as if the user had cancelled, declined or hung up, signs out all devices and withdraws the unused code, in one change. Nobody finds the user any more. Enabling brings back neither devices nor code.
+- **Deleting** does the same and then removes the user with devices, code, directory and settings. Others keep their calls with them, without a name. They are told, so that open pages drop the name too.
+- **Removing a device** withdraws the unused code of the user as well.
 
 ## Calls
 

@@ -125,6 +125,7 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:Accounts:CodesPerMinute` | Codes that a user can create. Default 10 |
 | `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
 | `Nexus:Accounts:SearchesPerMinute` | Searches per user. Default 60 |
+| `Nexus:Devices:RemoveAfterUnusedDays` | Signs out devices that had no contact for so many days. Empty by default: devices stay until somebody removes them |
 | `Nexus:Calls:ConnectingSeconds` | Time for a device to report that it rings. Default 20 |
 | `Nexus:Calls:RingingSeconds` | Time to answer. Default 45 |
 | `Nexus:Calls:ProvisioningSeconds` | Time to create the meeting. Default 30 |
@@ -150,7 +151,15 @@ requests.
 | none | Runs the server |
 | `migrate` | Updates the tables and stops. No server may be running |
 | `user create <login name> [--name <display name>]` | Creates a user |
+| `user list [<part of a name>]` | Users with their devices |
+| `user edit <login name> [--login <new>] [--name <new>]` | Renames a user |
+| `user disable <login name>` | Signs out all devices, withdraws the code and ends the present call. Nobody finds the user any more |
+| `user enable <login name>` | The user exists again, without devices. Create a code next |
+| `user delete <login name> --yes` | Removes the user and everything that belongs to them. Without `--yes` it only says what it would do |
 | `code create <login name>` | Shows a new one-time code. Earlier codes of this user stop working |
+| `code withdraw <login name>` | The unused code stops working |
+| `device list <login name>` | Devices with their IDs and last contact |
+| `device remove <login name> <device ID>` or `--all` | Signs out one device or all, and withdraws the unused code |
 
 The last two ask the running server through its socket. They end with 0, or
 with 1 and a message.

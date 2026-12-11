@@ -24,8 +24,12 @@ All notable changes are recorded here. The format follows
 - Description of the Client API for other programs.
 - Development stack that starts PostgreSQL, Meety, LiveKit, the server and the
   web client with one command.
-- Users, created by the operator with `user create` and `code create`. Browsers
-  and programs sign in with a one-time code and can search for other users.
+- Users, managed by the operator on the command line: create, list, rename,
+  disable, enable and delete them, create and withdraw codes, and remove devices.
+  Browsers and programs sign in with a one-time code and can search for other
+  users.
+- Devices that were not used for a number of days can be signed out
+  automatically. Off by default.
 - Own devices: see them, rename them, sign them out, and add another one with a
   code, a link or a QR code.
 - Personal directory: mark people to find them again and call them.

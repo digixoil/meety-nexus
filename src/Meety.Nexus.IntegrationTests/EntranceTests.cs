@@ -46,7 +46,8 @@ public sealed class EntranceTests(PostgresServer postgres)
         foreach (RouteEndpoint endpoint in closed)
         {
             HttpMethod method = new(endpoint.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods[0]);
-            string path = endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            string path = endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+                .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
             Assert.DoesNotContain('{', path);
             if (endpoint.Metadata.GetRequiredMetadata<EntranceMetadata>().Entrance == Entrance.Client)
             {
