@@ -283,10 +283,5 @@ public sealed class HistoryTests(PostgresServer postgres)
         $"{call.GetProperty("otherUser").GetProperty("displayName")} {call.GetProperty("role")} {call.GetProperty("state")} {call.GetProperty("missed").GetBoolean()}");
 
     private async Task<Scene> SceneAsync(bool withTimer = false) => await Scene.CreateAsync(await postgres.CreateDatabaseAsync(), builder =>
-    {
-        foreach (Type background in withTimer ? (Type[])[typeof(MeetingWorker)] : [typeof(DeadlineTimer), typeof(MeetingWorker)])
-        {
-            builder.Services.Remove(builder.Services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == background));
-        }
-    });
+        RunningServer.Without(builder, withTimer ? [typeof(MeetingWorker)] : [typeof(DeadlineTimer), typeof(MeetingWorker)]));
 }

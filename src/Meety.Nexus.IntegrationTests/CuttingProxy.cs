@@ -45,6 +45,7 @@ public sealed class CuttingProxy : IAsyncDisposable
 
     public int Cuts => Volatile.Read(ref _cuts);
 
+    /// <summary>The next commit may come from anywhere, so use a server without background work.</summary>
     /// <param name="cut">What happens at the next commit, once.</param>
     /// <param name="refuseAfterwards">Accept no new connections after that.</param>
     public void AtNextCommit(Cut cut, bool refuseAfterwards = false)

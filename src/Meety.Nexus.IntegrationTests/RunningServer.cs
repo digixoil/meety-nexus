@@ -1,5 +1,7 @@
 using System.Net;
+using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -87,6 +89,17 @@ public sealed class RunningServer : IAsyncDisposable
         RunningServer server = await StartAsync(connectionString, times, arguments: arguments, configure: configure);
         await server.UntilAsync(() => server.Owner.Current is not null);
         return server;
+    }
+
+    /// <summary>For tests in which the server may do nothing by itself.</summary>
+    public static void WithoutBackgroundWork(WebApplicationBuilder builder) => Without(builder, typeof(DeadlineTimer), typeof(MeetingWorker));
+
+    public static void Without(WebApplicationBuilder builder, params Type[] background)
+    {
+        foreach (Type type in background)
+        {
+            builder.Services.Remove(builder.Services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == type));
+        }
     }
 
     public async Task<HttpStatusCode> StatusAsync(string path)

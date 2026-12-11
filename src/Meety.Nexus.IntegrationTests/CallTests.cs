@@ -391,11 +391,7 @@ public sealed class CallTests(PostgresServer postgres)
     private async Task<Scene> SceneAsync(string? connection = null, int startsPerMinute = 1000) =>
         await Scene.CreateAsync(connection ?? await postgres.CreateDatabaseAsync(), builder =>
         {
-            foreach (Type background in (Type[])[typeof(DeadlineTimer), typeof(MeetingWorker)])
-            {
-                builder.Services.Remove(builder.Services.Single(service => service.ServiceType == typeof(IHostedService) && service.ImplementationType == background));
-            }
-
+            RunningServer.WithoutBackgroundWork(builder);
             builder.Configuration.AddInMemoryCollection([new("Nexus:Calls:StartsPerMinute", $"{startsPerMinute}")]);
         });
 }

@@ -121,7 +121,11 @@ public sealed class EventTests(PostgresServer postgres)
         await using CuttingProxy proxy = new(connection);
         FailingNotifier watching = new() { Fails = false };
         await using RunningServer server = await RunningServer.StartReadyAsync(
-            proxy.ConnectionString, configure: builder => builder.Services.AddSingleton<INotifier>(watching));
+            proxy.ConnectionString, configure: builder =>
+            {
+                RunningServer.WithoutBackgroundWork(builder);
+                builder.Services.AddSingleton<INotifier>(watching);
+            });
         Guid alice = await ChangesTests.AddUserAsync(server, "alice");
         proxy.AtNextCommit(cut, refuseAfterwards: unknown);
 

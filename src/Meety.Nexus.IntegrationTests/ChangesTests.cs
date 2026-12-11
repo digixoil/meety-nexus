@@ -192,7 +192,7 @@ public sealed class ChangesTests(PostgresServer postgres)
     {
         string connection = await postgres.CreateDatabaseAsync();
         await using CuttingProxy proxy = new(connection);
-        await using RunningServer server = await RunningServer.StartReadyAsync(proxy.ConnectionString);
+        await using RunningServer server = await RunningServer.StartReadyAsync(proxy.ConnectionString, configure: RunningServer.WithoutBackgroundWork);
         Guid alice = await AddUserAsync(server, "alice");
         int runs = 0;
         proxy.AtNextCommit(cut);
@@ -216,7 +216,7 @@ public sealed class ChangesTests(PostgresServer postgres)
     {
         string connection = await postgres.CreateDatabaseAsync();
         await using CuttingProxy proxy = new(connection);
-        await using RunningServer server = await RunningServer.StartReadyAsync(proxy.ConnectionString);
+        await using RunningServer server = await RunningServer.StartReadyAsync(proxy.ConnectionString, configure: RunningServer.WithoutBackgroundWork);
         Guid alice = await AddUserAsync(server, "alice");
         int runs = 0;
         proxy.AtNextCommit(cut, refuseAfterwards: true);
