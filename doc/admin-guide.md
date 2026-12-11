@@ -35,8 +35,9 @@ flowchart LR
     I[Internet] -. "no way in" .-x P
 ```
 
-To reach it at an address of its own, for example inside your network, see
-[Nexus Admin at its own address](deployment.md#nexus-admin-at-its-own-address).
+It can also have an address of its own, for example
+`https://nexus-admin.example.com`: see
+[Nexus Admin at its own address](deployment.md#nexus-admin-at-its-own-address). Then open that one, without a tunnel.
 
 ## The first administrator
 

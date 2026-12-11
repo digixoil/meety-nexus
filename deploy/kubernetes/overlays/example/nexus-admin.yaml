@@ -1,0 +1,53 @@
+# Nexus Admin at an address of its own, open to the internet.
+#
+# THE RISK: everybody can open the sign-in page, and behind it only passwords protect your users. There is no
+# second factor. Two ways to make it safer (README.md, "Nexus Admin and the internet"):
+#   - Only for your networks: take away the "# " before the annotation and before the last part of this file.
+#   - No address at all: delete the line nexus-admin.yaml in kustomization.yaml, and use kubectl port-forward.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: meety-nexus-admin
+  # annotations:
+  #   traefik.ingress.kubernetes.io/router.middlewares: meety-nexus-nexus-admin-networks@kubernetescrd
+spec:
+  rules:
+    - host: NEXUS_ADMIN_HOST
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: meety-nexus
+                port: { name: admin }
+  tls:
+    - hosts: [NEXUS_ADMIN_HOST]
+      secretName: meety-nexus-admin-tls
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: meety-nexus-admin
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: meety-nexus
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: INGRESS_NAMESPACE
+      ports:
+        - port: admin
+# ---
+# # Everybody else gets 403. The name in the annotation is <namespace>-<name>@kubernetescrd. Traefik must see the
+# # real addresses of the callers (externalTrafficPolicy: Local), otherwise this refuses everybody or nobody.
+# apiVersion: traefik.io/v1alpha1
+# kind: Middleware
+# metadata:
+#   name: nexus-admin-networks
+# spec:
+#   ipAllowList:
+#     sourceRange: [203.0.113.7/32, 192.168.1.0/24]

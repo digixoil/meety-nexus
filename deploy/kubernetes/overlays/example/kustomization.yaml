@@ -1,0 +1,69 @@
+# One installation. Copy this folder, then edit:
+#   config.properties     host names, address of Meety, network of the pods
+#   secrets.properties    from secrets.properties.example
+#   below                 version, ingress controller, certificates
+# Look at it: kubectl kustomize .      Apply: kubectl apply -k .
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: meety-nexus
+
+resources:
+  - namespace.yaml
+  - ../../base
+  # Nexus Admin, open to the internet. Read the beginning of this file before you keep it.
+  - nexus-admin.yaml
+
+images:
+  - name: docker.io/russlank/meety-nexus
+    newTag: 0.1.0
+
+# Their names get a hash of the content, so a changed setting starts Nexus again.
+configMapGenerator:
+  - name: meety-nexus-config
+    envs: [config.properties]
+
+secretGenerator:
+  - name: meety-nexus-secrets
+    envs: [secrets.properties]
+
+# The names of the Ingresses: what is behind "//" in config.properties.
+replacements:
+  - source:
+      kind: ConfigMap
+      name: meety-nexus-config
+      fieldPath: data.Nexus__PublicBaseUrl
+      options: { delimiter: "//", index: 1 }
+    targets:
+      - select: { kind: Ingress, name: meety-nexus }
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+  - source:
+      kind: ConfigMap
+      name: meety-nexus-config
+      fieldPath: data.Nexus__Admin__PublicBaseUrl
+      options: { delimiter: "//", index: 1 }
+    targets:
+      - select: { kind: Ingress, name: meety-nexus-admin }
+        fieldPaths: [spec.rules.0.host, spec.tls.0.hosts.0]
+
+patches:
+  # Here Traefik (as in k3s), and cert-manager with a ClusterIssuer named letsencrypt. Without cert-manager,
+  # leave out the annotation and create the secrets meety-nexus-tls and meety-nexus-admin-tls yourself.
+  - target: { kind: Ingress }
+    patch: |-
+      apiVersion: networking.k8s.io/v1
+      kind: Ingress
+      metadata:
+        name: both
+        annotations:
+          cert-manager.io/cluster-issuer: letsencrypt
+          # Not over plain HTTP. The name of the entry point in Traefik; leave it out for other controllers.
+          traefik.ingress.kubernetes.io/router.entrypoints: websecure
+      spec:
+        ingressClassName: traefik
+  # The namespace of the ingress controller (k3s: kube-system).
+  - target: { kind: NetworkPolicy, name: "meety-nexus(-admin)?" }
+    patch: |-
+      - op: replace
+        path: /spec/ingress/0/from/0/namespaceSelector/matchLabels/kubernetes.io~1metadata.name
+        value: kube-system

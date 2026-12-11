@@ -79,9 +79,12 @@ print(" ".join(sorted(p for p in published if not p.startswith("127.") and p != 
   code="$(status_of "$admin_url/admin/v1/status")"
   case "$admin_url $code" in
     *" 401") pass "$admin_url answers, and asks for a sign-in" ;;
-    *" 403") warn "$admin_url refuses this machine (NEXUS_ADMIN_ALLOWED_NETWORKS). Try it from an allowed one" ;;
+    *" 403") warn "$admin_url is only for allowed networks, and this machine is in none. Try it from an allowed one" ;;
     *) fail "$admin_url/admin/v1/status answers $code instead of 401" ;;
   esac
+  if grep -qE 'admin\.ipallowlist\.sourcerange": "[^"]*/0[,"]' "$work/config.json"; then
+    warn "everybody may open $admin_url, and only passwords protect it. Safer: name your networks in NEXUS_ADMIN_ALLOWED_NETWORKS"
+  fi
 fi
 
 echo "== Reverse proxy"
@@ -104,8 +107,9 @@ echo "== Meety ($meety_url)"
 status="$(./nexus status 2>&1)"
 meety="$(sed -n 's/^Meety *//p' <<<"$status")"
 case "$meety" in
+  "") fail "Nexus gives no answer: $status" ;;
   *"does not answer"*) fail "Nexus does not reach it. Check NEXUS_MEETY_API_URL or NEXUS_MEETY_PUBLIC_URL" ;;
-  *) pass "Nexus reaches it: ${meety:-$status}" ;;
+  *) pass "Nexus reaches it: $meety" ;;
 esac
 oldest=0.3.2
 version="$(sed -nE 's/.*version ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' <<<"$meety")"

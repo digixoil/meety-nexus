@@ -6,6 +6,15 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Example for Kubernetes with Kustomize: Nexus, PostgreSQL, both addresses and
+  rules for the network ([guide](deploy/kubernetes/README.md)).
+- Nexus Admin can be opened to everybody at an address of its own, also with
+  Docker Compose: `NEXUS_ADMIN_ALLOWED_NETWORKS=0.0.0.0/0,::/0`. `verify.sh` warns
+  about it. What that risks, and what is safer, is in the
+  [security guide](doc/security.md#nexus-admin-on-the-internet).
+
 ## [0.1.0] - 2026-12-11
 
 The first release: people on your server call each other by name, it rings on all

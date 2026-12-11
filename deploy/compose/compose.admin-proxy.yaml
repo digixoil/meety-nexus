@@ -1,5 +1,7 @@
-# Nexus Admin at an address of its own through Traefik, for the named networks only.
-# In .env: NEXUS_ADMIN_HOST, NEXUS_ADMIN_URL=https://<that host>, NEXUS_ADMIN_ALLOWED_NETWORKS.
+# Nexus Admin at an address of its own through Traefik. Read "Nexus Admin at its own address" in
+# doc/deployment.md first: only a password protects it, so name the networks that need it.
+# In .env: NEXUS_ADMIN_HOST, NEXUS_ADMIN_URL=https://<that host>, and NEXUS_ADMIN_ALLOWED_NETWORKS.
+# 0.0.0.0/0,::/0 there means everybody.
 services:
   nexus:
     labels:
@@ -8,5 +10,5 @@ services:
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.tls.certresolver=${NEXUS_TRAEFIK_CERTRESOLVER:-letsencrypt}"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.service=${COMPOSE_PROJECT_NAME:-meety-nexus}-admin"
       - "traefik.http.routers.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.middlewares=${COMPOSE_PROJECT_NAME:-meety-nexus}-admin"
-      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.ipallowlist.sourcerange=${NEXUS_ADMIN_ALLOWED_NETWORKS:?set NEXUS_ADMIN_ALLOWED_NETWORKS in .env (for example 192.168.1.0/24)}"
+      - "traefik.http.middlewares.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.ipallowlist.sourcerange=${NEXUS_ADMIN_ALLOWED_NETWORKS:?set NEXUS_ADMIN_ALLOWED_NETWORKS in .env (for example 192.168.1.0/24; 0.0.0.0/0,::/0 for everybody)}"
       - "traefik.http.services.${COMPOSE_PROJECT_NAME:-meety-nexus}-admin.loadbalancer.server.port=8091"

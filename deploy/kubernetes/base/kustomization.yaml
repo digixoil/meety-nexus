@@ -1,0 +1,15 @@
+# Meety Nexus and its PostgreSQL. Host names, image tag, secrets and the way in to Nexus Admin come from an
+# overlay; start from overlays/example. Render with: kubectl kustomize <overlay>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: meety-nexus
+    includeSelectors: false
+
+resources:
+  - nexus.yaml
+  - database.yaml
+  - ingress.yaml
+  - networkpolicy.yaml

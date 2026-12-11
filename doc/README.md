@@ -5,6 +5,8 @@
 | call somebody | [User guide](user-guide.md) |
 | try Nexus on my computer | [Deployment: on this computer](deployment.md#on-this-computer) |
 | install Nexus on a server | [Deployment](deployment.md#choose-a-way) |
+| install Nexus on Kubernetes | [Kubernetes example](../deploy/kubernetes/README.md) |
+| reach Nexus Admin from elsewhere | [Nexus Admin at its own address](deployment.md#nexus-admin-at-its-own-address), and [its risk](security.md#nexus-admin-on-the-internet) |
 | let users in and out | [Guide to Nexus Admin](admin-guide.md) |
 | back up, restore, or react to an incident | [Operations](operations.md) |
 | change a setting | [Configuration](configuration.md) |

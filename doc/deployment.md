@@ -1,7 +1,7 @@
 # Deployment
 
 How to install Meety Nexus with Docker Compose, on your own computer or on a
-server.
+server. For Kubernetes there is [an example](../deploy/kubernetes/README.md).
 
 - [What you get](#what-you-get)
 - [Choose a way](#choose-a-way)
@@ -298,25 +298,46 @@ server {
 
 nginx and Caddy pass the event stream on at once, because Nexus asks them to. With another
 proxy, switch buffering off for `/api/v1/events`.
-**Do not pass on port 8091:** it belongs to Nexus Admin.
+**Do not pass on port 8091:** it belongs to [Nexus Admin](#nexus-admin-at-its-own-address).
 
 ## Nexus Admin at its own address
 
 Normally Nexus Admin can be reached only [through a tunnel](admin-guide.md#open-nexus-admin).
 That is the safest way, and it needs no further setting.
 
-With Traefik it can get an address of its own, for networks that you name. In
-`.env`:
+With Traefik it can get an address of its own, with HTTPS. Let the name lead to the server like the one of
+Nexus. In `.env`:
 
 ```bash
 COMPOSE_FILE=compose.yaml:compose.database.yaml:compose.admin-proxy.yaml   # added at the end of your line
 NEXUS_ADMIN_HOST=nexus-admin.your-domain.org
 NEXUS_ADMIN_URL=https://nexus-admin.your-domain.org
-NEXUS_ADMIN_ALLOWED_NETWORKS=192.168.1.0/24,10.8.0.0/24
+NEXUS_ADMIN_ALLOWED_NETWORKS=0.0.0.0/0,::/0
 ```
 
-Everybody else gets `403`. This needs a Traefik that sees the real addresses of
-the callers. Do not open it to the whole internet.
+Then `docker compose up -d --wait` and `./verify.sh`.
+
+> **This opens Nexus Admin to the whole internet, and only passwords protect it.** There is no second factor.
+> Whoever gets in can sign in as any user, see who calls whom, and delete everybody. Read
+> [Nexus Admin on the internet](security.md#nexus-admin-on-the-internet) before you do it.
+
+**Safer: only for your networks.** Name the addresses from which you work, for example the fixed one of your home
+and your VPN. Everybody else gets `403`:
+
+```bash
+NEXUS_ADMIN_ALLOWED_NETWORKS=203.0.113.7/32,10.8.0.0/24
+```
+
+- Try it from elsewhere, for example with a phone without Wi-Fi.
+- Traefik must see the real addresses of the callers. If it refuses everybody, look at what is in front of it.
+  Do not add the network of Docker to the list: that can let everybody in.
+- If your address changes and you are locked out, change the line on the server. [The commands](operations.md#commands)
+  always work there.
+
+**The tunnel does not work any more,** because Nexus Admin accepts changes only from its address. To go back,
+remove the file from `COMPOSE_FILE` and set `NEXUS_ADMIN_URL=http://127.0.0.1:8091`.
+
+**With another proxy,** lead the name to `127.0.0.1:8091` and set only `NEXUS_ADMIN_URL`. Limit the addresses there.
 
 ## A PostgreSQL of your own
 

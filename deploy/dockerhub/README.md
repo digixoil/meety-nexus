@@ -51,7 +51,7 @@ Then open the link that it shows. There are two more presets: `complete` for a s
 | Port | For |
 | --- | --- |
 | 8090 | Web client and Client API. Put a reverse proxy with HTTPS in front of it |
-| 8091 | Nexus Admin. Keep it closed to the outside |
+| 8091 | Nexus Admin. Keep it closed to the outside, or let in only networks that you know |
 
 ## License
 

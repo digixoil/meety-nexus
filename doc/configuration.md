@@ -75,7 +75,7 @@ flowchart LR
 | `NEXUS_TRAEFIK_ENTRYPOINT` | `websecure` | Name of the entry point with HTTPS |
 | `NEXUS_TRAEFIK_CERTRESOLVER` | `letsencrypt` | Name of the certificate resolver |
 | `NEXUS_ADMIN_HOST` | Required with `compose.admin-proxy.yaml` | Name of Nexus Admin in Traefik |
-| `NEXUS_ADMIN_ALLOWED_NETWORKS` | Required with `compose.admin-proxy.yaml` | Networks that may open it, separated by commas |
+| `NEXUS_ADMIN_ALLOWED_NETWORKS` | Required with `compose.admin-proxy.yaml` | Networks that may open it, separated by commas. `0.0.0.0/0,::/0`: everybody, [a risk](security.md#nexus-admin-on-the-internet) |
 
 Only for the Traefik that comes with `compose.traefik.yaml`:
 

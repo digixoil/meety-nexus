@@ -2,6 +2,7 @@
 
 - [What is protected, and how](#what-is-protected-and-how)
 - [What you have to do](#what-you-have-to-do)
+- [Nexus Admin on the internet](#nexus-admin-on-the-internet)
 - [What Nexus does not protect from](#what-nexus-does-not-protect-from)
 - [Privacy](#privacy)
 - [Report a vulnerability](#report-a-vulnerability)
@@ -17,7 +18,7 @@ flowchart LR
     subgraph Server
         P[Reverse proxy, HTTPS]
         N["Nexus<br>port 8090"]
-        AD["Nexus Admin<br>port 8091, not from outside"]
+        AD["Nexus Admin<br>port 8091, normally not from outside"]
         SO["Socket for commands<br>only the server's user"]
         subgraph inner["Inner network, no way out"]
             D[(PostgreSQL)]
@@ -39,7 +40,7 @@ flowchart LR
 | A stolen copy of the database | It has only hashes of codes, tokens and passwords, and links to present meetings are encrypted. The key for them is in the same database, so it protects the links only when the links alone are copied |
 | Other web pages | The cookie cannot be read by scripts, and changes are accepted only from Nexus' own address. The pages load nothing from elsewhere and cannot be put into a frame |
 | Users who want more | Nexus Admin has its own port, accounts and cookies. At the address for users the administration does not exist |
-| Guessed passwords of administrators | At least 12 characters, few attempts, the port closed to the outside, and the password again before something dangerous, such as creating a code for a user |
+| Guessed passwords of administrators | At least 12 characters, few attempts, the port closed to the outside unless you open it, and the password again before something dangerous, such as creating a code for a user |
 | Administrators who deny something | Every change leaves an audit record in the same step. Without a record, nothing changes |
 | Meety's links in wrong hands | They go only to the two devices of a call, appear in no log of Nexus, and are deleted when the call ends. Nexus asks Meety with the key of the meeting in the address, so let no proxy between them write addresses to a log |
 | A hole in Nexus | The container runs without root, without additional rights and with a read-only file system. The database is in a network without a way out |
@@ -48,8 +49,9 @@ Nexus gives up camera and microphone for its own pages. Only Meety uses them.
 
 ## What you have to do
 
-1. **Keep Nexus Admin closed.** `NEXUS_ADMIN_BIND` stays `127.0.0.1`. Do not let a proxy lead to port 8091, except
-   [for networks that you know](deployment.md#nexus-admin-at-its-own-address).
+1. **Keep Nexus Admin closed.** `NEXUS_ADMIN_BIND` stays `127.0.0.1`. If it needs
+   [an address of its own](deployment.md#nexus-admin-at-its-own-address), let in only networks that you know.
+   Otherwise read [the next part](#nexus-admin-on-the-internet).
    Other containers in the network of your proxy (`NEXUS_EDGE_NETWORK`) can reach this port too, and
    still need a password there. Let only containers that you trust join this network.
 2. **Keep `.env` and the backups safe.** Only you should be able to read them.
@@ -62,6 +64,36 @@ Nexus gives up camera and microphone for its own pages. Only Meety uses them.
 7. **Know who may use Docker** on the server. They can do everything, without a password.
 
 After something has happened: [After an incident](operations.md#after-an-incident).
+
+## Nexus Admin on the internet
+
+Nexus Admin can have a public address. Then strangers find it, because the names in certificates
+are public, and they try names and passwords. **What somebody can do who gets in:** create a
+code for any user and sign in as them, see who is in a call with whom, sign out everybody, and delete users. It needs the password
+of one administrator, on one day.
+
+| Nexus does | But |
+|---|---|
+| 10 attempts a minute for each address, and 20 for each name | Somebody with many addresses who knows a name can use up its attempts. Then this administrator cannot sign in either, until it stops. The commands on the server still work |
+| The same answer and the same time for an unknown name and a wrong password | |
+| At least 12 characters, stored only as a slow hash | It cannot know whether you use the same password elsewhere |
+| A session ends after 30 minutes without use, and after 12 hours | |
+| The password again before something dangerous | Whoever knows the password has it there as well |
+| Failed attempts are in the audit records and in the log | Nobody is told by itself |
+| | There is **no second factor**, and an unknown hole in the sign-in would be open to everybody |
+
+So, in this order:
+
+1. **Best: no address.** Use the [tunnel](admin-guide.md#open-nexus-admin).
+2. **Good: an address only for your networks,** or only through your VPN. Strangers do not even see the sign-in page.
+3. **For everybody** only if nothing else is possible, and then:
+   - a password from a password manager, used nowhere else, for each administrator;
+   - names that nobody guesses: not `root` or `admin`;
+   - updates on the day they appear;
+   - a look at the failed attempts in the [audit records](admin-guide.md#audit-records) every week;
+   - if you can, a proxy that asks for a second factor in front of it.
+
+Close it again at once if something is strange, and then see [After an incident](operations.md#after-an-incident).
 
 ## What Nexus does not protect from
 
@@ -80,7 +112,7 @@ After something has happened: [After an incident](operations.md#after-an-inciden
   the other person, but LiveKit itself could read them. This is about Meety: see
   [its security guide](https://github.com/russlank/meety/blob/main/doc/security.md).
 - **Attacks with very many requests** must be stopped in front of Nexus.
-- Administrators have **no second factor.** That is one more reason to keep the port closed.
+- Administrators have **no second factor.** That is one more reason to keep Nexus Admin [away from the internet](#nexus-admin-on-the-internet).
 
 ## Privacy
 

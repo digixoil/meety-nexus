@@ -1,0 +1,40 @@
+# Who may open connections. They work only if the network of the cluster enforces them (k3s does).
+# The overlay sets the namespace of the ingress controller.
+#
+# Nexus believes what the network of the pods says about the address of a caller, so no other pod may reach it.
+# Port 8091 is closed here; nexus-admin.yaml of the overlay opens it for the ingress controller.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: meety-nexus
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: meety-nexus
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: INGRESS_NAMESPACE
+      ports:
+        - port: http
+---
+# The database: only for Nexus, and without a way out.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: meety-nexus-database
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: meety-nexus-database
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: meety-nexus
+      ports:
+        - port: postgres
+  egress: []

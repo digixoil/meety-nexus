@@ -1,0 +1,19 @@
+# The address for users. The overlay fills in the host name. Port 8091 (Nexus Admin) never belongs here.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: meety-nexus
+spec:
+  rules:
+    - host: NEXUS_HOST
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: meety-nexus
+                port: { name: http }
+  tls:
+    - hosts: [NEXUS_HOST]
+      secretName: meety-nexus-tls

@@ -1,0 +1,103 @@
+# The server with both web applications. It keeps nothing itself; everything is in PostgreSQL.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: meety-nexus
+  labels:
+    app.kubernetes.io/name: meety-nexus
+spec:
+  # Only one server may use a database: a second one stops with exit code 4. So the old one goes first.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: meety-nexus
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: meety-nexus
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1654
+        runAsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nexus
+          image: docker.io/russlank/meety-nexus:0.1.0
+          ports:
+            - name: http
+              containerPort: 8090
+            - name: admin
+              containerPort: 8091
+          envFrom:
+            - configMapRef:
+                name: meety-nexus-config
+          env:
+            - name: DATABASE_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: meety-nexus-secrets, key: database-password }
+            - name: Nexus__Database__ConnectionString
+              value: Host=meety-nexus-database;Database=nexus;Username=nexus;Password=$(DATABASE_PASSWORD)
+            - name: Nexus__Meety__ApiKey
+              valueFrom:
+                secretKeyRef: { name: meety-nexus-secrets, key: meety-api-key }
+            # The server makes the folder itself, open to nobody else. Whoever can use the socket in it may
+            # administer Nexus.
+            - name: Nexus__Admin__SocketPath
+              value: /run/nexus/private/admin.sock
+          volumeMounts:
+            - name: run
+              mountPath: /run/nexus
+            - name: tmp
+              mountPath: /tmp
+          # The start includes updating the tables.
+          startupProbe:
+            httpGet: { path: /health/ready, port: http }
+            periodSeconds: 2
+            failureThreshold: 150
+          livenessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 15
+            timeoutSeconds: 5
+          # Not /health/ready: with one server, taking it away while the database is down would only replace
+          # its own answer with an error of the ingress.
+          readinessProbe:
+            httpGet: { path: /health/live, port: http }
+            periodSeconds: 10
+            timeoutSeconds: 5
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+      volumes:
+        - name: run
+          emptyDir: { medium: Memory, sizeLimit: 1Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: meety-nexus
+  labels:
+    app.kubernetes.io/name: meety-nexus
+spec:
+  selector:
+    app.kubernetes.io/name: meety-nexus
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http
+    - name: admin
+      port: 8091
+      targetPort: admin

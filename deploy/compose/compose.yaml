@@ -5,8 +5,8 @@
 #   compose.database.yaml     PostgreSQL in a container. Without it, use a server of your own
 #   compose.meety.yaml        Meety and LiveKit. Without it, use a Meety that runs already
 #   compose.traefik.yaml      Traefik with certificates from Let's Encrypt. Without it, use a proxy of your own
-#   compose.admin-proxy.yaml  Nexus Admin through Traefik, for named networks. Without it, it can be
-#                             reached only from this machine
+#   compose.admin-proxy.yaml  Nexus Admin at an address of its own through Traefik. Without it, it can
+#                             be reached only from this machine
 
 name: ${COMPOSE_PROJECT_NAME:-meety-nexus}
 
