@@ -3,13 +3,12 @@ import { isOver, type Client } from '../app';
 import { CallCard } from './CallCard';
 import { History } from './History';
 import { People } from './People';
+import { RingingSettings } from './RingingSettings';
 import { SignIn } from './SignIn';
 
 export function App({ client }: { client: Client }) {
-  const { account, user, connected, call, link, history } = useSyncExternalStore(
-    client.subscribe,
-    client.getState,
-  );
+  const { account, user, connected, call, link, history, ringing, silenced, soundBlocked } =
+    useSyncExternalStore(client.subscribe, client.getState);
   useEffect(() => client.start(), [client]);
 
   const unanswered = call?.role === 'recipient' && ['connecting', 'ringing'].includes(call.state);
@@ -30,14 +29,30 @@ export function App({ client }: { client: Client }) {
           <p role="status" className={connected ? 'connection' : 'connection lost'}>
             {connected ? 'Connected' : 'Not connected. You cannot be called.'}
           </p>
+          {soundBlocked && ringing?.sound && !becomesMeeting && (
+            <p>
+              <button onClick={() => void client.allowSound()}>Turn on sound</button>{' '}
+              <small>Otherwise calls do not ring here.</small>
+            </p>
+          )}
           {becomesMeeting && (!call || unanswered) && <p>Starting the call…</p>}
           {call && !(becomesMeeting && unanswered) && (
-            <CallCard key={call.id} client={client} call={call} link={link} connected={connected} />
+            <CallCard
+              key={call.id}
+              client={client}
+              call={call}
+              link={link}
+              connected={connected}
+              rings={calling && !!ringing?.sound && !soundBlocked && silenced !== call.id}
+            />
           )}
           {!becomesMeeting && (!call || isOver(call)) && (
             <>
               <People client={client} connected={connected} />
               <History client={client} history={history} connected={connected} />
+              {ringing && (
+                <RingingSettings client={client} ringing={ringing} connected={connected} />
+              )}
             </>
           )}
         </>

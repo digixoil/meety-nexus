@@ -4,6 +4,8 @@ export interface ActionAnswer {
   /** As in SituationAnswer. */
   revision: number;
   /** As in SituationAnswer. */
+  settingsVersion: number;
+  /** As in SituationAnswer. */
   current: null | CallAnswer;
   /** The call the request was about, also if it is over. */
   call: null | CallAnswer;
@@ -135,6 +137,8 @@ export interface RefusedAnswer {
   /** As in ActionAnswer. */
   revision: number;
   /** As in ActionAnswer. */
+  settingsVersion: number;
+  /** As in ActionAnswer. */
   current: null | CallAnswer;
   /** As in ActionAnswer. */
   call: null | CallAnswer;
@@ -143,6 +147,18 @@ export interface RefusedAnswer {
 export interface SeenRequest {
   /** Of the history that the user has before their eyes. */
   revision: number;
+}
+
+export interface SettingsAnswer {
+  /** Grows with every change. Compare it with `settingsVersion` in the answers about calls. */
+  version: number;
+  /** Values by key. Ignore keys and values you do not know, and leave them as they are. */
+  settings: Record<string, string>;
+}
+
+export interface SettingsRequest {
+  /** Only what changes: new values by key, `null` to remove a setting. */
+  settings: Record<string, null | string>;
 }
 
 export interface SignInAnswer {
@@ -155,8 +171,10 @@ export interface SignInAnswer {
 }
 
 export interface SituationAnswer {
-  /** Grows with every change to the calls of this user, also when the history is cleared. */
+  /** Grows with every change to the calls or settings of this user, also when the history is cleared. */
   revision: number;
+  /** If it is not the version of the settings you know, fetch them. */
+  settingsVersion: number;
   /** The call that is not over, if there is one. */
   current: null | CallAnswer;
 }

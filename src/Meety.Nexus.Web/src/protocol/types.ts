@@ -9,6 +9,7 @@ export type {
   HistoryAnswer as HistoryPage,
   PastCallAnswer as PastCall,
   Person,
+  SettingsAnswer,
   SignInAnswer,
   StartRequest as StartOrder,
 } from './generated';
@@ -27,6 +28,8 @@ export interface Call extends Omit<CallData, 'secondsLeft'> {
 /** What is true now for the user. A higher revision is newer. */
 export interface Situation {
   revision: number;
+  /** If it is not the one of the known settings, they have to be fetched. */
+  settingsVersion: number;
   current: Call | null;
 }
 

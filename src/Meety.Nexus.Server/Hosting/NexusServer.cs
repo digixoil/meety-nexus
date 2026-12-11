@@ -117,6 +117,7 @@ public static partial class NexusServer
         builder.Services.AddNexusStorage();
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
         builder.Services.AddSingleton<AccountService>();
+        builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton(new EventTimes());
         builder.Services.AddSingleton<Subscriptions>();
         builder.Services.AddSingleton<INotifier>(provider => provider.GetRequiredService<Subscriptions>());

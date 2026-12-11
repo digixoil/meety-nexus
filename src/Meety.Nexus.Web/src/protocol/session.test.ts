@@ -32,6 +32,7 @@ test('fetches after sync and after news, and counts the deadline from the moment
     upToDate: false,
     call: null,
     revision: null,
+    settingsVersion: null,
   });
   await server.event('sync');
   expect(session.getSnapshot()).toMatchObject({ connection: 'connected', upToDate: false });
@@ -41,6 +42,7 @@ test('fetches after sync and after news, and counts the deadline from the moment
     upToDate: true,
     call: null,
     revision: 1,
+    settingsVersion: 0,
   });
 
   const changes = vi.fn();

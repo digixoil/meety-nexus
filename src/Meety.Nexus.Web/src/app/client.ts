@@ -10,7 +10,9 @@ import {
   type Person,
 } from '../protocol';
 import { History, noHistory, type HistoryState } from './history';
-import type { Platform } from './platform';
+import type { Platform, RingTone } from './platform';
+import { Ringer } from './ringer';
+import { Settings, type Ringing } from './settings';
 import { pause, repeat, untilVisible } from './work';
 
 export interface ClientState {
@@ -23,6 +25,12 @@ export interface ClientState {
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
   history: HistoryState;
+  /** How incoming calls ring. `null` until it is known. */
+  ringing: Ringing | null;
+  /** The call that the user does not want to hear any more. */
+  silenced: string | null;
+  /** The browser allows no sound before the user has done something on the page. */
+  soundBlocked: boolean;
 }
 
 const startAttempts = 3;
@@ -35,6 +43,9 @@ const nobody: ClientState = {
   call: null,
   link: null,
   history: noHistory,
+  ringing: null,
+  silenced: null,
+  soundBlocked: false,
 };
 
 /** What a person does with Nexus on this device. It knows neither the page nor its views. */
@@ -51,6 +62,8 @@ export class Client {
   readonly #history: History;
   /** The user's revision for which the history was fetched. */
   #historyRevision: number | null = null;
+  readonly #settings: Settings;
+  readonly #ringer: Ringer;
 
   constructor(api: Api, platform: Platform, random: () => number = Math.random) {
     this.#api = api;
@@ -59,6 +72,11 @@ export class Client {
     this.#history = new History(api, platform, random, (history) =>
       this.#update({ history }, this.#life.signal),
     );
+    this.#ringer = new Ringer(platform);
+    this.#settings = new Settings(api, random, (ringing) => {
+      this.#update({ ringing }, this.#life.signal);
+      this.#ring();
+    });
   }
 
   get deviceName() {
@@ -86,6 +104,11 @@ export class Client {
       this.#session?.check();
       this.#history.seenAgain();
     });
+    const { sound } = this.#platform;
+    const showSound = () => this.#update({ soundBlocked: sound.possible && !sound.ready }, signal);
+    showSound();
+    const forgetSound = sound.onReady(showSound);
+    const forgetSilence = this.#platform.onSilence((call) => this.#silence(call));
     const waiting = setTimeout(() => {
       if (this.becomesMeeting && !this.#state.call) {
         this.#finish(() => this.#platform.leave());
@@ -105,10 +128,12 @@ export class Client {
       this.#life.abort();
       clearTimeout(waiting);
       forget();
+      forgetSound();
+      forgetSilence();
       this.#session?.stop();
       this.#session = null;
       this.#joining = null;
-      this.#forgetHistory();
+      this.#forgetUser();
       this.#state = nobody;
     };
   };
@@ -137,11 +162,29 @@ export class Client {
   /** For this user on all devices. The other people keep the calls in their history. */
   clearHistory = () => this.#history.clear();
 
+  /** This call is not heard any more in this browser. It goes on, and other devices go on ringing. */
+  silence = (id: string) => {
+    this.#silence(id);
+    this.#platform.shareSilence(id);
+  };
+
+  /** For all devices. Other clients respect `sound`, but have tones of their own. */
+  changeRinging = (change: Partial<Ringing>) => this.#settings.change(change);
+
+  /** Call this directly in a click. */
+  previewTone = (tone: RingTone) => this.#ringer.preview(tone);
+
+  /** Call this directly in a click. */
+  allowSound = () => this.#platform.sound.unlock();
+
   /** Call this directly in the click: it also opens the page that becomes the meeting. */
   call = (userId: string, type: CallType) => this.#withMeetingPage(() => this.#call(userId, type));
 
   /** Like `call`, if the action is to accept. */
   act = (id: string, action: Exclude<CallAction, 'ringing'>) => {
+    if (action === 'accept' || action === 'decline') {
+      this.silence(id); // At once, not only when the server has answered.
+    }
     const work = async () => {
       await this.#session?.act(id, action);
     };
@@ -177,13 +220,16 @@ export class Client {
   /** Removes a call that is over from the screen. */
   close = (id: string) => this.#session?.dismiss(id);
 
-  /** Call this when an incoming call has appeared on the page. As soon as somebody can see it, the
-   * server is told that it rings here. Returns what stops this. */
+  /** Call this when an incoming call has appeared on the page. As soon as somebody can see or hear it,
+   * the server is told that it rings here. Returns what stops this. */
   present = (id: string) => {
     const stop = new AbortController();
     const signal = AbortSignal.any([stop.signal, this.#life.signal]);
     void repeat(signal, this.#random, async () => {
-      await untilVisible(this.#platform, signal);
+      await Promise.race([
+        untilVisible(this.#platform, signal),
+        this.#ringer.untilHeard(id, signal),
+      ]);
       if (!signal.aborted) {
         await this.#session?.act(id, 'ringing');
       }
@@ -207,12 +253,13 @@ export class Client {
     if (session !== this.#session || signal.aborted) {
       return;
     }
-    const { connection, call, revision } = session.getSnapshot();
+    const { connection, call, revision, settingsVersion } = session.getSnapshot();
     if (connection === 'signedOut') {
       this.#session = null;
       this.#joining = null;
-      this.#forgetHistory();
-      this.#update({ ...nobody, account: 'signedOut' }, signal);
+      this.#forgetUser();
+      const { soundBlocked } = this.#state;
+      this.#update({ ...nobody, account: 'signedOut', soundBlocked }, signal);
       return;
     }
     if (this.becomesMeeting && (call ? isElsewhereOrOver(call) : this.#state.call)) {
@@ -222,6 +269,8 @@ export class Client {
     const joinable = call?.state === 'ready' && call.onThisDevice ? call.id : null;
     const link = joinable === this.#joining ? this.#state.link : null;
     this.#update({ connected: connection === 'connected', call, link }, signal);
+    this.#settings.follow(connection === 'connected' ? settingsVersion : null);
+    this.#ring();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
       this.#joining = joinable;
@@ -237,6 +286,7 @@ export class Client {
     if (!this.#life.signal.aborted) {
       this.#life.abort();
       this.#session?.stop();
+      this.#ringer.stop();
       last();
     }
   }
@@ -254,9 +304,23 @@ export class Client {
     }
   }
 
-  #forgetHistory() {
+  #forgetUser() {
     this.#historyRevision = null;
     this.#history.forget();
+    this.#settings.forget();
+    this.#ringer.stop();
+  }
+
+  #ring() {
+    if (!this.#life.signal.aborted) {
+      const { call, ringing, silenced } = this.#state;
+      this.#ringer.follow(call, ringing, silenced);
+    }
+  }
+
+  #silence(call: string) {
+    this.#update({ silenced: call }, this.#life.signal);
+    this.#ring();
   }
 
   #fetchLink(id: string, signal: AbortSignal) {

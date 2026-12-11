@@ -2,6 +2,7 @@ import type {
   EnrolRequest,
   JoinAnswer,
   OneCallAnswer,
+  SettingsRequest,
   SituationAnswer,
   UsersAnswer,
 } from './generated';
@@ -12,6 +13,7 @@ import type {
   CallData,
   HistoryPage,
   Person,
+  SettingsAnswer,
   SignInAnswer,
   Situation,
   StartOrder,
@@ -73,10 +75,24 @@ export class Api {
     return ((await this.#json('GET', path, { signal })).body as UsersAnswer).users;
   }
 
+  /** Keys and values that clients keep for the user. Ignore those you do not know. */
+  async settings(signal?: AbortSignal): Promise<SettingsAnswer> {
+    return (await this.#json('GET', '/settings', { signal })).body as SettingsAnswer;
+  }
+
+  /** Changes only the named ones; `null` removes one. */
+  async changeSettings(
+    settings: SettingsRequest['settings'],
+    signal?: AbortSignal,
+  ): Promise<SettingsAnswer> {
+    const content: SettingsRequest = { settings };
+    return (await this.#json('PATCH', '/settings', { content, signal })).body as SettingsAnswer;
+  }
+
   async current(signal?: AbortSignal): Promise<Situation> {
     const { body, sentAt } = await this.#json('GET', '/calls/current', { signal });
-    const { revision, current } = body as SituationAnswer;
-    return { revision, current: withDeadline(current, sentAt) };
+    const { revision, settingsVersion, current } = body as SituationAnswer;
+    return { revision, settingsVersion, current: withDeadline(current, sentAt) };
   }
 
   async call(id: string, signal?: AbortSignal): Promise<Call> {
@@ -202,13 +218,15 @@ export class Api {
 }
 
 function toResult(answer: { body: unknown; sentAt: number; refused: string | null }): ActionResult {
-  const { revision, current, call } = answer.body as {
+  const { revision, settingsVersion, current, call } = answer.body as {
     revision: number;
+    settingsVersion: number;
     current: CallData | null;
     call: CallData | null;
   };
   return {
     revision,
+    settingsVersion,
     current: withDeadline(current, answer.sentAt),
     call: withDeadline(call, answer.sentAt),
     refused: answer.refused,

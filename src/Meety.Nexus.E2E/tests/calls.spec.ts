@@ -8,7 +8,7 @@ const codes = (process.env.NEXUS_E2E_CALL_CODES ?? '').split(' ');
 const callerName = 'stack-check-caller';
 const recipientName = 'stack-check-recipient';
 
-type Watched = Window & { deviceRequests?: number };
+type Watched = Window & { deviceRequests?: number; tones?: Set<AudioBufferSourceNode> };
 
 async function signedIn(browser: Browser, code: string) {
   const context = await browser.newContext();
@@ -19,6 +19,17 @@ async function signedIn(browser: Browser, code: string) {
       const watched = window as Watched;
       watched.deviceRequests = (watched.deviceRequests ?? 0) + 1;
       return original(wanted);
+    };
+    const tones = ((window as Watched).tones = new Set());
+    const { start, stop } = AudioBufferSourceNode.prototype;
+    AudioBufferSourceNode.prototype.start = function (...when) {
+      tones.add(this);
+      this.addEventListener('ended', () => tones.delete(this));
+      start.apply(this, when);
+    };
+    AudioBufferSourceNode.prototype.stop = function (...when) {
+      tones.delete(this);
+      stop.apply(this, when);
     };
   });
   const page = await context.newPage();
@@ -32,6 +43,15 @@ async function signedIn(browser: Browser, code: string) {
 const card = (page: Page, type = 'Video') => page.getByRole('region', { name: `${type} call` });
 const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
 const history = (page: Page) => page.getByRole('region', { name: 'Calls', exact: true });
+
+/** How many tones can be heard from all pages of this person's browser. */
+async function tones(nexus: Page) {
+  const ofPages = nexus
+    .context()
+    .pages()
+    .map((page) => page.evaluate(() => (window as Watched).tones?.size ?? 0).catch(() => 0));
+  return (await Promise.all(ofPages)).reduce((sum, count) => sum + count, 0);
+}
 
 /** Presses a button in Nexus that opens another page. */
 async function opens(nexus: Page, name: string) {
@@ -110,21 +130,41 @@ test('Two people call each other and are connected at once', async ({ browser })
   // The caller sees the difference between "not reached yet" and "it rings".
   let report = () => undefined as void;
   const held = new Promise<void>((resolve) => (report = resolve));
-  await recipient.route('**/ringing', async (route) => {
+  await recipient.context().route('**/ringing', async (route) => {
     await held;
     await route.continue();
   });
+  // A second tab that may play as well.
+  const tab = await recipient.context().newPage();
+  await tab.goto(nexusUrl);
+  await tab.getByRole('heading', { name: 'Meety Nexus' }).click();
+  await expect(tab.getByText('Connected', { exact: true })).toBeVisible();
+
   await caller.getByLabel('Find people').fill('check-recip');
   const callerPage = await opens(caller, `Video call to ${recipientName}`);
   await expect(card(recipient).getByRole('heading')).toHaveText(callerName);
   await expect(recipient).toHaveTitle(`${callerName} is calling`);
   await caller.waitForTimeout(1_000);
   await expect(card(caller).getByRole('status')).toHaveText('Connecting…');
+  expect(await tones(caller)).toBe(0);
   report();
   await expect(card(caller).getByRole('status')).toHaveText('Ringing…');
   await expect(card(callerPage).getByRole('status')).toHaveText('Ringing…');
 
+  // Both hear it, from one tab each. The called person can mute it and still answer.
+  for (const person of [caller, recipient]) {
+    await expect.poll(() => tones(person)).toBe(1);
+    await person.waitForTimeout(500);
+    expect(await tones(person)).toBe(1);
+  }
+  await press(tab, 'Mute');
+  await expect.poll(() => tones(recipient)).toBe(0);
+  await expect(card(recipient).getByRole('button')).toHaveText(['Accept', 'Decline']);
+  expect(await tones(caller)).toBe(1);
+  await tab.close();
+
   const recipientPage = await opens(recipient, 'Accept');
+  await expect.poll(() => tones(caller)).toBe(0);
   const meetings = [
     await inMeeting(callerPage, 'Alice'),
     await inMeeting(recipientPage, 'Bob'),
@@ -169,9 +209,17 @@ test('Two people call each other and are connected at once', async ({ browser })
   await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Declined');
   await expect(history(recipient).getByRole('listitem').first()).toContainText('You declined');
 
-  // A missed call is in the history at once, and one click there calls back.
+  // A missed call is in the history at once, and one click there calls back. Without the sound the
+  // called person only sees it.
+  const sound = recipient.getByRole('checkbox', { name: 'Sound for incoming calls' });
+  const saved = () => recipient.waitForResponse((answer) => answer.url().endsWith('/settings'));
+  const off = saved();
+  await sound.uncheck();
+  expect((await off).status()).toBe(200);
   await opens(caller, 'Call again');
   await expect(card(recipient, 'Audio').getByRole('status')).toHaveText('Incoming call');
+  await expect.poll(() => tones(caller)).toBe(1);
+  expect(await tones(recipient)).toBe(0);
   await press(caller, 'Cancel');
   const missed = history(recipient).getByRole('listitem').first();
   await expect(missed).toContainText(/^stack-check-caller New\s*Missed · Audio/);
@@ -182,6 +230,11 @@ test('Two people call each other and are connected at once', async ({ browser })
   await back;
   await expect(card(caller, 'Audio').getByRole('heading')).toHaveText(recipientName);
   await press(caller, 'Decline');
+
+  await expect(sound).not.toBeChecked();
+  const on = saved();
+  await sound.check();
+  expect((await on).status()).toBe(200);
 
   // Everybody clears only the own history.
   await press(recipient, 'Clear history');

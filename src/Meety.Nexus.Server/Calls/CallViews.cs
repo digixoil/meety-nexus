@@ -8,8 +8,8 @@ public sealed record CallView(
     Guid Id, int Version, CallType Type, CallRole Role, CallState State, DateTimeOffset? Deadline,
     Guid OtherUserId, string OtherDisplayName, bool OnThisDevice, CallFailure? Failure);
 
-/// <summary>What is going on for a user now. Both values come from the same moment.</summary>
-public sealed record Situation(long Revision, CallView? Current);
+/// <summary>What is going on for a user now. All values come from the same moment.</summary>
+public sealed record Situation(long Revision, long SettingsVersion, CallView? Current);
 
 internal static class CallViews
 {
@@ -25,8 +25,8 @@ internal static class CallViews
             from call in calls.DefaultIfEmpty()
             join person in database.Users on call.CallerId == user ? call.RecipientId : call.CallerId equals (Guid?)person.Id into people
             from other in people.DefaultIfEmpty()
-            select new { own.Revision, Call = call, Other = other }).AsNoTracking().SingleAsync(cancellationToken).ConfigureAwait(false);
-        return new Situation(found.Revision, found.Call is null ? null : View(found.Call, found.Other!, user, device));
+            select new { own.Revision, own.SettingsVersion, Call = call, Other = other }).AsNoTracking().SingleAsync(cancellationToken).ConfigureAwait(false);
+        return new Situation(found.Revision, found.SettingsVersion, found.Call is null ? null : View(found.Call, found.Other!, user, device));
     }
 
     /// <returns><c>null</c> if there is no such call, the user does not take part in it, or the other person has

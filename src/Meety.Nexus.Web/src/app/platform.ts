@@ -1,3 +1,20 @@
+/** The tones that people can choose. The names are stored in their settings. */
+export const ringTones = ['classic', 'chime', 'soft'] as const;
+export type RingTone = (typeof ringTones)[number];
+
+export interface Sound {
+  /** Whether there can be sound at all. */
+  readonly possible: boolean;
+  /** Whether it may be played now. Browsers allow it only after somebody has used the page. */
+  readonly ready: boolean;
+  onReady(listener: () => void): () => void;
+  /** Call this directly in a click. */
+  unlock(): Promise<void>;
+  /** Plays until `signal` ends it, or once. `waiting` is what a caller hears.
+   * @returns whether it has begun. */
+  play(tone: RingTone | 'waiting', signal: AbortSignal, once?: boolean): Promise<boolean>;
+}
+
 /** What the client needs from the place it runs in. */
 export interface Platform {
   /** A suggestion; the person can change it. */
@@ -14,4 +31,11 @@ export interface Platform {
   enter(link: string): void;
   /** Closes this page. */
   leave(): void;
+  readonly sound: Sound;
+  /** Runs `work` while no other page of this browser runs something with the same name. Waits for
+   * that until `signal` ends it. */
+  alone(name: string, signal: AbortSignal, work: () => Promise<void>): Promise<void>;
+  /** Tells the other pages of this browser that the user wants silence for a call. */
+  shareSilence(call: string): void;
+  onSilence(listener: (call: string) => void): () => void;
 }

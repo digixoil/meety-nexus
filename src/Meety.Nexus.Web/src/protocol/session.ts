@@ -12,6 +12,7 @@ export interface Snapshot {
   call: Call | null;
   /** Grows with every change to the calls of the user, also to the history. `null` if unknown. */
   revision: number | null;
+  settingsVersion: number | null;
 }
 
 /** The connection of one signed-in device: it listens, fetches what has changed, and passes on what
@@ -27,6 +28,7 @@ export class Session {
     upToDate: false,
     call: null,
     revision: null,
+    settingsVersion: null,
   };
   #round: Round | null = null;
 
@@ -147,9 +149,9 @@ export class Session {
   };
 
   #update(change: Partial<Pick<Snapshot, 'connection' | 'upToDate'>>) {
-    const { call, revision } = this.#screen;
+    const { call, revision, settingsVersion } = this.#screen;
     const last = this.#snapshot;
-    const next = { ...last, ...change, call, revision };
+    const next = { ...last, ...change, call, revision, settingsVersion };
     if (
       next.connection !== last.connection ||
       next.upToDate !== last.upToDate ||

@@ -198,6 +198,118 @@
         ]
       }
     },
+    "/api/v1/settings": {
+      "get": {
+        "tags": [
+          "SettingsEndpoints"
+        ],
+        "summary": "The settings of the own user",
+        "description": "Keys and values that clients keep for their user on all devices. The server does not know what they mean.",
+        "operationId": "Settings",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "SettingsEndpoints"
+        ],
+        "summary": "Change some of the settings",
+        "description": "Settings that are not named stay as they are. All named ones are changed, or none. A key has 1 to 64 letters, digits, dots, hyphens or underscores and begins with a letter; a value has at most 2048 characters; a user has at most 200 settings. Do not store secrets here.",
+        "operationId": "ChangeSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/calls": {
       "post": {
         "tags": [
@@ -1157,12 +1269,18 @@
       "ActionAnswer": {
         "required": [
           "revision",
+          "settingsVersion",
           "current",
           "call"
         ],
         "type": "object",
         "properties": {
           "revision": {
+            "type": "integer",
+            "description": "As in SituationAnswer.",
+            "format": "int64"
+          },
+          "settingsVersion": {
             "type": "integer",
             "description": "As in SituationAnswer.",
             "format": "int64"
@@ -1533,6 +1651,7 @@
           "title",
           "status",
           "revision",
+          "settingsVersion",
           "current",
           "call"
         ],
@@ -1552,6 +1671,11 @@
             "format": "int32"
           },
           "revision": {
+            "type": "integer",
+            "description": "As in ActionAnswer.",
+            "format": "int64"
+          },
+          "settingsVersion": {
             "type": "integer",
             "description": "As in ActionAnswer.",
             "format": "int64"
@@ -1594,6 +1718,45 @@
           }
         }
       },
+      "SettingsAnswer": {
+        "required": [
+          "version",
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "description": "Grows with every change. Compare it with `settingsVersion` in the answers about calls.",
+            "format": "int64"
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Values by key. Ignore keys and values you do not know, and leave them as they are."
+          }
+        }
+      },
+      "SettingsRequest": {
+        "required": [
+          "settings"
+        ],
+        "type": "object",
+        "properties": {
+          "settings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "description": "Only what changes: new values by key, `null` to remove a setting."
+          }
+        }
+      },
       "SignInAnswer": {
         "required": [
           "device",
@@ -1621,13 +1784,19 @@
       "SituationAnswer": {
         "required": [
           "revision",
+          "settingsVersion",
           "current"
         ],
         "type": "object",
         "properties": {
           "revision": {
             "type": "integer",
-            "description": "Grows with every change to the calls of this user, also when the history is cleared.",
+            "description": "Grows with every change to the calls or settings of this user, also when the history is cleared.",
+            "format": "int64"
+          },
+          "settingsVersion": {
+            "type": "integer",
+            "description": "If it is not the version of the settings you know, fetch them.",
             "format": "int64"
           },
           "current": {
@@ -1701,6 +1870,9 @@
   "tags": [
     {
       "name": "AccountEndpoints"
+    },
+    {
+      "name": "SettingsEndpoints"
     },
     {
       "name": "CallEndpoints"

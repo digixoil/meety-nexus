@@ -1,4 +1,4 @@
-import { ApiError, type Call, type PastCall } from '../app';
+import { ApiError, type Call, type PastCall, type RingTone } from '../app';
 
 const problems: Record<string, string> = {
   'urn:meety-nexus:history-changed': 'There is a newer call. Look at it first.',
@@ -73,3 +73,9 @@ export function outcomeText(call: PastCall) {
 
 export const timeText = (time: string) =>
   new Date(time).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+
+export const toneNames: Record<RingTone, string> = {
+  classic: 'Classic',
+  chime: 'Chime',
+  soft: 'Soft',
+};

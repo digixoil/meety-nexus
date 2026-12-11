@@ -19,7 +19,7 @@ that it uses only what it may.
 
 | Folder | Responsible for |
 |---|---|
-| `Accounts` | Users, devices, one-time codes, search |
+| `Accounts` | Users, devices, one-time codes, search, settings of users |
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Events` | Open event streams of the devices |
@@ -139,6 +139,34 @@ A change to the history raises the revision of that user, so the event stream
 tells the other devices. Clients fetch the first page again when the revision
 has grown and no call is going on.
 
+## Settings of a user
+
+A user has the same settings on all devices. They are pairs of a key and a
+text. Nexus stores them without knowing what they mean, so a client can add
+its own ones without a change to the server.
+
+| Request | Effect |
+|---|---|
+| `GET /api/v1/settings` | All settings and their `version` |
+| `PATCH /api/v1/settings` | Changes the settings that are named in `settings`, all or none. `null` removes one. The others stay as they are |
+
+**Rules for clients:**
+
+1. Ignore keys that you do not know. Never remove or rewrite them: they belong to another client.
+2. Treat a value that you do not know as if the setting were missing. It may come from a newer version.
+3. A setting that only your client understands begins with its name, for example `web.` or `android.`. A setting for all clients has no such beginning and is listed here.
+4. Fetch the settings again when `settingsVersion` differs from the version you have. It is part of every answer that has a `revision`, and a change raises the revision, so the event stream tells the other devices.
+5. Store no secrets there. Every device of the user can read them.
+
+| Key | Values | Meaning |
+|---|---|---|
+| `ring.sound` | `on`, `off` | Whether incoming calls make a sound. Missing means `on`. All clients respect it |
+| `web.ringtone` | `classic`, `chime`, `soft` | Tone of the web client |
+
+A key has up to 64 characters (`A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_`, `-`) and
+begins with a letter. A value has up to 2048 characters. A user has up to 200
+settings. They are deleted with the user.
+
 ## Meetings
 
 A call says whether the other person has accepted. The meeting is everything
@@ -253,15 +281,20 @@ The client has four parts. A lint rule checks that each uses only what it may:
 | Folder | Content | May use |
 |---|---|---|
 | `protocol` | Requests, event stream and the rules above | Nothing else |
-| `app` | What the client does: sign in, search, call, report ringing, fetch the link, follow the history | `protocol` |
-| `platform` | What only a browser knows: whether the page is visible, the name of the device, opening and closing pages | `app` |
+| `app` | What the client does: sign in, search, call, report ringing, choose the tone, fetch the link, follow the history and the settings | `protocol` |
+| `platform` | What only a browser knows: whether the page is visible, the name of the device, opening and closing pages, sound, agreement between tabs | `app` |
 | `ui` | Views in React | `app` |
 
 `protocol` and `app` know neither React nor the page. The types in
 `protocol/generated.ts` are written from the description of the Client API, so
 a change that does not fit breaks the build.
 
-- **Ringing is reported when the call is on a visible page.** A hidden page reports nothing, so the caller sees "Connecting…" and not "Ringing…".
+- **Ringing is reported when somebody can notice the call:** it is on a visible page, or it can be heard. Otherwise the caller sees "Connecting…" and not "Ringing…".
+- **Both sides hear it.** The called person hears their tone until somebody answers. The caller hears the waiting tone while the state is `ringing`, so it is never heard when nothing rings at the other end. The tones are calculated; there are no sound files.
+- **One tab rings.** The tabs of a browser agree on it with a Web Lock. If that tab is closed, another one goes on. Browsers offer the lock only with HTTPS or on `localhost`; without it every tab rings.
+- **"Mute" is for one call in one browser.** The call goes on, other devices go on ringing, and it can still be answered. The setting `ring.sound` is for all calls on all devices.
+- **Browsers allow sound only after a click or a key on the page.** Until then the page offers "Turn on sound", and leaves the ringing to a tab that may play.
+- **Without a connection the tone ends at the deadline of the call.**
 - **One click leads into the meeting.** Browsers allow a new tab only in a click, and when the meeting is ready nobody clicks. So calling and accepting open a second Nexus page at once. It follows the call and then becomes the meeting, without a connection back to Nexus. It closes by itself if the call comes to nothing. If the browser refuses the tab, "Open meeting" in the first page does the same.
 - **The link stays in memory** and is dropped when the call ends.
 - **Nexus never uses the camera or the microphone;** Meety does. The browser asks each person once whether Meety may, and Meety asks once for a name.

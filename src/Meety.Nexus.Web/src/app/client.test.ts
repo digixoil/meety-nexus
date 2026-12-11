@@ -1,8 +1,8 @@
 import { Api } from '../protocol';
 import { call, FakeServer, page, past, settle } from '../test/fakeServer';
+import { FakeBrowser, fakePlatform, FakeSound } from '../test/platform';
 import { Client } from './client';
 import { noHistory } from './history';
-import type { Platform } from './platform';
 
 const alice = { id: 'a', loginName: 'alice', displayName: 'Alice' };
 const signedIn = { device: { id: 'd', name: 'Test' }, user: alice };
@@ -14,27 +14,34 @@ let stop: () => void;
 let visible: boolean;
 let listeners: Set<() => void>;
 let pages: string[];
+let sound: FakeSound;
+let browser: FakeBrowser;
 
 const open = (becomesMeeting: boolean) => {
   server = new FakeServer();
   visible = true;
   listeners = new Set();
   pages = [];
-  const platform: Platform = {
-    deviceName: 'Test',
-    isVisible: () => visible,
-    onVisible: (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
+  sound = new FakeSound();
+  browser = new FakeBrowser();
+  const platform = fakePlatform(
+    {
+      isVisible: () => visible,
+      onVisible: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      becomesMeeting,
+      openMeetingPage: () => {
+        pages.push('opened');
+        return () => pages.push('closed');
+      },
+      enter: (address) => pages.push(address),
+      leave: () => pages.push('left'),
     },
-    becomesMeeting,
-    openMeetingPage: () => {
-      pages.push('opened');
-      return () => pages.push('closed');
-    },
-    enter: (address) => pages.push(address),
-    leave: () => pages.push('left'),
-  };
+    sound,
+    browser,
+  );
   client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
   stop = client.start();
 };
@@ -71,6 +78,9 @@ test('finds out whether the device is signed in, also if the server is away at f
     call: null,
     link: null,
     history: { ...noHistory, calls: [] },
+    ringing: { sound: true, tone: 'classic' },
+    silenced: null,
+    soundBlocked: false,
   });
 });
 
@@ -116,10 +126,14 @@ test('a device that was removed forgets everything', async () => {
     call: null,
     link: null,
     history: noHistory,
+    ringing: null,
+    silenced: null,
+    soundBlocked: false,
   });
 });
 
 test('reports ringing once the page is visible, and repeats it until it arrives', async () => {
+  sound.ready = false;
   visible = false;
   await connect(call('1', 'connecting', 1));
   const end = client.present('1');
@@ -434,5 +448,85 @@ describe('the history', () => {
     open(true);
     await connect();
     expect(server.histories).toEqual([]);
+  });
+});
+
+describe('ringing', () => {
+  test('a hidden page that can be heard reports that it rings', async () => {
+    visible = false;
+    await connect(call('1', 'connecting', 1));
+    client.present('1');
+    await settle();
+    expect(sound.playing).toEqual(['classic']);
+    expect(server.requests.map(({ path }) => path)).toEqual(['/calls/1/ringing']);
+  });
+
+  test('answering and muting end the sound at once, in all pages of the browser', async () => {
+    const told = vi.fn();
+    browser.silence.add(told);
+    await connect(call('1', 'ringing', 2));
+    expect(sound.playing).toEqual(['classic']);
+    client.silence('1');
+    expect([sound.playing, client.getState().silenced, told.mock.calls]).toEqual([
+      [],
+      '1',
+      [['1']],
+    ]);
+    expect(server.requests).toHaveLength(0); // The call goes on.
+
+    await news(3, call('2', 'ringing', 2));
+    expect(sound.playing).toEqual(['classic']);
+    browser.silence.forEach((listener) => listener('2')); // From another page.
+    expect(sound.playing).toEqual([]);
+
+    await news(4, call('3', 'ringing', 2));
+    void client.act('3', 'decline').catch(() => undefined);
+    expect(sound.playing).toEqual([]);
+  });
+
+  test('a device that was removed is silent, and the next user has settings of their own', async () => {
+    sound.ready = false;
+    stop();
+    stop = client.start();
+    server.requests.shift(); // Of the first start.
+    server.settings = { version: 1, settings: { 'web.ringtone': 'soft' } };
+    await connect(call('1', 'ringing', 2));
+    expect(client.getState()).toMatchObject({ ringing: { tone: 'soft' }, soundBlocked: true });
+    await server.event('call', { revision: 2 });
+    await server.answer({}, 401);
+    expect(client.getState()).toMatchObject({ ringing: null, soundBlocked: true });
+
+    server.settings = { version: 1, settings: {} };
+    void client.signIn('CODE', 'Test');
+    await settle();
+    await server.answer(signedIn, 201);
+    await server.event('sync');
+    await server.answer({ revision: 1, current: null });
+    expect(client.getState().ringing).toEqual({ sound: true, tone: 'classic' });
+  });
+
+  test('the page that does not become a meeting falls silent', async () => {
+    stop();
+    open(true);
+    const mine = { role: 'caller', onThisDevice: true } as const;
+    await connect({ ...call('1', 'ringing', 2), ...mine });
+    expect(sound.playing).toEqual(['waiting']);
+    await news(2, null);
+    await server.answer({ call: { ...call('1', 'declined', 3), ...mine } });
+    expect([pages, sound.playing]).toEqual([['left'], []]);
+  });
+
+  test('leaving the page ends the sound', async () => {
+    await connect(call('1', 'ringing', 2));
+    stop();
+    expect(sound.playing).toEqual([]);
+  });
+
+  test('a setting from another device counts for the call that rings', async () => {
+    await connect(call('1', 'ringing', 2));
+    server.settings = { version: 1, settings: { 'ring.sound': 'off' } };
+    await news(2, call('1', 'ringing', 2));
+    expect(sound.playing).toEqual([]);
+    expect(client.getState().ringing?.sound).toBe(false);
   });
 });

@@ -71,6 +71,12 @@ internal static class ClientApiDescription
         {
             property.Description = Words(property.Description);
 
+            // The generator does not see that the values of a dictionary can be null. In requests that removes them.
+            if (isRequest && property.AdditionalProperties is OpenApiSchema { Type: { } valueType } value)
+            {
+                value.Type = valueType | JsonSchemaType.Null;
+            }
+
             // The server reads a missing value as null to answer with a problem. It is required all the same.
             if (isRequest && schema.Required?.Contains(name) == true)
             {
@@ -78,9 +84,9 @@ internal static class ClientApiDescription
                 {
                     own.Type = type & ~JsonSchemaType.Null;
                 }
-                else if (property.OneOf?.OfType<OpenApiSchemaReference>().SingleOrDefault() is { } value)
+                else if (property.OneOf?.OfType<OpenApiSchemaReference>().SingleOrDefault() is { } reference)
                 {
-                    schema.Properties![name] = value;
+                    schema.Properties![name] = reference;
                 }
             }
         }

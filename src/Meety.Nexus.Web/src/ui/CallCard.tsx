@@ -24,11 +24,14 @@ export function CallCard({
   call,
   link,
   connected,
+  rings,
 }: {
   client: Client;
   call: Call;
   link: string | null;
   connected: boolean;
+  /** It can be heard in this browser. */
+  rings: boolean;
 }) {
   const { busy, problem, run } = useAction();
   const { id, state, role, type, otherUser } = call;
@@ -70,6 +73,7 @@ export function CallCard({
             {actions[action]}
           </button>
         ))}
+        {rings && <button onClick={() => client.silence(id)}>Mute</button>}
         {isOver(call) && (
           <>
             <button

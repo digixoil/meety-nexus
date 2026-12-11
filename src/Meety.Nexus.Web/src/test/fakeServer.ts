@@ -15,6 +15,8 @@ export class FakeServer {
   /** Answered at once, because the history is fetched beside everything else. `null`: not now. */
   history: HistoryPage | Promise<HistoryPage> | null = page(1, []);
   histories: string[] = [];
+  /** Answered at once, too. */
+  settings = { version: 0, settings: {} as Record<string, string> };
 
   readonly fetch: typeof fetch = (input, init) => {
     const path = String(input).replace('/api/v1', '');
@@ -40,6 +42,9 @@ export class FakeServer {
         (answer) => new Response(JSON.stringify(answer), { status }),
       );
     }
+    if (init?.method === 'GET' && path === '/settings') {
+      return Promise.resolve(new Response(JSON.stringify(this.settings)));
+    }
     return new Promise((resolve, reject) => {
       init?.signal?.addEventListener('abort', () =>
         reject(new DOMException('aborted', 'AbortError')),
@@ -48,7 +53,14 @@ export class FakeServer {
         path,
         content: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
         signal: init?.signal,
-        answer: (status, body) => resolve(new Response(JSON.stringify(body), { status })),
+        // Every answer with a revision also has the version of the settings.
+        answer: (status, body) =>
+          resolve(
+            new Response(
+              JSON.stringify({ settingsVersion: this.settings.version, ...(body as object) }),
+              { status },
+            ),
+          ),
         fail: () => reject(new TypeError('network')),
       });
     });

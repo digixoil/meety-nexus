@@ -1,7 +1,11 @@
 import type { Platform } from '../app';
+import { BrowserSound } from './sound';
 
 /** Marks the page that waits for a meeting. */
 const meetingPage = '#meeting';
+
+/** Between the pages of this browser. */
+const silence = new BroadcastChannel('nexus-silence');
 
 export const browser: Platform = {
   deviceName: nameOf(navigator.userAgent),
@@ -27,6 +31,25 @@ export const browser: Platform = {
   leave: () => {
     window.close();
     location.replace('/'); // For a page that the browser does not let close itself.
+  },
+  sound: new BrowserSound(),
+  alone: async (name, signal, work) => {
+    // Missing without HTTPS. Then every page rings, which is better than none.
+    if (!('locks' in navigator)) {
+      await work();
+      return;
+    }
+    await navigator.locks.request(name, { signal }, work).catch((error: unknown) => {
+      if (!signal.aborted) {
+        throw error;
+      }
+    });
+  },
+  shareSilence: (call) => silence.postMessage(call),
+  onSilence: (listener) => {
+    const told = ({ data }: MessageEvent) => listener(String(data));
+    silence.addEventListener('message', told);
+    return () => silence.removeEventListener('message', told);
   },
 };
 

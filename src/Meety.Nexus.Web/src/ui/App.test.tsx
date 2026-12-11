@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { Client, type CallType } from '../app';
 import { call, FakeServer, page, past } from '../test/fakeServer';
 import { Api } from '../test/api';
+import { fakePlatform, FakeSound } from '../test/platform';
 import { App } from './App';
 
 const bob = { id: 'u', loginName: 'bob', displayName: 'Bob' };
@@ -11,20 +12,15 @@ const link = 'https://meet.test/conference/secret';
 type Call = ReturnType<typeof call>;
 
 let server: FakeServer;
+let sound: FakeSound;
 
-const open = (becomesMeeting = false, history = page(1, [])) => {
+const open = (becomesMeeting = false, history = page(1, []), soundReady = true) => {
   vi.useFakeTimers();
   server = new FakeServer();
   server.history = history;
-  const platform = {
-    deviceName: 'Chrome on Linux',
-    isVisible: () => true,
-    onVisible: () => () => undefined,
-    becomesMeeting,
-    openMeetingPage: () => () => undefined,
-    enter: () => undefined,
-    leave: () => undefined,
-  };
+  sound = new FakeSound();
+  sound.ready = soundReady;
+  const platform = fakePlatform({ becomesMeeting }, sound);
   const client = new Client(new Api({ fetch: server.fetch }), platform, () => 0.5);
   render(
     <StrictMode>
@@ -39,8 +35,9 @@ const connect = async (
   current: Call | null = null,
   becomesMeeting = false,
   history = page(1, []),
+  soundReady = true,
 ) => {
-  open(becomesMeeting, history);
+  open(becomesMeeting, history, soundReady);
   await answer(signedIn);
   await act(() => server.event('sync'));
   await answer({ revision: 1, current });
@@ -129,7 +126,7 @@ test('being called: shown first, then reported', async () => {
   await connect(call('1', 'connecting', 1));
   expect(screen.getByRole('heading', { name: 'Bob' })).toBeInTheDocument();
   expect(document.title).toBe('Bob is calling');
-  expect(buttons()).toEqual(['Accept', 'Decline']);
+  expect(buttons()).toEqual(['Accept', 'Decline', 'Mute']);
   const ringing = call('1', 'ringing', 2);
   const report = server.requests.at(-1)?.path;
   expect(report).toBe('/calls/1/ringing');
@@ -295,4 +292,61 @@ test('clearing the history asks first, and asks again if a call has come meanwhi
   server.history = page(3, []);
   await answer({ revision: 3, current: null, call: null });
   expect(screen.getByText('No calls yet')).toBeInTheDocument();
+});
+
+test('an incoming call can be muted, and still be answered', async () => {
+  await connect(call('1', 'ringing', 2));
+  expect(sound.playing).toEqual(['classic']);
+  expect(buttons()).toEqual(['Accept', 'Decline', 'Mute']);
+  await press('Mute');
+  expect(sound.playing).toEqual([]);
+  expect(buttons()).toEqual(['Accept', 'Decline']);
+});
+
+test('choosing how calls ring', async () => {
+  await connect();
+  const tone = screen.getByRole('combobox', { name: 'Tone' });
+  fireEvent.change(tone, { target: { value: 'soft' } });
+  await wait(0);
+  expect(sound.once).toEqual(['soft']);
+  expect(server.requests[0]?.content).toEqual({ settings: { 'web.ringtone': 'soft' } });
+  server.settings = { version: 1, settings: { 'web.ringtone': 'soft' } };
+  await answer(server.settings);
+  expect(tone).toHaveValue('soft');
+
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Sound for incoming calls' }));
+  await wait(0);
+  expect(tone).toBeDisabled();
+  await answer({}, 503);
+  expect(tone).toBeEnabled();
+  expect(screen.getByRole('checkbox')).toBeChecked();
+  expect(
+    within(screen.getByRole('region', { name: 'Ringing' })).getByRole('alert'),
+  ).toHaveTextContent('Nexus cannot be reached. Try again.');
+});
+
+test('asks for a click while the browser allows no sound', async () => {
+  await connect(call('1', 'ringing', 2), false, page(1, []), false);
+  expect(sound.playing).toEqual([]);
+  expect(buttons()).toEqual(['Accept', 'Decline']); // Nothing to mute.
+  await press('Turn on sound');
+  expect(sound.playing).toEqual(['classic']);
+  expect(buttons()).toEqual(['Accept', 'Decline', 'Mute']);
+  expect(screen.queryByRole('button', { name: 'Turn on sound' })).toBeNull();
+});
+
+test('does not ask for a click to somebody who wants no sound', async () => {
+  open(false, page(1, []), false);
+  server.settings = { version: 1, settings: { 'ring.sound': 'off' } };
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: call('1', 'ringing', 2) });
+  expect(buttons()).toEqual(['Accept', 'Decline']);
+  expect(screen.queryByRole('button', { name: 'Turn on sound' })).toBeNull();
+});
+
+test('the page that becomes the meeting does not ask for sound', async () => {
+  await connect(null, true, page(1, []), false);
+  expect(screen.getByText('Starting the call…')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Turn on sound' })).toBeNull();
 });

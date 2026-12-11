@@ -18,6 +18,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<EnrolmentCode> Codes => Set<EnrolmentCode>();
 
+    public DbSet<UserSetting> UserSettings => Set<UserSetting>();
+
     public DbSet<Call> Calls => Set<Call>();
 
     public DbSet<ActiveCall> ActiveCalls => Set<ActiveCall>();
@@ -47,6 +49,15 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             user.Property(row => row.LoginKey).HasMaxLength(User.MaxNameLength);
             user.Property(row => row.DisplayName).HasMaxLength(User.MaxNameLength);
             user.HasIndex(row => row.LoginKey).IsUnique();
+        });
+
+        modelBuilder.Entity<UserSetting>(setting =>
+        {
+            setting.ToTable("user_settings");
+            setting.HasKey(row => new { row.UserId, row.Key });
+            setting.Property(row => row.Key).HasMaxLength(UserSetting.MaxKeyLength);
+            setting.Property(row => row.Value).HasMaxLength(UserSetting.MaxValueLength);
+            setting.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Device>(device =>

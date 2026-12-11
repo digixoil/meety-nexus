@@ -17,6 +17,10 @@ All notable changes are recorded here. The format follows
 - Call history with missed calls, calling back from an entry, and clearing the
   own history. Calls are deleted after 30 days, or another time set by the
   operator.
+- Ringing sound for both sides. The called person can mute a call, turn the sound
+  off for all devices, and choose a tone.
+- Settings of a user in the Client API, as pairs of key and value. Every client
+  can add its own ones.
 - Description of the Client API for other programs.
 - Development stack that starts PostgreSQL, Meety, LiveKit, the server and the
   web client with one command.

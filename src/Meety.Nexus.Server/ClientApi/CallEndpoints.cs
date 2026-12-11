@@ -34,14 +34,16 @@ public static class CallEndpoints
         Guid Id, int Version, CallType Type, CallRole Role, CallState State, OtherUser OtherUser, int? SecondsLeft, bool OnThisDevice,
         CallFailure? Failure);
 
-    /// <param name="Revision">Grows with every change to the calls of this user, also when the history is cleared.</param>
+    /// <param name="Revision">Grows with every change to the calls or settings of this user, also when the history is cleared.</param>
+    /// <param name="SettingsVersion">If it is not the version of the settings you know, fetch them.</param>
     /// <param name="Current">The call that is not over, if there is one.</param>
-    public sealed record SituationAnswer(long Revision, CallAnswer? Current);
+    public sealed record SituationAnswer(long Revision, long SettingsVersion, CallAnswer? Current);
 
     /// <param name="Revision">As in <see cref="SituationAnswer"/>.</param>
+    /// <param name="SettingsVersion">As in <see cref="SituationAnswer"/>.</param>
     /// <param name="Current">As in <see cref="SituationAnswer"/>.</param>
     /// <param name="Call">The call the request was about, also if it is over.</param>
-    public sealed record ActionAnswer(long Revision, CallAnswer? Current, CallAnswer? Call);
+    public sealed record ActionAnswer(long Revision, long SettingsVersion, CallAnswer? Current, CallAnswer? Call);
 
     /// <param name="Url">The link to the meeting. Whoever has it can enter the meeting, so it is kept
     /// only in memory.</param>
@@ -52,9 +54,10 @@ public static class CallEndpoints
     /// <param name="Title">For developers.</param>
     /// <param name="Status">409.</param>
     /// <param name="Revision">As in <see cref="ActionAnswer"/>.</param>
+    /// <param name="SettingsVersion">As in <see cref="ActionAnswer"/>.</param>
     /// <param name="Current">As in <see cref="ActionAnswer"/>.</param>
     /// <param name="Call">As in <see cref="ActionAnswer"/>.</param>
-    public sealed record RefusedAnswer(string Type, string Title, int Status, long Revision, CallAnswer? Current, CallAnswer? Call);
+    public sealed record RefusedAnswer(string Type, string Title, int Status, long Revision, long SettingsVersion, CallAnswer? Current, CallAnswer? Call);
 
     /// <summary>It has no revision, because it says nothing about the current call.</summary>
     public sealed record OneCallAnswer(CallAnswer Call);
@@ -132,7 +135,7 @@ public static class CallEndpoints
     private static async Task<SituationAnswer> CurrentAsync(CallService calls, TimeProvider time, HttpContext context)
     {
         Situation situation = await calls.SituationAsync(context.Device(), context.RequestAborted).ConfigureAwait(false);
-        return new SituationAnswer(situation.Revision, Answer(situation.Current, time));
+        return new SituationAnswer(situation.Revision, situation.SettingsVersion, Answer(situation.Current, time));
     }
 
     private static async Task<HistoryAnswer> HistoryAsync(CallService calls, HttpContext context, bool missed = false, Guid? before = null)
@@ -168,7 +171,7 @@ public static class CallEndpoints
     private static IResult Answer(CallResult result, TimeProvider time)
     {
         ActionAnswer? now = result.Situation is { } situation
-            ? new ActionAnswer(situation.Revision, Answer(situation.Current, time), Answer(result.Call, time))
+            ? new ActionAnswer(situation.Revision, situation.SettingsVersion, Answer(situation.Current, time), Answer(result.Call, time))
             : null;
         return result.Outcome switch
         {
@@ -186,7 +189,7 @@ public static class CallEndpoints
         // With the same content as a success, so that the client can go on from here.
         IResult Conflict(string type, string title) => TypedResults.Problem(
             statusCode: StatusCodes.Status409Conflict, type: type, title: title,
-            extensions: new Dictionary<string, object?> { ["revision"] = now!.Revision, ["current"] = now.Current, ["call"] = now.Call });
+            extensions: new Dictionary<string, object?> { ["revision"] = now!.Revision, ["settingsVersion"] = now.SettingsVersion, ["current"] = now.Current, ["call"] = now.Call });
     }
 
     /// <summary>The same for a call of other people as for one that does not exist.</summary>

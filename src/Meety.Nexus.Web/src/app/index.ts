@@ -1,6 +1,7 @@
 export { Client, type ClientState } from './client';
 export type { HistoryState } from './history';
-export type { Platform } from './platform';
+export { ringTones, type Platform, type RingTone, type Sound } from './platform';
+export type { Ringing } from './settings';
 export {
   ApiError,
   isOver,

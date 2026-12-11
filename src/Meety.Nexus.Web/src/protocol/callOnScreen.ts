@@ -4,12 +4,17 @@ import { isOver, type ActionResult, type Call, type Situation } from './types';
  * versions of different calls cannot be compared; the user's revision can. */
 export class CallOnScreen {
   #revision: number | null = null;
+  #settingsVersion: number | null = null;
   #currentId: string | null = null;
   #call: Call | null = null;
 
   /** `null` until the first answer after `sync`. */
   get revision() {
     return this.#revision;
+  }
+
+  get settingsVersion() {
+    return this.#settingsVersion;
   }
 
   /** The current call, or the last one until it is dismissed or another one takes its place. */
@@ -32,11 +37,12 @@ export class CallOnScreen {
     return this.#revision === null || revision > this.#revision;
   }
 
-  situation({ revision, current }: Situation) {
+  situation({ revision, settingsVersion, current }: Situation) {
     if (!this.isNews(revision)) {
       return;
     }
     this.#revision = revision;
+    this.#settingsVersion = settingsVersion;
     this.#currentId = current?.id ?? null;
     this.#call = current ?? this.#call;
   }

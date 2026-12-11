@@ -28,6 +28,7 @@ public static class Problems
     public const string LoginNameTaken = Prefix + "login-name-taken";
     public const string UserNotFound = Prefix + "user-not-found";
     public const string UserDisabled = Prefix + "user-disabled";
+    public const string InvalidSettings = Prefix + "invalid-settings";
     public const string InvalidCall = Prefix + "invalid-call";
     public const string CallNotFound = Prefix + "call-not-found";
     public const string CallMovedOn = Prefix + "call-moved-on";

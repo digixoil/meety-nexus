@@ -20,6 +20,9 @@ function typeOf(schema) {
   if (schema.oneOf) {
     return schema.oneOf.map(typeOf).join(' | ');
   }
+  if (schema.additionalProperties) {
+    return `Record<string, ${typeOf(schema.additionalProperties)}>`;
+  }
   if (schema.type === 'array') {
     return `(${typeOf(schema.items)})[]`;
   }
