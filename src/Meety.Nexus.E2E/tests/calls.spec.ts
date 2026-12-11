@@ -207,7 +207,7 @@ test('Two people call each other and are connected at once', async ({ browser })
   await press(recipient, 'Decline');
   await closed;
   await expect(card(caller, 'Audio').getByRole('status')).toHaveText('Declined');
-  await expect(history(recipient).getByRole('listitem').first()).toContainText('You declined');
+  await expect(history(recipient)).toContainText('You declined');
 
   // A missed call is in the history at once, and one click there calls back. Without the sound the
   // called person only sees it.
@@ -221,7 +221,9 @@ test('Two people call each other and are connected at once', async ({ browser })
   await expect.poll(() => tones(caller)).toBe(1);
   expect(await tones(recipient)).toBe(0);
   await press(caller, 'Cancel');
-  const missed = history(recipient).getByRole('listitem').first();
+  // Not simply the first one: clocks of development machines jump, so calls of the same second can
+  // change places.
+  const missed = history(recipient).getByRole('listitem').filter({ hasText: 'New' });
   await expect(missed).toContainText(/^stack-check-caller New\s*Missed · Audio/);
   await history(recipient).getByRole('button', { name: 'Missed' }).click();
   await expect(missed).toContainText('Missed · Audio');
@@ -242,7 +244,7 @@ test('Two people call each other and are connected at once', async ({ browser })
   await expect(history(recipient)).toContainText('No missed calls');
   await history(recipient).getByRole('button', { name: 'All' }).click();
   await expect(history(recipient)).toContainText('No calls yet');
-  await expect(history(caller).getByRole('listitem').first()).toContainText('You declined');
+  await expect(history(caller)).toContainText('You declined');
 
   for (const nexus of [caller, recipient]) {
     expect(await nexus.evaluate(() => (window as Watched).deviceRequests ?? 0)).toBe(0);
