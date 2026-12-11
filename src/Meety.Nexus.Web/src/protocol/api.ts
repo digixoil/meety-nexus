@@ -1,7 +1,9 @@
 import type {
+  DevicesAnswer,
   EnrolRequest,
   JoinAnswer,
   OneCallAnswer,
+  RenameDeviceRequest,
   SettingsRequest,
   SituationAnswer,
   UsersAnswer,
@@ -12,6 +14,8 @@ import type {
   CallAction,
   CallData,
   HistoryPage,
+  NewCode,
+  OwnDevice,
   Person,
   SettingsAnswer,
   SignInAnswer,
@@ -68,6 +72,31 @@ export class Api {
 
   async me(signal?: AbortSignal): Promise<SignInAnswer> {
     return (await this.#json('GET', '/me', { signal })).body as SignInAnswer;
+  }
+
+  /** The devices of the own user, the newest first. */
+  async devices(signal?: AbortSignal): Promise<OwnDevice[]> {
+    return ((await this.#json('GET', '/devices', { signal })).body as DevicesAnswer).devices;
+  }
+
+  async renameDevice(id: string, name: string): Promise<void> {
+    const content: RenameDeviceRequest = { name };
+    await this.#json('PATCH', `/devices/${encodeURIComponent(id)}`, { content });
+  }
+
+  /** Signs out a device of the own user at once. An unused code stops working. */
+  async removeDevice(id: string): Promise<void> {
+    await this.#json('DELETE', `/devices/${encodeURIComponent(id)}`, {});
+  }
+
+  /** Signs out this device. */
+  async signOut(): Promise<void> {
+    await this.#json('DELETE', '/devices/current', {});
+  }
+
+  /** For another device of the own user. An earlier code stops working. */
+  async createCode(): Promise<NewCode> {
+    return (await this.#json('POST', '/devices/codes', {})).body as NewCode;
   }
 
   async search(text: string, signal?: AbortSignal): Promise<Person[]> {
@@ -178,7 +207,8 @@ export class Api {
       const sentAt = performance.now();
       const response = await this.#send(method, path, { ...request, signal: limit.signal });
       if (response.ok) {
-        return { body: (await response.json()) as unknown, sentAt, refused: null };
+        const body = response.status === 204 ? null : ((await response.json()) as unknown);
+        return { body, sentAt, refused: null };
       }
       // A refusal of an action also says what is true now.
       const body = (await response.json().catch(() => ({}))) as {

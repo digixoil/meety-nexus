@@ -75,6 +75,50 @@
             }
           }
         }
+      },
+      "get": {
+        "tags": [
+          "DeviceEndpoints"
+        ],
+        "summary": "The devices of the own user",
+        "operationId": "Devices",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DevicesAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
       }
     },
     "/api/v1/me": {
@@ -176,6 +220,242 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/devices/{id}": {
+      "patch": {
+        "tags": [
+          "DeviceEndpoints"
+        ],
+        "summary": "Rename an own device",
+        "operationId": "RenameDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "DeviceEndpoints"
+        ],
+        "summary": "Sign out an own device",
+        "description": "It loses its access at once. An unused code of the user stops working.",
+        "operationId": "RemoveDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/devices/current": {
+      "delete": {
+        "tags": [
+          "DeviceEndpoints"
+        ],
+        "summary": "Sign out this device",
+        "description": "An unused code of the user stops working. If this is the last device, only the operator can let the user back in.",
+        "operationId": "SignOut",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/devices/codes": {
+      "post": {
+        "tags": [
+          "DeviceEndpoints"
+        ],
+        "summary": "Create a one-time code for another device of the own user",
+        "description": "An earlier code that was not used stops working.",
+        "operationId": "CreateCode",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnCodeAnswer"
                 }
               }
             }
@@ -1437,6 +1717,21 @@
           }
         }
       },
+      "DevicesAnswer": {
+        "required": [
+          "devices"
+        ],
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OwnDeviceAnswer"
+            },
+            "description": "The newest first."
+          }
+        }
+      },
       "EnrolRequest": {
         "required": [
           "code",
@@ -1521,6 +1816,69 @@
           },
           "displayName": {
             "type": "string"
+          }
+        }
+      },
+      "OwnCodeAnswer": {
+        "required": [
+          "code",
+          "url",
+          "secondsLeft"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Works once. It is shown only in this answer."
+          },
+          "url": {
+            "type": "string",
+            "description": "Opens the web client with the code filled in. Browsers do not send the part after # to servers."
+          },
+          "secondsLeft": {
+            "type": "integer",
+            "description": "Whole seconds until the code expires.",
+            "format": "int32"
+          }
+        }
+      },
+      "OwnDeviceAnswer": {
+        "required": [
+          "id",
+          "name",
+          "enrolledAt",
+          "lastContactAt",
+          "connected",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Of the device.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Chosen by the user."
+          },
+          "enrolledAt": {
+            "type": "string",
+            "description": "When it signed in.",
+            "format": "date-time"
+          },
+          "lastContactAt": {
+            "type": "string",
+            "description": "Can be up to an hour older than the truth.",
+            "format": "date-time"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "It listens now and can be called."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "It is the device that asks."
           }
         }
       },
@@ -1715,6 +2073,17 @@
         },
         "description": "Something else was first. The problem says what is true now, like a success."
       },
+      "RenameDeviceRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
       "SeenRequest": {
         "required": [
           "revision"
@@ -1880,6 +2249,9 @@
   "tags": [
     {
       "name": "AccountEndpoints"
+    },
+    {
+      "name": "DeviceEndpoints"
     },
     {
       "name": "SettingsEndpoints"

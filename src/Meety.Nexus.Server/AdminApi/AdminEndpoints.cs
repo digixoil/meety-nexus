@@ -67,12 +67,12 @@ public static class AdminEndpoints
         Guid id, AccountService accounts, IOptions<AccountOptions> options, PublicAddress address, CancellationToken cancellationToken)
     {
         (NewCode? code, CodeRefusal? refusal) = await accounts
-            .CreateCodeAsync(id, TimeSpan.FromHours(options.Value.CodeHours), cancellationToken).ConfigureAwait(false);
+            .CreateCodeAsync(id, TimeSpan.FromHours(options.Value.CodeHours), null, cancellationToken).ConfigureAwait(false);
         return refusal switch
         {
             CodeRefusal.UnknownUser => Problems.Create(StatusCodes.Status404NotFound, Problems.UserNotFound, "There is no such user."),
             CodeRefusal.UserDisabled => Problems.Create(StatusCodes.Status409Conflict, Problems.UserDisabled, "This user is disabled."),
-            _ => TypedResults.Json(new CodeAnswer(code!.Code, $"{address.Origin}/#code={code.Code}", code.ExpiresAt), statusCode: StatusCodes.Status201Created),
+            _ => TypedResults.Json(new CodeAnswer(code!.Code, address.SignInLink(code.Code), code.ExpiresAt), statusCode: StatusCodes.Status201Created),
         };
     }
 }

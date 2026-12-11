@@ -13,6 +13,7 @@ public sealed class Change
 {
     private readonly IReadOnlySet<Guid> _locked;
     private readonly Dictionary<Guid, long> _revisions = [];
+    private readonly HashSet<Guid> _signedOut = [];
 
     internal Change(NexusDbContext database, IReadOnlySet<Guid> locked, DateTimeOffset now)
     {
@@ -29,6 +30,31 @@ public sealed class Change
 
     /// <summary>The new revisions so far. The notifiers get them after the commit.</summary>
     internal IReadOnlyDictionary<Guid, long> Revisions => _revisions;
+
+    internal IReadOnlyCollection<Guid> SignedOut => _signedOut;
+
+    /// <summary>Removes devices, and the unused code of their user: otherwise a removed device could come
+    /// back with a code that it created before. After the commit their streams are closed.</summary>
+    /// <param name="user">Whose devices.</param>
+    /// <param name="device">Only this one, or <c>null</c> for all.</param>
+    /// <returns>How many there were. The code is withdrawn in any case, except if one device is named and is not there.</returns>
+    public async Task<int> SignOutAsync(Guid user, Guid? device)
+    {
+        RequireLocked(user);
+        List<Guid> found = await Database.Devices
+            .Where(row => row.UserId == user && (device == null || row.Id == device))
+            .Select(row => row.Id).ToListAsync(CancellationToken.None).ConfigureAwait(false);
+        if (device is not null && found.Count == 0)
+        {
+            return 0;
+        }
+
+        await Database.Codes.Where(code => code.UserId == user).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        await Database.Devices.Where(row => found.Contains(row.Id)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        _signedOut.UnionWith(found);
+        await RaiseRevisionsAsync(user).ConfigureAwait(false);
+        return found.Count;
+    }
 
     /// <summary>Call this with everybody for whom a call has changed. They get a new revision, and
     /// after the commit their clients are told to look again.</summary>
@@ -189,7 +215,7 @@ public sealed partial class Changes(
 
                 if (broken is null)
                 {
-                    Tell(change.Revisions);
+                    Tell(change);
                     return result;
                 }
             }
@@ -200,20 +226,21 @@ public sealed partial class Changes(
         {
             case true:
                 CommitConfirmed(logger);
-                Tell(change.Revisions);
+                Tell(change);
                 return result;
             case false:
                 throw broken; // Rolled back: the same as losing the connection before the commit.
             default:
                 ResultUnknown(logger, broken);
-                Tell(change.Revisions, uncertain: true);
+                Tell(change, uncertain: true);
                 throw new ChangeUncertainException(broken);
         }
     }
 
     /// <summary>Runs after the commit and whether or not the request still waits for its answer.</summary>
-    private void Tell(IReadOnlyDictionary<Guid, long> revisions, bool uncertain = false)
+    private void Tell(Change change, bool uncertain = false)
     {
+        IReadOnlyDictionary<Guid, long> revisions = change.Revisions;
         if (revisions.Count == 0)
         {
             return;
@@ -227,6 +254,11 @@ public sealed partial class Changes(
             {
                 if (!uncertain)
                 {
+                    if (change.SignedOut.Count > 0)
+                    {
+                        notifier.SignedOut(change.SignedOut);
+                    }
+
                     notifier.Changed(revisions);
                     continue;
                 }

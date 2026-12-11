@@ -37,7 +37,7 @@ public sealed class RaceTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
         Guid id = Id(await scene.Alice.CallAsync(scene.Bob));
-        long before = await scene.Alice.RevisionAsync();
+        (long alice, long bob) = (await scene.Alice.RevisionAsync(), await scene.Bob.RevisionAsync());
 
         (Accounts.Answer won, Accounts.Answer then) = await InOrderAsync(
             scene, HeldUpBy(first), () => ActAsync(first), () => ActAsync(second));
@@ -52,9 +52,9 @@ public sealed class RaceTests(PostgresServer postgres)
         }
 
         // Each change counted once, for both people, and only a call that is open keeps them busy.
-        int changes = won.Body.GetProperty("revision").GetInt64() == then.Body.GetProperty("revision").GetInt64() ? 1 : 2;
-        Assert.Equal(then.Body.GetProperty("call").GetProperty("version").GetInt32() - 1, changes);
-        Assert.Equal((before + changes, before + changes), (await scene.Alice.RevisionAsync(), await scene.Bob.RevisionAsync()));
+        int changes = Version(then) - 1;
+        Assert.InRange(changes - (Version(won) - 1), 0, 1);
+        Assert.Equal((alice + changes, bob + changes), (await scene.Alice.RevisionAsync(), await scene.Bob.RevisionAsync()));
         Assert.Equal(over ? 0L : 2L, await scene.CountAsync("active_calls"));
 
         Task<Accounts.Answer> ActAsync(string what) => Who(what).ActAsync(id, what.Split(' ')[1]);
@@ -75,7 +75,7 @@ public sealed class RaceTests(PostgresServer postgres)
         (Accounts.Answer one, Accounts.Answer two) = await InOrderAsync(
             scene, second.User, () => first.ActAsync(id, "hang-up"), () => second.ActAsync(id, "hang-up"));
         Assert.Equal((HttpStatusCode.OK, HttpStatusCode.OK, "ended", "ended"), (one.Status, two.Status, State(one), State(two)));
-        Assert.Equal(one.Body.GetProperty("call").GetProperty("version").GetInt32(), two.Body.GetProperty("call").GetProperty("version").GetInt32());
+        Assert.Equal(Version(one), Version(two));
     }
 
     [Theory]
@@ -208,6 +208,8 @@ public sealed class RaceTests(PostgresServer postgres)
     }
 
     private static Guid Id(Accounts.Answer answer) => answer.Body.GetProperty("call").GetProperty("id").GetGuid();
+
+    private static int Version(Accounts.Answer answer) => answer.Body.GetProperty("call").GetProperty("version").GetInt32();
 
     private static string? State(Accounts.Answer answer) => answer.Body.GetProperty("call").GetProperty("state").GetString();
 

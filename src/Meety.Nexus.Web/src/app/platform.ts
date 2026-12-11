@@ -31,6 +31,11 @@ export interface Platform {
   /** Opens such a page beside this one. Browsers allow it only directly in a click; if one refuses,
    * the link to the meeting remains. Returns what closes the page again. */
   openMeetingPage(): () => void;
+  /** Whenever this page is opened with a one-time code in its address, also the first time. */
+  onCode(listener: (code: string) => void): () => void;
+  /** Removes the code from the address. */
+  forgetCode(): void;
+  copy(text: string): Promise<void>;
   /** Shows the meeting in place of this page. */
   enter(link: string): void;
   /** Closes this page. */

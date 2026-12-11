@@ -11,6 +11,14 @@ public sealed class AccountOptions
     [Range(1, 168)]
     public int CodeHours { get; set; } = 24;
 
+    /// <summary>How long a code from an own device is valid. The other device is usually at hand.</summary>
+    [Range(1, 60)]
+    public int OwnCodeMinutes { get; set; } = 10;
+
+    /// <summary>Codes that a user can create.</summary>
+    [Range(1, 10_000)]
+    public int CodesPerMinute { get; set; } = 10;
+
     /// <summary>Attempts to sign in a device, per address.</summary>
     [Range(1, 10_000)]
     public int EnrolmentsPerMinute { get; set; } = 10;

@@ -15,6 +15,7 @@ namespace Meety.Nexus.Server.ClientApi;
 internal static class RequestLimits
 {
     public const string Enrolment = "enrolment";
+    public const string Codes = "codes";
     public const string Search = "search";
     public const string Calls = "calls";
 
@@ -24,6 +25,7 @@ internal static class RequestLimits
     public static void AddRequestLimits(this IServiceCollection services) => services.AddRateLimiter(limiter =>
     {
         limiter.AddPolicy(Enrolment, context => PerMinute(Network(context.Connection.RemoteIpAddress), Settings(context).EnrolmentsPerMinute));
+        limiter.AddPolicy(Codes, context => PerMinute(context.Device().User.Id, Settings(context).CodesPerMinute));
         limiter.AddPolicy(Search, context => PerMinute(context.Device().User.Id, Settings(context).SearchesPerMinute));
         limiter.AddPolicy(Calls, context => PerMinute(
             context.Device().User.Id, context.RequestServices.GetRequiredService<IOptions<CallOptions>>().Value.StartsPerMinute));

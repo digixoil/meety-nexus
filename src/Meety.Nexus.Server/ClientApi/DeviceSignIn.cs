@@ -10,7 +10,7 @@ namespace Meety.Nexus.Server.ClientApi;
 /// <summary>Recognizes a device by its token: from the <c>Authorization</c> header, or from the cookie
 /// of a browser. If there is a header, the cookie does not count.</summary>
 public sealed class DeviceSignIn(
-    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, AccountService accounts)
+    IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, AccountService accounts, DeviceContacts contacts)
     : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
     public const string SchemeName = "Device";
@@ -28,15 +28,20 @@ public sealed class DeviceSignIn(
         request.Headers.Authorization.Count == 0 && request.Cookies.ContainsKey(CookieName);
 
     internal static void WriteCookie(HttpResponse response, string token) =>
-        response.Cookies.Append(CookieName, token, new CookieOptions
-        {
-            Path = "/",
-            Secure = true,
-            HttpOnly = true,
-            SameSite = SameSiteMode.Strict,
-            MaxAge = CookieLifetime,
-            IsEssential = true,
-        });
+        response.Cookies.Append(CookieName, token, Cookie(CookieLifetime));
+
+    internal static void DeleteCookie(HttpResponse response) =>
+        response.Cookies.Append(CookieName, string.Empty, Cookie(TimeSpan.Zero));
+
+    private static CookieOptions Cookie(TimeSpan lifetime) => new()
+    {
+        Path = "/",
+        Secure = true,
+        HttpOnly = true,
+        SameSite = SameSiteMode.Strict,
+        MaxAge = lifetime,
+        IsEssential = true,
+    };
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {
@@ -56,6 +61,7 @@ public sealed class DeviceSignIn(
             return AuthenticateResult.NoResult();
         }
 
+        contacts.Note(device.DeviceId);
         Context.Features.Set(device);
         ClaimsIdentity identity = new([new Claim(ClaimTypes.NameIdentifier, device.DeviceId.ToString())], Scheme.Name);
         return AuthenticateResult.Success(new AuthenticationTicket(new ClaimsPrincipal(identity), Scheme.Name));

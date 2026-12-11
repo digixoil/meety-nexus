@@ -159,6 +159,10 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("enrolled_at");
 
+                    b.Property<DateTimeOffset>("LastContactAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_contact_at");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(64)

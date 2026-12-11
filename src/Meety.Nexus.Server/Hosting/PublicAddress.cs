@@ -42,6 +42,10 @@ public sealed class PublicAddress(IOptions<NexusOptions> options)
 {
     public string Origin { get; } = OriginOf(new Uri(options.Value.PublicBaseUrl));
 
+    /// <summary>Opens the communication client with the code filled in. Browsers do not send the part after #
+    /// to servers.</summary>
+    public string SignInLink(string code) => $"{Origin}/#code={code}";
+
     private static string OriginOf(Uri address)
     {
         string host = address.HostNameType == UriHostNameType.IPv6 ? address.Host : address.IdnHost;

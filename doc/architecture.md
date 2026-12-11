@@ -68,7 +68,26 @@ sequenceDiagram
 - If two devices use a code at the same moment, the lock on the user lets one of them win.
 - A browser gets the token in a cookie that pages cannot read and that is sent only to this address. A program sends it as `Authorization: Bearer`. If that header is present, the cookie does not count.
 - A browser names the page that a request comes from (`Origin`). Changes are accepted only from Nexus' own address, so other pages cannot use somebody's sign-in. A request without `Origin` comes from a program and may not use the cookie.
-- Attempts to sign in are limited per address, searches per user.
+- Attempts to sign in are limited per address, searches and new codes per user.
+
+### Own devices
+
+A user sees the devices in which they are signed in, adds another one, and
+signs any of them out, also the present one.
+
+| Request | Effect |
+|---|---|
+| `GET /api/v1/devices` | Name, when it signed in, last contact, whether it is connected, which one is asking |
+| `POST /api/v1/devices/codes` | A one-time code for another device, valid for 10 minutes (`Nexus:Accounts:OwnCodeMinutes`) |
+| `PATCH /api/v1/devices/{id}` | A new `name` |
+| `DELETE /api/v1/devices/{id}`, `/current` | Signs the device out |
+
+- **Removed means out at once.** The change deletes the device and the unused code of the user while the user is locked. Every other change checks the device again under the same lock. So whatever a removed device was doing has either happened completely before, or is refused. Then its streams are closed, also one that opens at the same moment.
+- **A removed device cannot come back** with a code that it created before. Devices that were added earlier stay; the user checks the list.
+- **A call goes on** if its device is removed. That device gets no link to the meeting any more. The user can hang up with another device; otherwise the call ends at its deadline.
+- **The link `/#code=…`** only fills in the code. It is used when the person presses "Sign in". The part after `#` is not sent to servers.
+- **The last contact** is written at most once an hour for each device, so it can be a little older than the truth. An open stream counts as contact.
+- After the last device has signed out, only the operator can let the user back in.
 
 ## Calls
 
@@ -103,10 +122,10 @@ effect (`cancelled`). `busy`, `unavailable`, `missed`, `declined`, `cancelled`,
 - **Signed out means out.** Every action checks the device again while its user is locked.
 
 Every answer contains the `revision` of the user, which grows with every
-change to the calls of this user. A client ignores an answer with a lower
-revision than it already knows. A refusal (`409`) contains the same data as a
-success, so the client can continue from there. Calls of other people look
-like calls that do not exist.
+change to the calls, settings and devices of this user. A client ignores an
+answer with a lower revision than it already knows. A refusal (`409`) contains
+the same data as a success, so the client can continue from there. Calls of
+other people look like calls that do not exist.
 
 | Request | Effect |
 |---|---|
@@ -286,7 +305,7 @@ The client has four parts. A lint rule checks that each uses only what it may:
 | Folder | Content | May use |
 |---|---|---|
 | `protocol` | Requests, event stream and the rules above | Nothing else |
-| `app` | What the client does: sign in, search, call, report ringing, choose the tone, fetch the link, follow the history and the settings | `protocol` |
+| `app` | What the client does: sign in and out, manage devices, search, call, report ringing, choose the tone, fetch the link, follow the history and the settings | `protocol` |
 | `platform` | What only a browser knows: whether the page is visible, the network is there and the computer has slept, the name of the device, opening and closing pages, sound, agreement between tabs | `app` |
 | `ui` | Views in React | `app` |
 
@@ -356,8 +375,8 @@ transaction:
    that two changes cannot block each other.
 3. Take the time. Somebody who waited past a deadline is too late.
 4. Decide, save and commit.
-5. Tell the notifiers whose calls have changed. The result stays the same if
-   this fails.
+5. Tell the notifiers whose data have changed and which devices were removed.
+   The result stays the same if this fails.
 
 The row of a user is the lock for everything that belongs to that user.
 

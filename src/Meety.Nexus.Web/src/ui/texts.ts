@@ -3,8 +3,9 @@ import { ApiError, type Call, type PastCall, type RingTone } from '../app';
 const problems: Record<string, string> = {
   'urn:meety-nexus:history-changed': 'There is a newer call. Look at it first.',
   'urn:meety-nexus:code-not-valid': 'This code is not valid. Ask for a new one.',
-  'urn:meety-nexus:invalid-name': 'Choose another name for this device.',
+  'urn:meety-nexus:invalid-name': 'Choose another name for the device.',
   'urn:meety-nexus:too-many-requests': 'Too many attempts. Wait a minute.',
+  'urn:meety-nexus:device-not-found': 'This device is no longer in the list.',
   'urn:meety-nexus:user-not-found': 'This person is no longer here.',
 };
 

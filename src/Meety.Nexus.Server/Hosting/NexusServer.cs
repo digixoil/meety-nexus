@@ -117,12 +117,15 @@ public static partial class NexusServer
         builder.Services.AddNexusStorage();
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
         builder.Services.AddSingleton<AccountService>();
+        builder.Services.AddSingleton<DeviceService>();
         builder.Services.AddSingleton<SettingsService>();
         builder.Services.AddSingleton(new EventTimes());
         builder.Services.AddSingleton<Subscriptions>();
         builder.Services.AddSingleton<INotifier>(provider => provider.GetRequiredService<Subscriptions>());
         builder.Services.AddSingleton<CallService>();
         builder.Services.AddHostedService<DeadlineTimer>();
+        builder.Services.AddSingleton<DeviceContacts>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<DeviceContacts>());
         builder.Services.AddAuthentication(DeviceSignIn.SchemeName)
             .AddScheme<AuthenticationSchemeOptions, DeviceSignIn>(DeviceSignIn.SchemeName, null)
             .AddScheme<AuthenticationSchemeOptions, LocalOperatorSignIn>(LocalOperatorSignIn.SchemeName, null);

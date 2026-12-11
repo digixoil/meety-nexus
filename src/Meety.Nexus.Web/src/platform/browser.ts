@@ -4,6 +4,8 @@ import { BrowserSound } from './sound';
 /** Marks the page that waits for a meeting. */
 const meetingPage = '#meeting';
 
+const codeIn = (address: string) => /^#code=([\w-]+)$/.exec(address)?.[1];
+
 /** Between the pages of this browser. */
 const silence = new BroadcastChannel('nexus-silence');
 
@@ -41,6 +43,23 @@ export const browser: Platform = {
     const page = window.open(`/${meetingPage}`, '_blank');
     return () => page?.close();
   },
+  onCode: (listener) => {
+    const look = () => {
+      const code = codeIn(location.hash);
+      if (code) {
+        listener(code);
+      }
+    };
+    look();
+    window.addEventListener('hashchange', look);
+    return () => window.removeEventListener('hashchange', look);
+  },
+  forgetCode: () => {
+    if (codeIn(location.hash)) {
+      history.replaceState(null, '', '/');
+    }
+  },
+  copy: (text) => navigator.clipboard.writeText(text),
   enter: (link) => {
     window.opener = null; // Meety gets no hold on Nexus.
     location.replace(link);

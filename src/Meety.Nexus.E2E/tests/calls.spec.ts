@@ -166,7 +166,9 @@ test('Two people call each other and are connected at once', async ({ browser })
 
   // A missed call is in the history at once, and one click there calls back. Without the sound the
   // called person only sees it.
-  const sound = recipient.getByRole('checkbox', { name: 'Sound for incoming calls' });
+  const sound = recipient.getByRole('checkbox', {
+    name: 'Sound for incoming calls',
+  });
   const saved = () => recipient.waitForResponse((answer) => answer.url().endsWith('/settings'));
   const off = saved();
   await sound.uncheck();

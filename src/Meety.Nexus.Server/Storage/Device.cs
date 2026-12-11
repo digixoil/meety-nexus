@@ -15,4 +15,7 @@ public sealed class Device
     public required byte[] TokenHash { get; init; }
 
     public required DateTimeOffset EnrolledAt { get; init; }
+
+    /// <summary>Written at most once an hour, so it can be a little older than the truth.</summary>
+    public required DateTimeOffset LastContactAt { get; init; }
 }

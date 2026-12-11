@@ -75,12 +75,22 @@ public sealed partial class AccountService(
     }
 
     /// <summary>Makes a new code. An earlier one that was not used stops working.</summary>
-    public async Task<(NewCode? Code, CodeRefusal? Refusal)> CreateCodeAsync(Guid userId, TimeSpan validity, CancellationToken cancellationToken)
+    /// <param name="userId">Who can sign in with it.</param>
+    /// <param name="validity">From now on.</param>
+    /// <param name="device">The user's device that asks, or <c>null</c> for the operator.</param>
+    /// <param name="cancellationToken">See <see cref="Changes.RunAsync"/>.</param>
+    public async Task<(NewCode? Code, CodeRefusal? Refusal)> CreateCodeAsync(
+        Guid userId, TimeSpan validity, SignedInDevice? device, CancellationToken cancellationToken)
     {
         string code = Secrets.NewCode();
         byte[] hash = Secrets.HashCode(code)!;
         (NewCode? Code, CodeRefusal? Refusal) result = await changes.RunAsync<(NewCode?, CodeRefusal?)>([userId], async change =>
         {
+            if (device is not null)
+            {
+                await change.RequireSignedInAsync(device).ConfigureAwait(false);
+            }
+
             User? user = await change.Database.Users.SingleOrDefaultAsync(row => row.Id == userId, CancellationToken.None).ConfigureAwait(false);
             if (user is null or { Disabled: true })
             {
@@ -151,7 +161,13 @@ public sealed partial class AccountService(
                 Name = deviceName,
                 TokenHash = tokenHash,
                 EnrolledAt = change.Now,
+                LastContactAt = change.Now,
             });
+            if (await change.Database.Devices.AnyAsync(row => row.UserId == user.Id, CancellationToken.None).ConfigureAwait(false))
+            {
+                await change.RaiseRevisionsAsync(user.Id).ConfigureAwait(false); // The other devices show a list.
+            }
+
             return new Enrolment(new SignedInDevice(deviceId, deviceName, new Person(user.Id, user.LoginName, user.DisplayName)), token);
         }, cancellationToken).ConfigureAwait(false);
 

@@ -121,6 +121,8 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:Meety:ApiKey` | Key of Meety's integration API. Required |
 | `Nexus:Admin:SocketPath` | Socket for the commands below. Its folder must be open to the server's user only; the server creates it like that. Default: `meety-nexus/admin.sock` in the user's folder for application data |
 | `Nexus:Accounts:CodeHours` | How long a code from the operator is valid. Default 24 |
+| `Nexus:Accounts:OwnCodeMinutes` | How long a code from an own device is valid. Default 10 |
+| `Nexus:Accounts:CodesPerMinute` | Codes that a user can create. Default 10 |
 | `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
 | `Nexus:Accounts:SearchesPerMinute` | Searches per user. Default 60 |
 | `Nexus:Calls:ConnectingSeconds` | Time for a device to report that it rings. Default 20 |

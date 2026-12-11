@@ -123,6 +123,7 @@ public sealed class HistoryTests(PostgresServer postgres)
     public async Task MissedCalls_AreNew_UntilTheUserHasSeenThem()
     {
         await using Scene scene = await SceneAsync();
+        await using Listener phone = await (await scene.SecondDeviceAsync("bob", scene.Bob)).ListenAsync();
         await EndAsync(scene, "decline");
         await EndAsync(scene, "cancel");
         await EndAsync(scene, "cancel");
@@ -138,7 +139,6 @@ public sealed class HistoryTests(PostgresServer postgres)
         seen = await HistoryAsync(scene.Bob);
         Assert.Equal((3, late.Body.GetProperty("revision").GetInt64()), (seen.GetProperty("newMissed").GetInt32(), seen.GetProperty("revision").GetInt64()));
 
-        await using Listener phone = await (await scene.SecondDeviceAsync("bob", scene.Bob)).ListenAsync();
         Accounts.Answer done = await SeenAsync(scene.Bob, seen);
         Assert.Equal(HttpStatusCode.OK, done.Status);
         await phone.UntilRevisionAsync(seen.GetProperty("revision").GetInt64() + 1);

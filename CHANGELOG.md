@@ -26,6 +26,8 @@ All notable changes are recorded here. The format follows
   web client with one command.
 - Users, created by the operator with `user create` and `code create`. Browsers
   and programs sign in with a one-time code and can search for other users.
+- Own devices: see them, rename them, sign them out, and add another one with a
+  code, a link or a QR code.
 - Calls between two users: start, ring, accept, decline, cancel and hang up, with
   time limits.
 - A meeting from Meety for every accepted call. The two devices get its link,

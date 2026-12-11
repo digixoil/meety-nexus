@@ -7,6 +7,8 @@ export {
   isOver,
   type Call,
   type CallType,
+  type NewCode,
+  type OwnDevice,
   type PastCall,
   type Person,
 } from '../protocol';

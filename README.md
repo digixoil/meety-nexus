@@ -3,9 +3,8 @@
 Calls for [Meety](https://github.com/russlank/meety): people with an account
 on your own server call each other and then talk in a Meety meeting.
 
-**In development.** There is no release yet. A first call from one
-browser to another works; managing devices, sound and notifications are
-missing.
+**In development.** There is no release yet. People can call each other from
+their browsers; notifications and the administration are missing.
 
 Meety stays usable without Nexus. Nexus adds accounts, ringing and accepting;
 the conversation itself takes place in Meety.

@@ -7,16 +7,20 @@ import {
   type Call,
   type CallAction,
   type CallType,
+  type OwnDevice,
   type Person,
 } from '../protocol';
 import { History, noHistory, type HistoryState } from './history';
 import type { Platform, RingTone } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
+import { Watched } from './watched';
 import { pause, repeat, untilVisible } from './work';
 
 export interface ClientState {
   account: 'checking' | 'signedOut' | 'signedIn';
+  /** A one-time code from the address of the page. It is used only when the person says so. */
+  offeredCode: string | null;
   user: Person | null;
   /** Without it the person cannot be called. */
   connected: boolean;
@@ -28,6 +32,8 @@ export interface ClientState {
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
   history: HistoryState;
+  /** The newest first. `null` until they are known; see `watchDevices`. */
+  devices: readonly OwnDevice[] | null;
   /** How incoming calls ring. `null` until it is known. */
   ringing: Ringing | null;
   /** The call that the user does not want to hear any more. */
@@ -41,12 +47,14 @@ const longestWaitForCall = 10_000;
 const alreadySignedIn = 'urn:meety-nexus:already-signed-in';
 const nobody: ClientState = {
   account: 'checking',
+  offeredCode: null,
   user: null,
   connected: false,
   call: null,
   doubtful: false,
   link: null,
   history: noHistory,
+  devices: null,
   ringing: null,
   silenced: null,
   soundBlocked: false,
@@ -68,6 +76,7 @@ export class Client {
   readonly #history: History;
   /** The user's revision for which the history was fetched. */
   #historyRevision: number | null = null;
+  readonly #devices: Watched<OwnDevice[]>;
   readonly #settings: Settings;
   readonly #ringer: Ringer;
 
@@ -77,6 +86,11 @@ export class Client {
     this.#random = random;
     this.#history = new History(api, platform, random, (history) =>
       this.#update({ history }, this.#life.signal),
+    );
+    this.#devices = new Watched(
+      (signal) => api.devices(signal),
+      random,
+      (devices) => this.#update({ devices }, this.#life.signal),
     );
     this.#ringer = new Ringer(platform);
     this.#settings = new Settings(api, random, (ringing) => {
@@ -116,6 +130,9 @@ export class Client {
       this.#session?.renew();
       this.#doubt();
     });
+    const forgetCode = this.#platform.onCode((offeredCode) =>
+      this.#update({ offeredCode }, signal),
+    );
     const { sound } = this.#platform;
     const showSound = () => this.#update({ soundBlocked: sound.possible && !sound.ready }, signal);
     showSound();
@@ -142,6 +159,7 @@ export class Client {
       forget();
       forgetOnline();
       forgetWake();
+      forgetCode();
       forgetSound();
       forgetSilence();
       this.#session?.stop();
@@ -157,6 +175,7 @@ export class Client {
     let answer;
     try {
       answer = await this.#api.signIn(code, deviceName, signal);
+      this.dropCode();
     } catch (error) {
       if (!(error instanceof ApiError && error.type === alreadySignedIn)) {
         throw error;
@@ -164,6 +183,41 @@ export class Client {
       answer = await this.#api.me(signal); // In another tab. The code is still unused.
     }
     this.#signedIn(answer.user, signal);
+  };
+
+  /** The code from the address is not wanted, or used. */
+  dropCode = () => {
+    this.#platform.forgetCode();
+    this.#update({ offeredCode: null }, this.#life.signal);
+  };
+
+  /** Of the own user. Keeps the list up to date until the returned function is called. */
+  watchDevices = () => this.#devices.watch();
+
+  renameDevice = (id: string, name: string) => this.#api.renameDevice(id, name);
+
+  /** Another device of the own user. */
+  removeDevice = (id: string) => this.#api.removeDevice(id).catch(unlessGone);
+
+  /** For another device of the own user. Keep it only in memory. */
+  createCode = () => this.#api.createCode();
+
+  copy = (text: string) => this.#platform.copy(text);
+
+  /** This device, in all pages of the browser. */
+  signOut = async () => {
+    const { signal } = this.#life;
+    try {
+      await this.#api.signOut();
+    } catch (error) {
+      if (!(error instanceof ApiError && error.signedOut)) {
+        throw error;
+      }
+    }
+    if (!signal.aborted) {
+      this.#session?.stop();
+      this.#signedOut(signal);
+    }
   };
 
   search = (text: string, signal?: AbortSignal) => this.#api.search(text, signal);
@@ -263,17 +317,21 @@ export class Client {
     session.start();
   }
 
+  #signedOut(signal: AbortSignal) {
+    this.#session = null;
+    this.#joining = null;
+    this.#forgetUser();
+    const { soundBlocked, offeredCode } = this.#state;
+    this.#update({ ...nobody, account: 'signedOut', soundBlocked, offeredCode }, signal);
+  }
+
   #follow(session: Session, signal: AbortSignal) {
     if (session !== this.#session || signal.aborted) {
       return;
     }
     const { connection, upToDate, call, revision, settingsVersion } = session.getSnapshot();
     if (connection === 'signedOut') {
-      this.#session = null;
-      this.#joining = null;
-      this.#forgetUser();
-      const { soundBlocked } = this.#state;
-      this.#update({ ...nobody, account: 'signedOut', soundBlocked }, signal);
+      this.#signedOut(signal);
       return;
     }
     if (this.becomesMeeting && (call ? isElsewhereOrOver(call) : this.#state.call)) {
@@ -285,6 +343,7 @@ export class Client {
     this.#slept &&= !upToDate;
     this.#update({ connected: connection === 'connected', call, link }, signal);
     this.#settings.follow(connection === 'connected' ? settingsVersion : null);
+    this.#devices.follow(connection === 'connected' ? revision : null);
     this.#doubt();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
@@ -344,6 +403,7 @@ export class Client {
     this.#slept = false;
     this.#historyRevision = null;
     this.#history.forget();
+    this.#devices.forget();
     this.#settings.forget();
     this.#ringer.stop();
   }
@@ -386,3 +446,10 @@ export class Client {
 
 const isElsewhereOrOver = (call: Call) =>
   isOver(call) || (['provisioning', 'ready'].includes(call.state) && !call.onThisDevice);
+
+/** Somebody else was faster. */
+const unlessGone = (error: unknown) => {
+  if (!(error instanceof ApiError && error.status === 404)) {
+    throw error;
+  }
+};

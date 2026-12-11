@@ -199,7 +199,7 @@ public sealed class EventTests(PostgresServer postgres)
         await scene.Alice.CallAsync(scene.Bob);
         foreach (Listener open in (Listener[])[.. tabs, mobile])
         {
-            Assert.Equal("call {\"revision\":1}", await open.NextAsync());
+            Assert.Equal("call {\"revision\":2}", await open.NextAsync()); // The phone was the first change.
         }
 
         // Closing one makes room again.
@@ -243,7 +243,7 @@ public sealed class EventTests(PostgresServer postgres)
         await scene.Alice.CallAsync(scene.Bob);
         foreach (Listener open in (Listener[])[broken[^1], otherPage, withoutId, mobile, .. others])
         {
-            Assert.Equal("call {\"revision\":1}", await open.NextAsync());
+            Assert.Equal("call {\"revision\":2}", await open.NextAsync()); // The phone was the first change.
         }
 
         foreach (Listener old in broken[..^1])

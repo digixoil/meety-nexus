@@ -59,7 +59,9 @@ export class FakeServer {
         answer: (status, body) =>
           resolve(
             new Response(
-              JSON.stringify({ settingsVersion: this.settings.version, ...(body as object) }),
+              status === 204
+                ? null
+                : JSON.stringify({ settingsVersion: this.settings.version, ...(body as object) }),
               { status },
             ),
           ),

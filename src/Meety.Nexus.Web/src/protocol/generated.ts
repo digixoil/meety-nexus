@@ -56,6 +56,11 @@ export interface DeviceAnswer {
   name: string;
 }
 
+export interface DevicesAnswer {
+  /** The newest first. */
+  devices: OwnDeviceAnswer[];
+}
+
 export interface EnrolRequest {
   code: string;
   deviceName: string;
@@ -85,6 +90,30 @@ export interface OneCallAnswer {
 export interface OtherUser {
   id: string;
   displayName: string;
+}
+
+export interface OwnCodeAnswer {
+  /** Works once. It is shown only in this answer. */
+  code: string;
+  /** Opens the web client with the code filled in. Browsers do not send the part after # to servers. */
+  url: string;
+  /** Whole seconds until the code expires. */
+  secondsLeft: number;
+}
+
+export interface OwnDeviceAnswer {
+  /** Of the device. */
+  id: string;
+  /** Chosen by the user. */
+  name: string;
+  /** When it signed in. */
+  enrolledAt: string;
+  /** Can be up to an hour older than the truth. */
+  lastContactAt: string;
+  /** It listens now and can be called. */
+  connected: boolean;
+  /** It is the device that asks. */
+  current: boolean;
 }
 
 /** A call that is over. It does not change any more. */
@@ -142,6 +171,10 @@ export interface RefusedAnswer {
   current: null | CallAnswer;
   /** As in ActionAnswer. */
   call: null | CallAnswer;
+}
+
+export interface RenameDeviceRequest {
+  name: string;
 }
 
 export interface SeenRequest {

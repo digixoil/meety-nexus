@@ -83,12 +83,14 @@ test('finds out whether the device is signed in, also if the server is away at f
   await connect();
   expect(client.getState()).toEqual({
     account: 'signedIn',
+    offeredCode: null,
     user: alice,
     connected: true,
     call: null,
     doubtful: false,
     link: null,
     history: { ...noHistory, calls: [] },
+    devices: null,
     ringing: { sound: true, tone: 'classic' },
     silenced: null,
     soundBlocked: false,
@@ -132,12 +134,14 @@ test('a device that was removed forgets everything', async () => {
   await server.answer({}, 401);
   expect(client.getState()).toEqual({
     account: 'signedOut',
+    offeredCode: null,
     user: null,
     connected: false,
     call: null,
     doubtful: false,
     link: null,
     history: noHistory,
+    devices: null,
     ringing: null,
     silenced: null,
     soundBlocked: false,

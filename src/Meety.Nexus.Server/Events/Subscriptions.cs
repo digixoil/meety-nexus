@@ -13,6 +13,18 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
     private readonly Lock _lock = new();
     private readonly Dictionary<Guid, List<Subscription>> _byUser = [];
 
+    /// <summary>The devices that are connected now.</summary>
+    public IReadOnlySet<Guid> Devices
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _byUser.Values.SelectMany(open => open).Select(stream => stream.Device).ToHashSet();
+            }
+        }
+    }
+
     internal int Count
     {
         get
@@ -82,6 +94,21 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
             {
                 stream.Announce(revision);
             }
+        }
+    }
+
+    public void SignedOut(IReadOnlyCollection<Guid> devices)
+    {
+        ArgumentNullException.ThrowIfNull(devices);
+        Subscription[] streams;
+        lock (_lock)
+        {
+            streams = [.. _byUser.Values.SelectMany(open => open).Where(stream => devices.Contains(stream.Device))];
+        }
+
+        foreach (Subscription stream in streams)
+        {
+            stream.Close();
         }
     }
 

@@ -7,6 +7,8 @@ export type {
   CallType,
   DeviceAnswer,
   HistoryAnswer as HistoryPage,
+  OwnCodeAnswer as NewCode,
+  OwnDeviceAnswer as OwnDevice,
   PastCallAnswer as PastCall,
   Person,
   SettingsAnswer,

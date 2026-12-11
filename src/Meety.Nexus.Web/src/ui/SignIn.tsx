@@ -2,8 +2,9 @@ import { useState } from 'react';
 import type { Client } from '../app';
 import { useAction } from './useAction';
 
-export function SignIn({ client }: { client: Client }) {
-  const [code, setCode] = useState('');
+/** A code from the address is filled in, but not used before the person says so. */
+export function SignIn({ client, offeredCode }: { client: Client; offeredCode: string | null }) {
+  const [code, setCode] = useState(offeredCode ?? '');
   const [device, setDevice] = useState(client.deviceName);
   const { busy, problem, run } = useAction();
 

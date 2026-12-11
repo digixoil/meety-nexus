@@ -25,6 +25,7 @@ public static class Problems
     public const string InvalidSearch = Prefix + "invalid-search";
     public const string CodeNotValid = Prefix + "code-not-valid";
     public const string AlreadySignedIn = Prefix + "already-signed-in";
+    public const string DeviceNotFound = Prefix + "device-not-found";
     public const string LoginNameTaken = Prefix + "login-name-taken";
     public const string UserNotFound = Prefix + "user-not-found";
     public const string UserDisabled = Prefix + "user-disabled";

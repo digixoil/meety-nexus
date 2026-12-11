@@ -9,6 +9,11 @@ public interface INotifier
     /// changes can arrive in the wrong order; the higher number is the newer one.</param>
     void Changed(IReadOnlyDictionary<Guid, long> revisions);
 
+    /// <summary>These devices were removed. Whoever tells devices something has to stop telling them.</summary>
+    void SignedOut(IReadOnlyCollection<Guid> devices)
+    {
+    }
+
     /// <summary>Something may have changed, or <see cref="Changed"/> has failed. Whoever listens for
     /// these users has to look again.</summary>
     void Uncertain(IReadOnlyCollection<Guid> users);
