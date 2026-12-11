@@ -2,7 +2,7 @@
   "openapi": "3.1.1",
   "info": {
     "title": "Meety Nexus Client API",
-    "description": "For programs that make and receive calls. States, events and the rules for clients are in doc/architecture.md. Fields and problem types can be added at any time, so ignore what you do not know.",
+    "description": "For programs that make and receive calls. States, events and the rules for clients are in doc/client-api.md. Fields and problem types can be added at any time, so ignore what you do not know.",
     "version": "v1"
   },
   "paths": {

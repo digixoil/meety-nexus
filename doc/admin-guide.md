@@ -1,0 +1,143 @@
+# Guide to Nexus Admin
+
+Nexus Admin is the page for the people who run a Nexus server: they let users
+in and out, and see how the server is doing. It has its own address and its own
+accounts. Administrators cannot call anybody with them, and users never become
+administrators.
+
+- [Open Nexus Admin](#open-nexus-admin)
+- [The first administrator](#the-first-administrator)
+- [Let somebody in](#let-somebody-in)
+- [Change, disable and delete users](#change-disable-and-delete-users)
+- [Overview](#overview)
+- [Audit records](#audit-records)
+- [Recovery](#recovery)
+- [Your session and your password](#your-session-and-your-password)
+
+## Open Nexus Admin
+
+For safety it can normally be reached only from the server itself. From your
+computer, open a tunnel and leave it open:
+
+```bash
+ssh -L 8091:127.0.0.1:8091 you@nexus.example.com
+```
+
+Then open `http://127.0.0.1:8091` in a browser on your computer. Use Chrome,
+Edge or Firefox; Safari keeps the sign-in only with HTTPS.
+
+```mermaid
+flowchart LR
+    B["Browser on your computer<br>http://127.0.0.1:8091"] -- SSH --> S
+    subgraph S[Server]
+        P["127.0.0.1:8091"] --> N[Nexus]
+    end
+    I[Internet] -. "no way in" .-x P
+```
+
+To reach it at an address of its own, for example inside your network, see
+[Nexus Admin at its own address](deployment.md#nexus-admin-at-its-own-address).
+
+## The first administrator
+
+On the server, in the folder of the installation:
+
+```bash
+./nexus admin create root
+```
+
+It shows a link that works once, for 30 minutes. Open it and choose a password
+of 12 to 128 characters:
+
+<img src="images/admin-setup.png" width="640" alt="Setting the password of a new administrator">
+
+Create one administrator for each person, so that the records say who did what.
+If somebody has lost their password: `./nexus admin reset <name>`.
+
+## Let somebody in
+
+1. Open **Users**, and create the user under **New user**. The login name is
+   unique and short; the display name is what others see.
+
+   <img src="images/admin-users.png" width="640" alt="The list of users, and creating a new one">
+
+2. Press **Create code**.
+
+   <img src="images/admin-code.png" width="640" alt="A one-time code for a user">
+
+3. Give the code or the link to the person. Whoever has it can sign in as this
+   user, so use a way that you trust: in person, by phone, or a message that only
+   they read.
+
+The code is shown only once and is valid for 24 hours. If it is lost, press
+**Replace code**; the earlier one stops working. The person can add further
+devices without you.
+
+## Change, disable and delete users
+
+Click on the login name of a user:
+
+<img src="images/admin-user.png" width="640" alt="The page of a user with name, code, devices and account">
+
+| You want to | Do this | What happens |
+|---|---|---|
+| Change a name | Edit it and press **Save** | Everybody sees the new display name |
+| Lock out a lost phone | **Sign out** beside the device | At once. An unused code stops working too |
+| Lock out a person for some time | **Disable** | All devices are signed out, a present call ends, nobody finds them any more |
+| Let them in again | **Enable**, then **Create code** | Their directory, history and settings are still there, their devices are not |
+| Remove a person for good | **Delete** | Everything about them is deleted. Others keep their calls with this person, without a name. **It cannot be undone** |
+
+Signing out a device, disabling and deleting are asked for twice. For deleting,
+Nexus also wants your password, if you have not entered it in the last 10 minutes.
+
+## Overview
+
+<img src="images/admin-overview.png" width="700" alt="The overview: Nexus, database, Meety, users, calls">
+
+It refreshes itself every few seconds.
+
+| Part | Look at it when |
+|---|---|
+| Nexus | "Not ready": the database is away, or another server uses it. See [Problems](deployment.md#problems) |
+| Database | The answer time grows, or the connections come near the limit |
+| Meety | "Does not answer", or the integration API is off: calls can be accepted, but there is no meeting |
+| Calls now | Before you stop the server, and when somebody says that they are stuck "in a call" |
+| Calls that are over | Many "Not reachable": people have no page open. Many "No meeting": look at Meety |
+
+A part that cannot be determined says "not available" and does not hide the others. Nexus does
+not know who is in a meeting, or how good sound and picture are.
+
+## Audit records
+
+<img src="images/admin-audit.png" width="700" alt="Audit records with filters">
+
+Everything that administrators do is recorded, also what was done on the command
+line, and attempts to sign in that failed. Choose an action or a time; the page
+of a user leads to the records about them.
+
+Records stay for 365 days (`NEXUS_AUDIT_DAYS`). They contain no codes and no
+passwords, and after deleting a user not their name either. Nobody can change
+them in Nexus Admin.
+
+## Recovery
+
+<img src="images/admin-recovery.png" width="640" alt="Sign out everybody, and cleaning up after a restore">
+
+Two buttons for bad days. Read
+[After an incident](operations.md#after-an-incident) and
+[Restore](operations.md#restore) first: they say what else has to be done.
+
+- **Sign out everybody** if somebody may have stolen sign-ins, for example with
+  a copy of the database. Everybody needs a new code afterwards.
+- **Clean up after a restore** removes old calls and codes that a backup
+  brought back.
+
+## Your session and your password
+
+- You are signed out after 30 minutes without a click or a key, and after 12
+  hours in any case. The page warns you two minutes before.
+- Change your password under **My account**. Your other sessions end.
+- Sign out when you have finished.
+- Do you need the same again and again? There are
+  [commands](operations.md#commands) for everything on this page, and an
+  [API](admin-api.md).

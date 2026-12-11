@@ -1,0 +1,112 @@
+# Security and privacy
+
+- [What is protected, and how](#what-is-protected-and-how)
+- [What you have to do](#what-you-have-to-do)
+- [What Nexus does not protect from](#what-nexus-does-not-protect-from)
+- [Privacy](#privacy)
+- [Report a vulnerability](#report-a-vulnerability)
+
+## What is protected, and how
+
+```mermaid
+flowchart LR
+    subgraph Internet
+        U[Users]
+        X[Strangers]
+    end
+    subgraph Server
+        P[Reverse proxy, HTTPS]
+        N["Nexus<br>port 8090"]
+        AD["Nexus Admin<br>port 8091, only this machine"]
+        SO["Socket for commands<br>only the server's user"]
+        subgraph inner["Inner network, no way out"]
+            D[(PostgreSQL)]
+        end
+        M[Meety]
+    end
+    U --> P --> N --> D
+    X -- "limited attempts to sign in" --> P
+    AD --> D
+    SO --> D
+    N -- "secret key" --> M
+```
+
+| Against | What Nexus does |
+|---|---|
+| Strangers | There is no registration. Without a code from an administrator or an own device, nobody gets in |
+| Guessed codes | 60 random bits, valid once and for a short time, 10 attempts a minute for each address |
+| Stolen passwords of users | There are none. Each device has its own token with 256 random bits, and can be signed out alone |
+| A stolen copy of the database | It has only hashes of codes, tokens and passwords, and links to present meetings are encrypted. The key for them is in the same database, so it protects the links only when the links alone are copied |
+| Other web pages | The cookie cannot be read by scripts, and changes are accepted only from Nexus' own address. The pages load nothing from elsewhere and cannot be put into a frame |
+| Users who want more | Nexus Admin has its own port, accounts and cookies. At the address for users the administration does not exist |
+| Guessed passwords of administrators | At least 12 characters, few attempts, the port closed to the outside, and the password again before something dangerous |
+| Administrators who deny something | Every change leaves an audit record in the same step. Without a record, nothing changes |
+| Meety's links in wrong hands | They go only to the two devices of a call, appear in no log, and are deleted when the call ends |
+| A hole in Nexus | The container runs without root, without additional rights and with a read-only file system. The database is in a network without a way out |
+
+Nexus gives up camera and microphone for its own pages. Only Meety uses them.
+
+## What you have to do
+
+1. **Keep Nexus Admin closed.** `NEXUS_ADMIN_BIND` stays `127.0.0.1`. Do not let a proxy lead to port 8091, except
+   [for networks that you know](deployment.md#nexus-admin-at-its-own-address).
+2. **Keep `.env` and the backups safe.** Only you should be able to read them.
+3. **Name the network of your proxy** in `NEXUS_TRUSTED_PROXY_NETWORK`, as narrow
+   as `verify.sh` says. A network that is too wide lets others pretend an address.
+4. **Give codes to the right person.** Whoever has the code is that user.
+5. **Update.** Follow the [releases](https://github.com/russlank/meety-nexus/releases).
+   Update Docker, PostgreSQL, Traefik and Meety as well.
+6. **Set `MEETY_CREATION_CODE`** if Meety can be reached from the internet. The preset `complete` does it.
+7. **Know who may use Docker** on the server. They can do everything, without a password.
+
+After something has happened: [After an incident](operations.md#after-an-incident).
+
+## What Nexus does not protect from
+
+- **Whoever controls the server** can read the database and change Nexus.
+- **Whoever has a device** that is signed in is that user. Lock your devices,
+  and sign out lost ones.
+- **People with an account** can find and call everybody on the same server. There is no
+  way to block a single person; an administrator can disable an account.
+- **A link to a meeting** works for everybody who has it, as always in Meety.
+- **Sound and picture** are encrypted on their way to LiveKit and from there to
+  the other person, but LiveKit itself could read them. This is about Meety: see
+  [its security guide](https://github.com/russlank/meety/blob/main/doc/security.md).
+- **Attacks with very many requests** must be stopped in front of Nexus.
+- Administrators have **no second factor.** That is one more reason to keep the port closed.
+
+## Privacy
+
+Nexus stores what it needs for calls, in the PostgreSQL of your installation:
+
+| Data | How long |
+|---|---|
+| Login name, display name | Until the user is deleted |
+| Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
+| Personal list and settings | Until the user changes or is deleted |
+| Calls: who, whom, when, audio or video, how it ended | 30 days (`NEXUS_HISTORY_DAYS`). If both have cleared the call from their history, the names are removed earlier |
+| Audit records: who did what to whom, with IDs | 365 days (`NEXUS_AUDIT_DAYS`) |
+| Links to meetings | Encrypted, until the call ends |
+| Backups | As long as you keep them |
+
+**Not stored:** what people say or show, how long they talked, whether they
+opened the meeting, addresses of their computers, and e-mail addresses or phone numbers.
+
+**Addresses of callers** are used in memory to limit attempts to sign in. They are in no log
+of Nexus. The Traefik of this installation writes no access log; another proxy may do it.
+
+**Nothing is sent to others.** The pages use no foreign fonts, scripts or
+counters, and Nexus sends nothing to its makers. It talks only to your database, your
+Meety, and a receiver for logs if you name one. Traefik asks Let's Encrypt for certificates; their names
+then appear in a public list.
+
+**Deleting a user** removes the name, devices, list and settings at once. Others keep
+their calls, without the name. Audit records keep the ID, which then leads to nobody.
+Old backups still have the name: delete them in time.
+
+**If you run Nexus for others,** you are the one who answers for these data. Tell
+your users what is stored and for how long. This table can be the beginning.
+
+## Report a vulnerability
+
+Please not in public: see [SECURITY.md](../SECURITY.md).

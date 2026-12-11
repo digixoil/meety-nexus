@@ -1,6 +1,9 @@
 using System.Globalization;
+using System.Reflection;
+using System.Text.Json;
 using Meety.Nexus.Server.AdminApi;
 using Meety.Nexus.Server.ClientApi;
+using Meety.Nexus.Server.Hosting;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.OpenApi;
@@ -30,6 +33,35 @@ public sealed class ApiDescriptionTests(PostgresServer postgres)
         }
 
         Assert.Equal((await File.ReadAllTextAsync(file, TestContext.Current.CancellationToken)).ReplaceLineEndings("\n"), description);
+    }
+
+    /// <summary>People read the guides, not the descriptions. So a new request or problem has to be explained there.</summary>
+    [Theory]
+    [InlineData("client-openapi-v1.json", "client-api.md", "/api/v1")]
+    [InlineData("admin-openapi-v1.json", "admin-api.md", "/admin/v1")]
+    public async Task Guide_ExplainsEveryRequest(string fileName, string guideName, string start)
+    {
+        string documents = Path.Combine(Root(), "doc");
+        string guide = await File.ReadAllTextAsync(Path.Combine(documents, guideName), TestContext.Current.CancellationToken);
+        using JsonDocument description = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(documents, "api", fileName), TestContext.Current.CancellationToken));
+
+        IEnumerable<string> requests = description.RootElement.GetProperty("paths").EnumerateObject().SelectMany(path =>
+            path.Value.EnumerateObject().Select(request => $"`{request.Name.ToUpperInvariant()} {path.Name[start.Length..]}"));
+
+        Assert.DoesNotContain(requests, request => !guide.Contains(request + "`", StringComparison.Ordinal) && !guide.Contains(request + "?", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task Guides_ExplainEveryProblem()
+    {
+        string documents = Path.Combine(Root(), "doc");
+        string guides = await File.ReadAllTextAsync(Path.Combine(documents, "client-api.md"), TestContext.Current.CancellationToken)
+            + await File.ReadAllTextAsync(Path.Combine(documents, "admin-api.md"), TestContext.Current.CancellationToken);
+
+        IEnumerable<string> problems = typeof(Problems).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Select(field => ((string)field.GetRawConstantValue()!).Split(':')[^1]);
+
+        Assert.DoesNotContain(problems, problem => !guides.Contains($"`{problem}`", StringComparison.Ordinal));
     }
 
     private static string Root()

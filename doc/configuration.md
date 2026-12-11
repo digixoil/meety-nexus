@@ -1,0 +1,167 @@
+# Configuration
+
+- [How it works](#how-it-works)
+- [Settings in `.env`](#settings-in-env): what you need with Docker Compose
+- [Settings of the server](#settings-of-the-server): all of them, for other
+  ways to run it
+
+## How it works
+
+```mermaid
+flowchart LR
+    P["presets/….env.example"] -- "setup.sh" --> E[".env<br>names like NEXUS_URL"]
+    E -- "compose.yaml" --> V["Environment of the container<br>names like Nexus__PublicBaseUrl"]
+    M["my.yaml<br>your own additions"] --> V
+    V --> S["Server<br>checks everything at the start"]
+```
+
+- `.env` in `deploy/compose` has the settings of your installation. After a
+  change: `docker compose up -d --wait`, then `./verify.sh`.
+- Change only `.env`, not the files named `compose….yaml`; then an update is easy.
+- The server checks all settings at the start. If one is wrong, it names it in
+  the log and stops with exit code 2.
+- **Secrets** are marked with 🔑. Nobody else should be able to read `.env`
+  (`chmod 600 .env`; `setup.sh` does it).
+
+## Settings in `.env`
+
+### The installation
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `COMPOSE_PROJECT_NAME` | `meety-nexus` | Name of the containers, volumes and routes. Each installation on a server needs its own. **Changing it later starts with an empty database** |
+| `COMPOSE_FILE` | From the preset | The parts of the installation, see the beginning of `compose.yaml` |
+| `NEXUS_IMAGE` | `docker.io/russlank/meety-nexus` | Image of Nexus |
+| `NEXUS_VERSION` | Required | Its version, for example `0.1.0` |
+
+### Nexus
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_URL` | Required | Address as people open it, without a path |
+| `NEXUS_HOST` | `nexus.localhost` | The name in it, for Traefik |
+| `NEXUS_ADMIN_URL` | `http://127.0.0.1:8091` | Address of Nexus Admin as you open it. Empty: there is no Nexus Admin |
+| `NEXUS_BIND`, `NEXUS_PORT` | `127.0.0.1`, `8090` | Where this machine listens for Nexus. Only the reverse proxy needs it |
+| `NEXUS_ADMIN_BIND`, `NEXUS_ADMIN_PORT` | `127.0.0.1`, `8091` | The same for Nexus Admin. **Leave it at `127.0.0.1`** |
+| `NEXUS_REMOVE_DEVICES_AFTER_DAYS` | Empty: never | Signs out devices that had no contact for so many days |
+| `NEXUS_HISTORY_DAYS` | `30` | How long calls stay in the history |
+| `NEXUS_AUDIT_DAYS` | `365` | How long audit records stay |
+
+### Database
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_DATABASE_PASSWORD` 🔑 | Required with `compose.database.yaml` | Used when the database is created. [Changing it later](operations.md#change-the-password-of-the-database) |
+| `NEXUS_POSTGRES_IMAGE` | `postgres:18.7` | Stay with 18. A newer main version needs [more than a new number](operations.md#a-newer-postgresql) |
+| `NEXUS_DATABASE_CONNECTION` 🔑 | Made from the password | Connection to [a PostgreSQL of your own](deployment.md#a-postgresql-of-your-own) |
+| `NEXUS_MIGRATE_AT_START` | `true` | `false`: you update the tables with `migrate` |
+
+### Meety
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_MEETY_PUBLIC_URL` | Required | Address of Meety as people open it. Links to meetings must begin with it |
+| `NEXUS_MEETY_API_KEY` 🔑 | Required | Key of Meety's integration API, at least 32 characters |
+| `NEXUS_MEETY_API_URL` | The public address | Address of Meety for Nexus itself. With `compose.meety.yaml` it is set already |
+
+### Reverse proxy
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_TRUSTED_PROXY_NETWORK` | Empty: nobody | Network of the proxy. Only from there Nexus believes `X-Forwarded-For`. `verify.sh` names the right one |
+| `NEXUS_EDGE_NETWORK` | `meety-nexus-edge` | Docker network that Nexus shares with the proxy |
+| `NEXUS_EDGE_NETWORK_EXTERNAL` | `false` | `true`: the network exists already |
+| `NEXUS_TRAEFIK_ENABLE` | `false` | `true`: Traefik finds Nexus by its labels |
+| `NEXUS_TRAEFIK_ENTRYPOINT` | `websecure` | Name of the entry point with HTTPS |
+| `NEXUS_TRAEFIK_CERTRESOLVER` | `letsencrypt` | Name of the certificate resolver |
+| `NEXUS_ADMIN_HOST` | Required with `compose.admin-proxy.yaml` | Name of Nexus Admin in Traefik |
+| `NEXUS_ADMIN_ALLOWED_NETWORKS` | Required with `compose.admin-proxy.yaml` | Networks that may open it, separated by commas |
+
+Only for the Traefik that comes with `compose.traefik.yaml`:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_TRAEFIK_IMAGE` | `traefik:v3.7.20` | Image |
+| `NEXUS_TRAEFIK_BIND` | `0.0.0.0` | Address on which it listens |
+| `NEXUS_TRAEFIK_HTTP_PORT`, `NEXUS_TRAEFIK_HTTPS_PORT` | `80`, `443` | Ports. Certificates need 443 to be reachable from the internet |
+| `NEXUS_ACME_EMAIL` | Empty | Let's Encrypt writes to it if something is wrong |
+| `NEXUS_ACME_SERVER` | Let's Encrypt | For trying: `https://acme-staging-v02.api.letsencrypt.org/directory` |
+
+### Meety and LiveKit beside Nexus
+
+Only with `compose.meety.yaml`. Meety has more settings; they are in
+[its documentation](https://github.com/russlank/meety/blob/main/doc/configuration.md)
+and can be added in a file of your own.
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `MEETY_IMAGE` | `docker.io/russlank/meety:0.3.1` | Image of Meety |
+| `MEETY_MEET_HOST` | `meet.localhost` | Name of Meety, for Traefik |
+| `MEETY_CREATION_CODE` 🔑 | Empty: everybody may | Code for starting a meeting on Meety's own page |
+| `MEETY_APP_BIND`, `MEETY_APP_PORT` | `127.0.0.1`, `8080` | Where this machine listens for Meety |
+| `MEETY_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.13.11` | Image of LiveKit. Take the one that belongs to the version of Meety |
+| `MEETY_LIVEKIT_PUBLIC_URL` | Required | Address for signalling, `wss://…` |
+| `MEETY_RTC_HOST` | `rtc.localhost` | The name in it, for Traefik |
+| `MEETY_LIVEKIT_API_KEY`, `MEETY_LIVEKIT_API_SECRET` 🔑 | Required | With them Meety signs in at LiveKit. The secret has at least 32 characters |
+| `MEETY_LIVEKIT_HTTP_BIND`, `MEETY_LIVEKIT_HTTP_PORT` | `127.0.0.1`, `7880` | Where this machine listens for signalling |
+| `MEETY_RTC_BIND` | `0.0.0.0` | Address for sound and picture |
+| `MEETY_RTC_UDP_PORT`, `MEETY_RTC_TCP_PORT` | `7882`, `7881` | Ports for sound and picture. Open them |
+| `MEETY_RTC_USE_EXTERNAL_IP` | `false` | `true`: LiveKit finds out its public address |
+| `MEETY_RTC_NODE_IP` | Empty | Its address, if it cannot be found out |
+| `MEETY_TURN_ENABLED` | `false` | Help for networks with strict firewalls |
+| `MEETY_TURN_HOST` | `turn.localhost` | Its name |
+| `MEETY_TURN_UDP_PORT` | `3478` | Its port. Open it |
+
+### Logs, traces and metrics
+
+Nothing leaves the server unless you name a receiver. What is sent:
+[Operations](operations.md#logs-traces-and-metrics).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_OTLP_ENDPOINT` | Empty: nothing is sent | Address of an OpenTelemetry receiver |
+| `NEXUS_OTLP_PROTOCOL` | `grpc` | Or `http/protobuf` |
+| `NEXUS_OTLP_HEADERS` 🔑 | Empty | For example a key for the receiver |
+| `NEXUS_OTLP_SERVICE_NAME` | `meety-nexus` | Name of this server there |
+
+## Settings of the server
+
+The server reads these from its environment, with two underscores instead of the
+colon: `Nexus__PublicBaseUrl`. With Docker Compose, write those that have no variable
+above into a file of your own and add it to `COMPOSE_FILE`:
+
+```yaml
+# my.yaml
+services:
+  nexus:
+    environment:
+      Nexus__Calls__RingingSeconds: "60"
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Nexus:PublicBaseUrl` | Required | Address of the web client as browsers use it, without a path. HTTPS, except on this machine |
+| `Nexus:Database:ConnectionString` 🔑 | Required | PostgreSQL |
+| `Nexus:Database:MigrateAtStart` | `true` | Update the tables at the start |
+| `Nexus:Meety:PublicUrl` | Required | Address of Meety as people open it, without a path. Links to meetings must have it. HTTPS, except on this machine |
+| `Nexus:Meety:ApiUrl` | The public one | Address for requests of the server, for example in a container network |
+| `Nexus:Meety:ApiKey` 🔑 | Required | Key of Meety's integration API |
+| `Nexus:Proxy:TrustedNetworks:0`, `:1`, … | None | Networks of the reverse proxies, like `172.19.0.0/16`. Only they may say where a request comes from |
+| `Nexus:Admin:PublicBaseUrl` | Empty: no Nexus Admin, and its port is closed | Address of Nexus Admin as browsers use it, without a path. Not the one of the web client. HTTPS, except on this machine |
+| `Nexus:Admin:ListenUrl` | `http://127.0.0.1:8091` | Where the server listens for Nexus Admin. In the image: `http://*:8091` |
+| `Nexus:Admin:SocketPath` | `meety-nexus/admin.sock` in the user's folder for application data | Socket for the [commands](operations.md#commands). Its folder must be open to the server's user only. In the image: `/run/nexus/admin.sock` |
+| `Nexus:Accounts:CodeHours` | `24` | How long a code from an administrator is valid |
+| `Nexus:Accounts:OwnCodeMinutes` | `10` | How long a code from an own device is valid |
+| `Nexus:Accounts:CodesPerMinute` | `10` | Codes that a user can create |
+| `Nexus:Accounts:EnrolmentsPerMinute` | `10` | Attempts to sign in a device, per address |
+| `Nexus:Accounts:SearchesPerMinute` | `60` | Searches per user |
+| `Nexus:Devices:RemoveAfterUnusedDays` | Empty: never | Signs out devices that had no contact for so many days |
+| `Nexus:Audit:KeepDays` | `365` | How long audit records stay |
+| `Nexus:Calls:ConnectingSeconds` | `20` | Time for a device to report that it rings |
+| `Nexus:Calls:RingingSeconds` | `45` | Time to answer |
+| `Nexus:Calls:ProvisioningSeconds` | `30` | Time to create the meeting |
+| `Nexus:Calls:ReadyMinutes` | `120` | After this time a call ends by itself; the meeting does not |
+| `Nexus:Calls:HistoryDays` | `30` | How long calls stay in the history |
+| `Nexus:Calls:StartsPerMinute` | `10` | Calls that a user may start |
+| `ASPNETCORE_URLS` | `http://*:8090` in the image | Where the server listens for clients |
+| `OTEL_…` | Empty | The [standard variables](https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables/) for sending logs, traces and metrics |

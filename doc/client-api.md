@@ -1,0 +1,614 @@
+# Client API
+
+For people who write a program that makes or receives calls: an app for a
+phone, a doorbell, a bot, a command line tool. The web client uses the same
+API and nothing else.
+
+- [Overview](#overview)
+- [Try it in five minutes](#try-it-in-five-minutes)
+- [Basics](#basics): address, signing in, repeating requests
+- [A call from beginning to end](#a-call-from-beginning-to-end)
+- [States of a call](#states-of-a-call)
+- [Events](#events): how a client learns that something has changed
+- [The meeting](#the-meeting)
+- [All requests](#all-requests)
+- [Settings of a user](#settings-of-a-user)
+- [Problems](#problems)
+- [What may change](#what-may-change)
+- [Checklist for a client](#checklist-for-a-client)
+
+The exact description for tools and generated code is
+[client-openapi-v1.json](api/client-openapi-v1.json) (OpenAPI 3.1). Signing in
+administrators and managing users is another API: [Admin API](admin-api.md).
+
+## Overview
+
+A client does three things:
+
+```mermaid
+flowchart LR
+    C[Your client]
+    N[Nexus]
+    M[Meety]
+    C -- "1. requests: what is true, what the user wants" --> N
+    N -- "2. event stream: something has changed" --> C
+    C -- "3. opens the link to the meeting" --> M
+    N -- "asks for a meeting" --> M
+```
+
+1. **Requests** tell the server what the user wants, and ask what is true now.
+   The server alone decides the state of a call.
+2. **The event stream** says that there is something to fetch. It never says
+   what. So a lost event does no harm: the client asks again.
+3. **The meeting** takes place in Meety. Nexus gives the client a link, and
+   the client opens it in a browser or a web view.
+
+## Try it in five minutes
+
+You need a running Nexus (for example the [local installation](deployment.md#on-this-computer)),
+two users and a code for each:
+
+```bash
+./nexus user create alice --name "Alice Berg"
+./nexus user create bob --name "Bob Lindqvist"
+./nexus code create alice
+./nexus code create bob
+```
+
+### With the example client
+
+[example-client.py](api/example-client.py) is a complete client in about 150
+lines of Python, without other packages. It follows the rules on this page.
+
+```console
+$ export NEXUS_URL=http://127.0.0.1:8090
+$ python3 example-client.py sign-in 3AWD-G33T-AVCQ        # once for each user
+kX0v…                                                     # the token of this device
+
+$ NEXUS_TOKEN=<token of Bob> python3 example-client.py listen
+Alice Berg calls (audio)
+provisioning
+ready
+http://127.0.0.1:8080/conference/Sm4q…
+
+$ NEXUS_TOKEN=<token of Alice> python3 example-client.py call bob     # in another terminal
+connecting
+ringing
+provisioning
+ready
+http://127.0.0.1:8080/conference/Sm4q…
+```
+
+Both links lead into the same meeting.
+
+### With curl
+
+Sign in. The answer contains the token of the new device:
+
+```bash
+curl -X POST "$NEXUS_URL/api/v1/devices" -H "Content-Type: application/json" \
+  -d '{"code":"3AWD-G33T-AVCQ","deviceName":"Terminal"}'
+```
+
+```json
+{
+  "device": { "id": "4a552f78-0a24-49ac-ab47-4dfce7cc44f1", "name": "Terminal" },
+  "user": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "loginName": "alice", "displayName": "Alice Berg" },
+  "token": "kX0v…"
+}
+```
+
+Find Bob, then call them:
+
+```bash
+curl "$NEXUS_URL/api/v1/users?search=bo" -H "Authorization: Bearer $TOKEN"
+
+curl -X POST "$NEXUS_URL/api/v1/calls" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d "{\"requestId\":\"$(uuidgen)\",\"userId\":\"<ID of Bob>\",\"type\":\"video\"}"
+```
+
+Watch what Bob's device hears meanwhile:
+
+```console
+$ curl -N "$NEXUS_URL/api/v1/events" -H "Authorization: Bearer $TOKEN_OF_BOB"
+event: sync
+data: {}
+
+event: call
+data: {"revision":6}
+
+event: heartbeat
+data: {}
+```
+
+## Basics
+
+**Address.** All requests begin with the address of Nexus and `/api/v1`, for
+example `https://nexus.example.com/api/v1/me`. Outside your own machine, use
+HTTPS only. Never send a token to another address, also not after a redirect.
+
+**Format.** JSON in UTF-8, in both directions. Times are in UTC
+(`2026-12-11T06:37:20.674+00:00`), IDs are UUIDs. Send
+`Content-Type: application/json` with every body.
+
+### Signing in
+
+There are no passwords. A **device** signs in once with a one-time code and
+keeps a token.
+
+```mermaid
+sequenceDiagram
+    participant O as Administrator, or another device of the user
+    participant N as Nexus
+    participant D as Your client
+    O->>N: Create a code
+    N-->>O: 3AWD-G33T-AVCQ
+    O->>D: The person types it, or scans it
+    D->>N: POST /devices (code, name of the device)
+    N-->>D: Token
+    Note over D: Store it safely. It is valid until the device is signed out
+    D->>N: All other requests with Authorization: Bearer …
+```
+
+- A code works once. One from an administrator is valid for 24 hours, one from
+  an own device for 10 minutes; the server can have other values.
+- People may type it as they like: any case, with or without hyphens.
+- The link to a code is `<address>/#code=3AWD-G33T-AVCQ`. An app can accept
+  that link or its QR code, and take the address and the code from it. Show the address
+  and let the person agree before you sign in.
+- Store the token where the system keeps secrets, for example in the Keystore
+  of Android or the keychain of macOS. Never write it to a log.
+- The token does not expire. After `401` it is of no use any more: delete it and
+  ask for a new code.
+- A device that is signed in already cannot sign in again
+  (`409 already-signed-in`). Sign out first: `DELETE /devices/current`.
+
+**Pages in a browser** are different. Nexus' own page gets a cookie that
+scripts cannot read, and no token. The browser must name Nexus' own address as
+`Origin`, so pages at other addresses cannot use the API: there is no CORS. To
+build a web client of your own, serve it and the API at the same address.
+
+### Repeating requests
+
+Networks fail at the worst moment, and then a client does not know whether a
+request was carried out. **Every request of this API may be repeated:**
+
+- An action that was done already succeeds again and changes nothing.
+- A start of a call carries a `requestId` that the client chooses. The same ID
+  gives the same call. Choose it when the person presses the button, not when you send
+  the request.
+
+| Answer | What to do |
+|---|---|
+| None, or `502`, `503`, `504` | Repeat the same request, after 1, 2, 4, … seconds. Respect `Retry-After` |
+| `429` | Wait as long as `Retry-After` says |
+| `409` | Do not repeat. The answer says [what is true now](#problems) |
+| `401` | Stop. The device is signed out |
+| Other `4xx` | Do not repeat. Something is wrong with the request |
+
+## A call from beginning to end
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant A as Alice's client
+    participant N as Nexus
+    participant B as Bob's client
+    participant M as Meety
+    Note over A,B: Both have an open event stream
+    A->>N: POST /calls (requestId, Bob, video)
+    N-->>A: connecting, 20 s left
+    N-->>B: event: call, revision 6
+    B->>N: GET /calls/current
+    N-->>B: connecting, Alice Berg, video
+    Note over B: Shows the call and plays a tone
+    B->>N: POST /calls/{id}/ringing
+    N-->>A: event: call, revision 7
+    A->>N: GET /calls/current
+    N-->>A: ringing, 45 s left
+    Note over A: Plays the waiting tone
+    B->>N: POST /calls/{id}/accept
+    N-->>B: provisioning
+    N->>M: Create a meeting
+    M-->>N: Link
+    N-->>A: event: call
+    N-->>B: event: call
+    A->>N: GET /calls/current, then POST /calls/{id}/join
+    N-->>A: ready, then the link
+    B->>N: GET /calls/current, then POST /calls/{id}/join
+    N-->>B: ready, then the link
+    A->>M: Opens the link
+    B->>M: Opens the link
+    Note over A,M: They talk in Meety
+    A->>N: POST /calls/{id}/hang-up
+    N-->>B: event: call
+    Note over A,B: The call is over. The meeting goes on until both have left it
+```
+
+## States of a call
+
+```mermaid
+stateDiagram-v2
+    [*] --> connecting
+    [*] --> busy
+    connecting --> ringing: a device reports that it rings
+    connecting --> provisioning: accept
+    ringing --> provisioning: accept
+    provisioning --> ready: the meeting exists
+    connecting --> unavailable: 20 s
+    ringing --> missed: 45 s
+    connecting --> declined: decline
+    ringing --> declined: decline
+    connecting --> cancelled: cancel
+    ringing --> cancelled: cancel
+    provisioning --> cancelled: cancel, hang up
+    provisioning --> failed: no meeting, or 30 s
+    ready --> ended: hang up, or 2 h
+```
+
+| State | Show the caller | Show the recipient | Over |
+|---|---|---|---|
+| `connecting` | "Connecting…", no tone | Incoming call | |
+| `ringing` | "Ringing…" and the waiting tone | Incoming call | |
+| `provisioning` | "Preparing the meeting…" | The same on the device that accepted; "On another device" on others | |
+| `ready` | A way into the meeting | The same | |
+| `busy` | "… is in a call" | Missed call | ● |
+| `unavailable` | "… cannot be reached" | Missed call | ● |
+| `missed` | "No answer" | Missed call | ● |
+| `declined` | "Declined" | | ● |
+| `cancelled` | "Cancelled" | Missed call, if it was not accepted | ● |
+| `failed` | `noFreeMeeting`: "No free meeting". `unavailable`: "The meeting could not be created" | The same | ● |
+| `ended` | "Call ended" | "Call ended" | ● |
+
+The times are defaults of the server. Do not build them in: `secondsLeft` says
+how long the present state lasts if nothing happens.
+
+A call looks like this, wherever it appears:
+
+```json
+{
+  "id": "4e48ee7a-771f-455d-87d4-eca155b4251f",
+  "version": 2,
+  "type": "video",
+  "role": "recipient",
+  "state": "ringing",
+  "otherUser": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "displayName": "Alice Berg" },
+  "secondsLeft": 44,
+  "onThisDevice": false,
+  "failure": null
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | Of the call. Not the one of the meeting |
+| `version` | Grows with every state of this call. A lower one is out of date |
+| `type` | `audio` or `video`: what the caller has in mind. With `audio` the meeting opens with the camera off |
+| `role` | Of the own user: `caller` or `recipient` |
+| `state` | See above. Treat an unknown one like "nothing to do" |
+| `otherUser` | The other person |
+| `secondsLeft` | Until the state ends by itself, counted from the request. `null` once the call is over |
+| `onThisDevice` | This device started or accepted the call, so it may join |
+| `failure` | Only with `failed`: `noFreeMeeting` or `unavailable` |
+
+Rules that help to understand what happens:
+
+- **One call per user.** Whoever calls somebody who is in a call gets `busy`.
+- **All devices ring, one accepts.** For the others the call has moved on.
+- **Two who call each other** at the same moment with the same type meet in one
+  call. The second start then answers with a call in the state `provisioning`.
+- **A forgotten call** in the state `ready` blocks the next one
+  (`409 in-a-call`). Ask the user, then start again with its ID as `endCall`.
+
+## Events
+
+`GET /events` is a stream of
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html).
+It stays open as long as the client can be called.
+
+| Event | Data | The client |
+|---|---|---|
+| `sync` | `{}` | First event of every stream. Forgets the revision it knows and the answers it still waits for, and fetches `GET /calls/current` |
+| `call` | `{"revision":44}` | Fetches `GET /calls/current` if the number is higher than the one it knows |
+| `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event, so silence means that the connection is broken |
+
+**The revision** is a number for each user. It grows with every change to the
+calls, history, settings and devices of that user. It is what makes a client
+simple: whatever arrives in whatever order, the highest revision is true.
+
+```mermaid
+flowchart TD
+    O[Open the stream] --> S{"sync within 5 s?"}
+    S -- no --> W[Wait 1, 2, 4, 8, 10 s] --> O
+    S -- yes --> F[Fetch the current state]
+    F --> L[Listen]
+    L -- "call, higher revision" --> F
+    L -- heartbeat --> L
+    L -- "silent for 12 s, or closed" --> W
+    L -- "401" --> X[Signed out: stop]
+    O -- "401" --> X
+```
+
+**Rules for clients:**
+
+1. After `sync`, accept the first current state whatever its revision is. The server may have been restored from a backup.
+2. One fetch at a time. If news arrive meanwhile, fetch once more. Repeat a fetch that has failed.
+3. Replace the shown state only with a higher revision. `call` in the answer to an action, and an answer about one call, say something about that call only.
+4. If the shown call is no longer the current one, fetch it once by its ID to see how it ended.
+5. Close a stream that was silent for 12 seconds, or that sends no `sync` within 5 seconds, and open a new one. Wait up to 1 second before the first attempt, then about 1, 2, 4, 8 and 10 seconds, with some chance in it, so that not all clients come back at the same moment. Begin anew after a stream has sent `sync` and a heartbeat.
+6. Respect `Retry-After`. After `401`, stop and ask for a new sign-in.
+7. Count `secondsLeft` from the moment of sending the request.
+8. When that time is over, or the computer has slept, stop presenting the call until the server has said what is true. Without a connection nobody else tells you.
+9. Choose a random ID and send it with every attempt, `/events?stream=<id>`. A new stream then closes the earlier one with the same ID. A server may not notice for many minutes that a connection is broken; without the ID, broken streams count towards the limit of 10 for each device.
+
+These times are part of the protocol, not settings of the server.
+
+**Phones** close connections of apps in the background. Nexus has no push
+messages yet: a phone can be called only while the app holds its stream.
+
+## The meeting
+
+`POST /calls/{id}/join` gives the link when the call is `ready`:
+
+```json
+{ "url": "https://meet.example.com/conference/Sm4qnTmo_u5ss3r7TNYjmg?launch=CfDJ8…" }
+```
+
+- **Open it at once** in a browser or a web view that may use the microphone
+  and the camera. The link skips Meety's page for choosing devices; it does
+  this for 15 minutes and for the first opening.
+- **Treat it as a secret.** Whoever has it can enter the meeting. Keep it in
+  memory only, never in a log or a history. You can fetch it again while the
+  call is `ready`.
+- **Change nothing in it** and expect nothing of its form, except that it
+  leads to the address of Meety.
+- **Only the two devices of the call get it:** the one that started and the one
+  that accepted. Others get `409 on-another-device`.
+- Nexus does not know who has opened the link. Hanging up in Nexus ends the
+  call and makes both free for the next one; it does not end the meeting.
+
+## All requests
+
+"Signed in" is needed everywhere except for signing in. `401`, `429` and `503`
+are possible in many places and not repeated here; see [Problems](#problems).
+
+### Account and devices
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `POST /devices` | `code`, `deviceName` (1 to 64 characters) → `201` `device`, `user`, `token` | `code-not-valid`, `invalid-name`, `already-signed-in` |
+| `GET /me` | → `device`, `user` | |
+| `GET /devices` | → `devices`: `id`, `name`, `enrolledAt`, `lastContactAt`, `connected`, `current` | |
+| `PATCH /devices/{id}` | `name` → `204` | `invalid-name`, `device-not-found` |
+| `DELETE /devices/{id}` | → `204`. Signs out that device at once | `device-not-found` |
+| `DELETE /devices/current` | → `204`. Signs out this device | |
+| `POST /devices/codes` | → `201` `code`, `url`, `secondsLeft`: a code for another device of the same user | |
+
+- Signing out any device also withdraws the unused code of the user.
+- `lastContactAt` can be up to an hour older than the truth. `connected` is exact.
+- After the last device has signed out, only an administrator can let the user
+  back in. Say so before.
+
+### People
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `GET /users?search=bo` | → `users`: `id`, `loginName`, `displayName`. 2 to 64 characters of a name. Not the own user | `invalid-search` |
+| `GET /directory` | → `users`, also with `canCall`: the personal list, by name | |
+| `PUT /directory/{id}` | → `204`. Adds somebody | `user-not-found` |
+| `DELETE /directory/{id}` | → `204`. Removes somebody, also if they were not in it | |
+
+- `id` never changes; both names can. Store the ID.
+- The list is private and gives no rights: everybody can call everybody.
+- Wait a moment while the person types (the web client: a quarter of a second) instead of searching with
+  every letter. 60 searches a minute are allowed.
+
+### Calls
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `POST /calls` | `requestId`, `userId`, `type`, optional `endCall` → the [situation](#situation) | `invalid-call`, `user-not-found`, `in-a-call`, `request-id-reused` |
+| `GET /calls/current` | → the situation | |
+| `GET /calls/{id}` | → `call`, also if it is over | `call-not-found` |
+| `POST /calls/{id}/ringing` | → the situation. This device has begun to present the call | `call-moved-on`, `call-not-found` |
+| `POST /calls/{id}/accept` | → the situation | The same |
+| `POST /calls/{id}/decline` | → the situation. For all devices | The same |
+| `POST /calls/{id}/cancel` | → the situation. Only the caller, until it is `ready` | The same |
+| `POST /calls/{id}/hang-up` | → the situation. Both, from `provisioning` on | The same |
+| `POST /calls/{id}/join` | → `url`. See [The meeting](#the-meeting) | `on-another-device`, `call-moved-on`, `call-not-found` |
+
+**`ringing` is a promise** to the caller that somebody can notice the call: it
+is on a visible page, it can be heard, or the system shows it. Do not send it
+before that is true.
+
+#### Situation
+
+Every answer about the present contains the same fields. `current` is what the
+client should show; `call` is the call that the request was about, and is
+missing in `GET /calls/current`:
+
+```json
+{
+  "revision": 8,
+  "settingsVersion": 1,
+  "current": null,
+  "call": { "id": "4e48ee7a-…", "version": 3, "state": "cancelled", "…": "…" }
+}
+```
+
+### History
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `GET /calls` | → `revision`, `calls`, `more`, `newMissed`. The newest first, at most 50. `missed=true` for missed ones only, `before={id}` for older ones | |
+| `POST /calls/seen` | `revision` → the situation. The missed calls are not new any more, on any device | `history-changed` |
+| `DELETE /calls` | → the situation. Clears the own history, on all devices. `revision={number}` is optional | `history-changed` |
+
+```json
+{
+  "revision": 8,
+  "calls": [
+    {
+      "id": "4e48ee7a-771f-455d-87d4-eca155b4251f",
+      "type": "video", "role": "recipient", "state": "cancelled",
+      "missed": true, "new": true,
+      "startedAt": "2026-12-11T06:37:20.674+00:00",
+      "otherUser": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "displayName": "Alice Berg" },
+      "canCall": true, "failure": null
+    }
+  ],
+  "more": false,
+  "newMissed": 1
+}
+```
+
+- **Missed** is a call that the user did not get to answer: nobody reacted, no
+  device was reachable, the user was in another call, or the caller gave up. A
+  declined call is not missed. The server decides this, so all clients agree.
+- **Calling back** is an ordinary start with `otherUser.id` and the same
+  `type`. `canCall` says whether it makes sense.
+- **Nothing disappears unseen.** Name the `revision` of the history that is on the
+  screen when the user has seen or clears it. If something has changed since,
+  the answer is `409 history-changed` and nothing happens: show the history
+  again first.
+- `otherUser` is `null` if that person was removed.
+- The history does not say how long people talked. Nexus does not know it.
+- Fetch the first page again when the revision has grown and no call is going on.
+
+### Events and server
+
+| Request | Answer |
+|---|---|
+| `GET /events?stream={id}` | The [stream](#events). `429 too-many-streams` if the device has 10 already |
+| `GET /version` | `product`, `version`, `commit`. At the root, without `/api/v1` and without signing in |
+
+## Settings of a user
+
+A user has the same settings on all devices: pairs of a key and a text. Nexus
+stores them without knowing what they mean, so a client can add its own ones
+without a change to the server.
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `GET /settings` | → `version`, `settings` | |
+| `PATCH /settings` | `settings` with what changes; `null` removes one → `version`, `settings` | `invalid-settings` |
+
+```bash
+curl -X PATCH "$NEXUS_URL/api/v1/settings" -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" -d '{"settings":{"ring.sound":"off"}}'
+```
+
+```json
+{ "version": 1, "settings": { "ring.sound": "off" } }
+```
+
+| Key | Values | Meaning |
+|---|---|---|
+| `ring.sound` | `on`, `off` | Whether incoming calls make a sound. Missing means `on`. All clients respect it |
+| `web.ringtone` | `classic`, `chime`, `soft` | Tone of the web client |
+
+1. Ignore keys that you do not know. Never remove or rewrite them: they belong to another client.
+2. Treat a value that you do not know as if the setting were missing. It may come from a newer version.
+3. A setting that only your client understands begins with its name, for example `android.`. A setting for all clients has no such beginning and is listed here.
+4. Fetch the settings again when `settingsVersion` differs from the version you have. It is in every [situation](#situation).
+5. Store no secrets there. Every device of the user can read them.
+
+A key has up to 64 characters (`A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_`, `-`) and
+begins with a letter. A value has up to 2048 characters. A user has up to 200
+settings. All named settings are changed, or none.
+
+## Problems
+
+A refusal has the type `application/problem+json`:
+
+```json
+{
+  "type": "urn:meety-nexus:code-not-valid",
+  "title": "The code is not valid. Ask for a new one.",
+  "status": 400,
+  "traceId": "00-2a0ff3da2ecaf2fa8a846bc721fcd4bd-ab66bff737504f33-02"
+}
+```
+
+**Decide by `type`, never by `title`:** the text is for developers and may change.
+Show people a text of your own. `traceId` helps the operator to find the request in the log.
+
+| `type` after `urn:meety-nexus:` | Status | Meaning |
+|---|---|---|
+| `sign-in-required` | 401 | No valid token. The device was signed out, or never signed in |
+| `code-not-valid` | 400 | Unknown, used, replaced or expired. The answer does not say which |
+| `already-signed-in` | 409 | This request carries a valid token. Sign out first |
+| `invalid-name` | 400 | A name has 1 to 64 visible characters |
+| `device-not-found` | 404 | The own user has no such device |
+| `invalid-search` | 400 | Search for 2 to 64 characters |
+| `user-not-found` | 404 | No such user, or they were disabled |
+| `invalid-call` | 400 | A field is missing |
+| `call-not-found` | 404 | There is none with this ID, or it belongs to others |
+| `call-moved-on` | 409 | Somebody was faster, or time was up. Look at `call` |
+| `in-a-call` | 409 | The own user is in another call. Look at `current` |
+| `on-another-device` | 409 | Another device of the user has the call |
+| `request-id-reused` | 409 | The ID belongs to a start with other data. Choose a new one for each wish |
+| `history-changed` | 409 | Newer than what the user has seen. Fetch it again |
+| `invalid-settings` | 400 | A key or a value breaks the rules |
+| `foreign-origin` | 403 | The request comes from a web page at another address |
+| `too-many-requests` | 429 | Wait as long as `Retry-After` says |
+| `too-many-streams` | 429 | The device has 10 open streams |
+| `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
+| `result-unknown` | 503 | The change was saved, or not. Repeat the same request, or look |
+
+**`409` about a call is no error.** Somebody else was first. The answer
+contains the same fields as a success, so continue with them:
+
+```json
+{
+  "type": "urn:meety-nexus:call-moved-on",
+  "title": "The call has moved on.",
+  "status": 409,
+  "revision": 8,
+  "settingsVersion": 0,
+  "current": null,
+  "call": { "id": "4e48ee7a-…", "version": 3, "role": "recipient", "state": "cancelled", "…": "…" }
+}
+```
+
+Be ready for answers without such a `type`: a reverse proxy may answer instead
+of Nexus, and malformed JSON gets a plain `400`.
+
+### Limits
+
+| What | Default | Counted for |
+|---|---|---|
+| Attempts to sign in | 10 a minute | Address of the caller |
+| New codes | 10 a minute | User |
+| Searches | 60 a minute | User |
+| Calls started | 10 a minute | User |
+| Event streams | 10 at the same time | Device |
+
+## What may change
+
+`/api/v1` keeps its meaning. These things can be added at any time, so a client
+must live with them:
+
+- fields that it does not know: ignore them
+- new types of problems: go by the status
+- new states of a call or reasons for a failure: show them in a neutral way
+- new events: ignore them
+
+Removing or renaming something, or giving it another meaning, needs a new version
+beside the old one. The [changelog](../CHANGELOG.md) names every change.
+
+## Checklist for a client
+
+- [ ] The token is stored safely, and deleted after `401`.
+- [ ] Nothing secret is in a log: code, token, link.
+- [ ] One `requestId` for each press of the button, the same when repeating.
+- [ ] The stream is opened again after 12 seconds of silence, with the same stream ID.
+- [ ] After `sync` the state is fetched, whatever was known before.
+- [ ] An incoming call stops ringing when its time is over, also without a connection.
+- [ ] `ringing` is sent only when somebody can notice the call.
+- [ ] `409` shows what is true now, and no error.
+- [ ] `Retry-After` is respected.
+- [ ] Unknown fields, states and events do no harm.
+- [ ] `ring.sound` is respected.
+- [ ] Before signing out the last device, the person is told.

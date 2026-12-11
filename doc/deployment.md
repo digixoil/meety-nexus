@@ -1,0 +1,414 @@
+# Deployment
+
+How to install Meety Nexus with Docker Compose, on your own computer or on a
+server.
+
+- [What you get](#what-you-get)
+- [Choose a way](#choose-a-way)
+- [On this computer](#on-this-computer)
+- [A server that has nothing yet](#a-server-that-has-nothing-yet)
+- [A server with Meety](#a-server-with-meety)
+- [Check the installation](#check-the-installation)
+- [The first users](#the-first-users)
+- [Another reverse proxy](#another-reverse-proxy)
+- [Nexus Admin at its own address](#nexus-admin-at-its-own-address)
+- [A PostgreSQL of your own](#a-postgresql-of-your-own)
+- [Update](#update)
+- [Problems](#problems)
+
+Every setting: [Configuration](configuration.md). Backups and everything after
+the installation: [Operations](operations.md).
+
+## What you get
+
+```mermaid
+flowchart LR
+    B[Browsers] -- "HTTPS 443" --> T[Reverse proxy]
+    subgraph Server
+        T --> N["Nexus<br>accounts, ringing"]
+        T --> M["Meety<br>meetings"]
+        T -- signalling --> L["LiveKit<br>sound and picture"]
+        N --> D[(PostgreSQL)]
+        N -- "asks for a meeting" --> M
+        M --> L
+    end
+    B -- "TCP 7881, UDP 7882, 3478<br>sound and picture" --> L
+    A[Your computer] -- "SSH tunnel" --> N
+```
+
+| Part | Task | Keeps |
+|---|---|---|
+| Nexus | Accounts, devices, calls, and the two web applications | Nothing itself |
+| PostgreSQL | The database of Nexus | **Everything** that Nexus knows |
+| Meety | Meetings | One key for names in cookies |
+| LiveKit | Passes on sound and picture | Nothing |
+| Reverse proxy | HTTPS | Certificates |
+
+Meety does not need Nexus. Installing, stopping or removing Nexus does not
+change a Meety that runs already.
+
+## Choose a way
+
+| | Preset | You need |
+|---|---|---|
+| Try it, or write a client | [`local`](#on-this-computer) | Docker |
+| A server that has nothing yet | [`complete`](#a-server-that-has-nothing-yet) | A server with a public address, four names in the DNS |
+| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.3.1 or newer, one name in the DNS |
+
+For all of them: Docker Engine 25 or newer with Compose v2, and for the check
+`curl` and `python3`. One processor core and 1 GB of memory are enough for
+Nexus and PostgreSQL in a small group. For meetings, see the
+[requirements of Meety](https://github.com/russlank/meety/blob/main/doc/deployment.md#requirements).
+The image is made for `amd64` and `arm64`; the one for `arm64` has not been tried on
+such a machine yet.
+
+Get the folder of the installation. You need nothing else from this repository:
+
+```bash
+git clone https://github.com/russlank/meety-nexus.git
+cd meety-nexus/deploy/compose
+```
+
+`setup.sh` then writes the file `.env` with all settings and new passwords. It
+never replaces an existing one. **`.env` contains secrets:** keep a copy in a
+safe place, and never commit it.
+
+## On this computer
+
+Everything runs on your computer, without HTTPS. Other devices cannot use it,
+because browsers allow a microphone only with HTTPS or on the computer itself.
+
+```bash
+./setup.sh local
+docker compose up -d --wait
+./verify.sh
+```
+
+| Address | |
+|---|---|
+| `http://127.0.0.1:8090` | Nexus |
+| `http://127.0.0.1:8091` | Nexus Admin |
+| `http://127.0.0.1:8080` | Meety |
+
+Create [two users](#the-first-users) and sign in as the second one in a
+private window or another browser. Use Chrome, Edge or Firefox: Safari keeps
+the sign-in only with HTTPS.
+
+If a meeting opens but there is no sound, look at `MEETY_RTC_NODE_IP` in
+`.env`: it must be the address of this computer in its network, not
+`127.0.0.1`. It changes when you join another network.
+
+To remove everything, with all data: `docker compose down -v`.
+
+## A server that has nothing yet
+
+### 1. Names and ports
+
+Four names must lead to the server, for example:
+
+| Name | For |
+|---|---|
+| `nexus.your-domain.org` | Nexus |
+| `meet.your-domain.org` | Meety |
+| `rtc.your-domain.org` | Signalling of LiveKit |
+| `turn.your-domain.org` | Sound and picture through strict firewalls |
+
+Open these ports in the firewall of the server, and forward them if it is
+behind a router:
+
+| Port | For |
+|---|---|
+| TCP 80, 443 | Web pages. Port 80 only leads to HTTPS |
+| UDP 7882 | Sound and picture |
+| TCP 7881 | The same where UDP is blocked |
+| UDP 3478 | TURN, for difficult networks |
+
+The other ports stay closed: Nexus, its administration and Meety listen only to the
+server itself.
+
+### 2. Install
+
+```bash
+./setup.sh complete your-domain.org
+nano .env                # NEXUS_ACME_EMAIL, and other names if you like
+docker compose up -d --wait
+./verify.sh
+```
+
+Traefik gets the certificates from Let's Encrypt during the first minute. If
+you are not sure about names and ports, set `NEXUS_ACME_SERVER` to the test server
+first (it is in `.env`): browsers do not trust its certificates, but mistakes do not
+count against the limits of Let's Encrypt.
+
+### 3. Meety's own page
+
+`https://meet.your-domain.org` can start meetings, too. `setup.sh` has set a
+code for that (`MEETY_CREATION_CODE`), so that strangers cannot. Calls from
+Nexus do not need it.
+
+## A server with Meety
+
+Nexus and PostgreSQL are added. Meety stays as it is, with one change: its
+integration API must be on.
+
+### 1. A key from Meety
+
+Nexus needs a key with at least 32 characters, made for it alone. In the
+installation of **Meety**, see
+[its guide](https://github.com/russlank/meety/blob/main/doc/integration-api.md):
+
+```bash
+openssl rand -base64 32                 # put it into Meety's .env:
+# MEETY_INTEGRATION_API_KEY=<the key>
+docker compose up -d --wait             # in the folder of Meety
+```
+
+### 2. Install
+
+Let `nexus.your-domain.org` lead to the reverse proxy. Then, in
+`deploy/compose` of **Nexus**:
+
+```bash
+./setup.sh existing-meety your-domain.org
+nano .env
+docker compose up -d --wait
+./verify.sh
+```
+
+Look at these lines in `.env`:
+
+| Line | Value |
+|---|---|
+| `NEXUS_MEETY_PUBLIC_URL` | The address of Meety as people open it |
+| `NEXUS_MEETY_API_KEY` | The key from step 1 |
+| `NEXUS_EDGE_NETWORK` | The Docker network of your Traefik |
+| `NEXUS_TRAEFIK_ENTRYPOINT`, `NEXUS_TRAEFIK_CERTRESOLVER` | Their names in your Traefik |
+
+You have no Traefik? See [Another reverse proxy](#another-reverse-proxy).
+
+**Can Nexus reach Meety?** It uses the public address. Some routers do not let a
+server use its own public address. Then name an address inside:
+
+- Meety on the same Docker host: `NEXUS_MEETY_API_URL=http://<name of its container>:8080`.
+  Both must be in the same network, for example the one of Traefik.
+- Meety elsewhere in your network: its address there, if possible with HTTPS,
+  because the key is sent with every request.
+
+### Two installations on one server
+
+Copy the folder and give the second one its own `COMPOSE_PROJECT_NAME`, names,
+`NEXUS_PORT` and `NEXUS_ADMIN_PORT` (also in `NEXUS_ADMIN_URL`). Two with the
+same project name disturb each other.
+
+## Check the installation
+
+```bash
+./verify.sh
+```
+
+It goes the same way as your users: certificate, headers, proxy, and a whole
+call between two users that it creates and deletes again. It shows no
+secrets. At the end there must be `0 failed`. A warning says what could be better.
+
+```console
+== https://nexus.your-domain.org
+PASS  answers, and the database is ready
+PASS  hands out the web client
+…
+== A call between two users
+PASS  two users sign in with a code
+PASS  news arrive at once
+PASS  a call starts, and the other side is told
+PASS  Meety creates a meeting for the call
+PASS  the link opens at https://meet.your-domain.org
+
+0 failed, 0 warnings
+```
+
+It cannot hear. So make one real call **between two networks**, for example a
+computer at home and a phone on mobile data.
+
+## The first users
+
+```bash
+./nexus user create alice --name "Alice Berg"
+./nexus code create alice
+```
+
+Alice opens the link, or the address of Nexus, and signs in with the code.
+Create a second user and [call](user-guide.md).
+
+For [Nexus Admin](admin-guide.md), create an administrator and open the link
+that it shows, through a tunnel:
+
+```bash
+./nexus admin create root
+```
+
+## Another reverse proxy
+
+Any proxy works if it does three things:
+
+1. It ends HTTPS and passes `https://nexus.your-domain.org` on to
+   `127.0.0.1:8090`.
+2. It passes on answers **at once**. Otherwise no call rings.
+3. It sends the address of the caller as `X-Forwarded-For`, and removes what the caller
+   claimed there. Without it, all people share one limit for signing in.
+
+In `.env`:
+
+```bash
+NEXUS_TRAEFIK_ENABLE=false
+NEXUS_EDGE_NETWORK=meety-nexus-edge
+NEXUS_EDGE_NETWORK_EXTERNAL=false
+NEXUS_TRUSTED_PROXY_NETWORK=172.16.0.0/12     # verify.sh says how to make it narrower
+```
+
+A proxy that runs on the server itself, and not in a container, reaches Nexus
+through the address of this Docker network. That is why the network is the
+right value there, too.
+
+**Caddy:**
+
+```caddyfile
+nexus.your-domain.org {
+    reverse_proxy 127.0.0.1:8090
+}
+```
+
+**nginx:**
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;                       # browsers allow only six connections without it
+    server_name nexus.your-domain.org;
+    ssl_certificate     /etc/letsencrypt/live/nexus.your-domain.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/nexus.your-domain.org/privkey.pem;
+
+    location / {
+        proxy_pass http://127.0.0.1:8090;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+    }
+}
+```
+
+nginx and Caddy pass the event stream on at once, because Nexus asks them to. With another
+proxy, switch buffering off for `/api/v1/events`.
+**Do not pass on port 8091:** it belongs to Nexus Admin.
+
+## Nexus Admin at its own address
+
+Normally Nexus Admin can be reached only [through a tunnel](admin-guide.md#open-nexus-admin).
+That is the safest way, and it needs no further setting.
+
+With Traefik it can get an address of its own, for networks that you name. In
+`.env`:
+
+```bash
+COMPOSE_FILE=compose.yaml:compose.database.yaml:compose.admin-proxy.yaml   # added at the end of your line
+NEXUS_ADMIN_HOST=nexus-admin.your-domain.org
+NEXUS_ADMIN_URL=https://nexus-admin.your-domain.org
+NEXUS_ADMIN_ALLOWED_NETWORKS=192.168.1.0/24,10.8.0.0/24
+```
+
+Everybody else gets `403`. This needs a Traefik that sees the real addresses of
+the callers. Do not open it to the whole internet.
+
+## A PostgreSQL of your own
+
+Version 18. In `.env`, remove `compose.database.yaml` from `COMPOSE_FILE` and
+the line `NEXUS_DATABASE_PASSWORD`, and add:
+
+```bash
+NEXUS_DATABASE_CONNECTION=Host=db.example.com;Database=nexus;Username=nexus;Password=…;SSL Mode=VerifyFull
+```
+
+- **Use `SSL Mode=VerifyFull`** when the database is on another machine. Then
+  Nexus refuses a server with a wrong certificate.
+- For a certificate of your own authority, hand its certificate into the container. Write a file
+  `my.yaml`, add it to `COMPOSE_FILE`, and add
+  `Root Certificate=/etc/nexus/database-ca.crt` to the connection:
+
+  ```yaml
+  services:
+    nexus:
+      volumes: ["./database-ca.crt:/etc/nexus/database-ca.crt:ro"]
+  ```
+
+- Without `compose.database.yaml` the container has only the network of the proxy. The
+  database must be reachable from there.
+- **Connect directly,** not through PgBouncer in transaction mode: Nexus holds a lock on one connection
+  for as long as it runs.
+- Nexus opens at most about 25 connections.
+
+### An account that cannot change tables
+
+If your rules want it, one account owns the tables and Nexus uses another one:
+
+```bash
+# For every new version, with the owner, while Nexus is stopped:
+docker compose run --rm --no-deps \
+  -e "Nexus__Database__ConnectionString=Host=…;Username=nexus_owner;…" nexus migrate
+```
+
+```sql
+-- As the owner, after the first time and after versions with new tables:
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO nexus_server;
+GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO nexus_server;
+```
+
+Set `NEXUS_MIGRATE_AT_START=false`. If the tables are too old, the server says so
+and stops with code 5.
+
+## Update
+
+```mermaid
+flowchart LR
+    R[Read the changelog] --> B[Back up] --> V["New NEXUS_VERSION in .env"] --> P["docker compose pull<br>docker compose up -d --wait"] --> C["./verify.sh"]
+    C -- "something is wrong" --> Z["Restore the backup<br>with the old version"]
+```
+
+```bash
+docker compose exec -T database pg_dump -U nexus -Fc nexus > before-update.dump
+git pull                              # newer files of the installation
+nano .env                             # NEXUS_VERSION
+docker compose pull
+docker compose up -d --wait
+./verify.sh
+```
+
+- Nexus is away for some seconds. Open pages connect again by themselves, and
+  meetings go on.
+- Nexus updates its tables at the start. **There is no way back without the
+  backup:** an older version refuses newer tables (exit code 5). See
+  [Restore](operations.md#restore).
+- Compare your `.env` with the preset after an update; the changelog names new
+  settings.
+
+| `NEXUS_VERSION` | Follows |
+|---|---|
+| `0.1.0` | Nothing. Recommended |
+| `0.1` | Corrections of 0.1 |
+| `latest` | Every release. Only with backups that you have tried |
+
+## Problems
+
+First: `./verify.sh`, then `docker compose ps` and `docker compose logs nexus`.
+
+| What you see | Why, and what to do |
+|---|---|
+| `nexus` starts again and again | The log has the reason, the [exit code](operations.md#exit-codes) the kind: 2 a setting, 3 the database, 4 a second server on the same database, 5 the tables are newer |
+| "password authentication failed" | `NEXUS_DATABASE_PASSWORD` was changed after the first start. PostgreSQL keeps the first one: [change it there](operations.md#change-the-password-of-the-database) |
+| No certificate | Do the names lead to this server? Is port 443 open? See `docker compose logs traefik` |
+| `404` from the proxy | Traefik does not know the container: is `NEXUS_EDGE_NETWORK` its network, and `NEXUS_TRAEFIK_ENABLE=true`? |
+| "Not connected" in the page, or calls do not ring | The proxy holds back the events. See [Another reverse proxy](#another-reverse-proxy) |
+| "Too many attempts" for everybody | `NEXUS_TRUSTED_PROXY_NETWORK` does not contain the proxy, so all people look like one |
+| "The meeting could not be created" | Nexus cannot use Meety. The log says why: wrong key, integration API off, or an address that does not answer |
+| "Check `Nexus:Meety:PublicUrl`" in the log | Meety's links lead to another address than `NEXUS_MEETY_PUBLIC_URL` |
+| A meeting opens, without sound or picture | The ports of LiveKit are closed, or it names the wrong address. See [Meety's guide](https://github.com/russlank/meety/blob/main/doc/deployment.md#troubleshooting) |
+| Nexus Admin: the sign-in does not stay | Open exactly the address in `NEXUS_ADMIN_URL`: `127.0.0.1`, not `localhost`, with the same port. Not Safari without HTTPS |
+| "No answer from a running server" from `./nexus` | The server does not run. Look at its log |

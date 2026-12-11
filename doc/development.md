@@ -1,5 +1,29 @@
 # Development
 
+For people who change Nexus itself. To write a client, you need only the
+[Client API](client-api.md) and a [local installation](deployment.md#on-this-computer).
+
+- [What you need](#what-you-need) and [start everything](#start-everything)
+- [Start only the server](#start-only-the-server)
+- [Tests and gates](#tests-and-gates)
+- [Change an API](#change-an-api), [the tables](#change-the-tables), [dependencies](#dependencies)
+- [The container image](#the-container-image) and [publishing](#publishing)
+
+```mermaid
+flowchart LR
+    subgraph P["Normal processes: debug them"]
+        W["Web client :5183"] --> S["Server :8090, :8091"]
+        A["Nexus Admin :5184"] --> S
+    end
+    subgraph C[Containers]
+        D[("PostgreSQL :5442")]
+        M["Meety :8180"] --> L["LiveKit :7980"]
+    end
+    S --> D
+    S --> M
+    H["Aspire dashboard :17400"] -. "logs, traces" .- S
+```
+
 ## What you need
 
 - .NET SDK 10
@@ -122,82 +146,11 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server. For
 Nexus Admin, set `Nexus:Admin:PublicBaseUrl` to `http://127.0.0.1:5184` and run
 `npm run dev` in `src/Meety.Nexus.Admin`.
 
-## Settings
-
-| Setting | Meaning |
-|---|---|
-| `Nexus:PublicBaseUrl` | Address of the web client as browsers use it, without a path. Required. HTTPS, except on this machine |
-| `Nexus:Database:ConnectionString` | PostgreSQL. Required |
-| `Nexus:Database:MigrateAtStart` | Update the tables at the start. Default `true` |
-| `Nexus:Meety:PublicUrl` | Address of Meety as people open it, without a path. Links to meetings must have it. Required. HTTPS, except on this machine |
-| `Nexus:Meety:ApiUrl` | Address for requests of the server, for example in a container network. Default: the public one |
-| `Nexus:Meety:ApiKey` | Key of Meety's integration API. Required |
-| `Nexus:Admin:PublicBaseUrl` | Address of Nexus Admin as browsers use it, without a path. Not the one of the web client. HTTPS, except on this machine. Empty by default: there is no Nexus Admin and its port is closed |
-| `Nexus:Admin:ListenUrl` | Where the server listens for Nexus Admin. Default `http://127.0.0.1:8091` |
-| `Nexus:Admin:SocketPath` | Socket for the commands below. Its folder must be open to the server's user only; the server creates it like that. Default: `meety-nexus/admin.sock` in the user's folder for application data |
-| `Nexus:Accounts:CodeHours` | How long a code from the operator is valid. Default 24 |
-| `Nexus:Accounts:OwnCodeMinutes` | How long a code from an own device is valid. Default 10 |
-| `Nexus:Accounts:CodesPerMinute` | Codes that a user can create. Default 10 |
-| `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
-| `Nexus:Accounts:SearchesPerMinute` | Searches per user. Default 60 |
-| `Nexus:Devices:RemoveAfterUnusedDays` | Signs out devices that had no contact for so many days. Empty by default: devices stay until somebody removes them |
-| `Nexus:Audit:KeepDays` | How long audit records stay. Default 365 |
-| `Nexus:Calls:ConnectingSeconds` | Time for a device to report that it rings. Default 20 |
-| `Nexus:Calls:RingingSeconds` | Time to answer. Default 45 |
-| `Nexus:Calls:ProvisioningSeconds` | Time to create the meeting. Default 30 |
-| `Nexus:Calls:ReadyMinutes` | After this time a call ends by itself; the meeting does not. Default 120 |
-| `Nexus:Calls:HistoryDays` | How long calls stay in the history. Default 30 |
-| `Nexus:Calls:StartsPerMinute` | Calls that a user may start. Default 10 |
-
-As environment variables, write two underscores instead of the colon:
-`Nexus__Database__ConnectionString`.
-
-## Logs, traces and metrics
-
-The server sends them with OpenTelemetry, but only if you name a receiver with
-the standard variables, for example `OTEL_EXPORTER_OTLP_ENDPOINT`. The
-development stack does this for its dashboard. The server removes paths,
-search texts, browser names and addresses of callers from the traces of
-requests.
-
-## Commands
-
-| Command | Effect |
-|---|---|
-| none | Runs the server |
-| `migrate` | Updates the tables and stops. No server may be running |
-| `user create <login name> [--name <display name>]` | Creates a user |
-| `user list [<part of a name>]` | Users with their devices |
-| `user edit <login name> [--login <new>] [--name <new>]` | Renames a user |
-| `user disable <login name>` | Signs out all devices, withdraws the code and ends the present call. Nobody finds the user any more |
-| `user enable <login name>` | The user exists again, without devices. Create a code next |
-| `user delete <login name> --yes` | Removes the user and everything that belongs to them. Without `--yes` it only says what it would do |
-| `code create <login name>` | Shows a new one-time code. Earlier codes of this user stop working |
-| `code withdraw <login name>` | The unused code stops working |
-| `device list <login name>` | Devices with their IDs and last contact |
-| `device remove <login name> <device ID>` or `--all` | Signs out one device or all, and withdraws the unused code |
-| `admin create <name>` | Creates an administrator and shows a link to set the password. It is valid for 30 minutes |
-| `admin list` | Administrators |
-| `admin reset <name>` | Ends the sessions and the password, and shows a new link |
-| `admin remove <name>` | Removes an administrator |
-| `status` | State of the server, the database, calls and Meety |
-| `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and ends all calls |
-| `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
-| `keys renew --yes` | New encryption keys. Ends the present calls |
-
-All but the first two ask the running server through its socket. They end with
-0, or with 1 and a message.
-
-## Exit codes of the server
-
-| Code | Meaning |
-|---|---|
-| 0 | Stopped normally |
-| 1 | Unexpected error |
-| 2 | A setting is missing or wrong |
-| 3 | The database could not be reached or used at the start |
-| 4 | Another server uses the same database or the same socket |
-| 5 | The tables do not fit this version |
+All settings: [Configuration](configuration.md#settings-of-the-server). All
+commands: [Operations](operations.md#commands); during development write
+`dotnet run --no-build --project src/Meety.Nexus.Server --` instead of
+`./nexus`. The development stack sends logs, traces and metrics to its
+dashboard.
 
 ## Tests and gates
 
@@ -234,7 +187,9 @@ run `npx playwright install chromium` in `src/Meety.Nexus.E2E` once, or set
 
 ## Change an API
 
-Other programs rely on the Client API. After a change, write the descriptions and the types
+Other programs rely on the Client API. A test fails if a request or a problem
+type is missing in [client-api.md](client-api.md) or [admin-api.md](admin-api.md).
+After a change, write the descriptions and the types
 of the web applications again, and look at the difference:
 
 ```bash
@@ -261,3 +216,41 @@ Never change a migration that has been released.
 Versions are in `src/Directory.Packages.props`, separately for the application
 and the tests. Lock files are part of the repository. After changing a version,
 run `dotnet restore src/Meety.Nexus.slnx --force-evaluate`.
+
+## The container image
+
+```bash
+docker build -t meety-nexus:local .
+cd deploy/compose && ./setup.sh local
+NEXUS_IMAGE=meety-nexus NEXUS_VERSION=local docker compose up -d --wait
+```
+
+```bash
+ci/image-check.sh            # needs Docker, takes some minutes
+ci/image-check.sh pictures   # takes the pictures in doc/images again
+```
+
+The first builds the image and follows the documentation: a new installation, calls in three browsers, backup and
+restore, the steps after an incident, a database on another server, and the [example
+client](api/example-client.py). Run it after changing the Dockerfile or
+`deploy/compose`, and before a release.
+
+The versions of PostgreSQL, Meety, LiveKit, .NET and Node.js are in several
+files; `ci/gates.sh` checks that they agree.
+
+## Publishing
+
+| Event | Image tags | Where |
+|---|---|---|
+| Push to `main` | `dev` | Registry of the project |
+| Push to `feature/NAME`, `fix/NAME`, `integration/NAME` | `feature-NAME`, … | Registry of the project |
+| Tag `v1.2.3` | `1.2.3`, `1.2`, `1`, `latest`, for `amd64` and `arm64` | Also Docker Hub, with the release on GitHub |
+| Tag `v1.2.3-rc.1` | `1.2.3-rc.1` | Registry of the project |
+
+There are no tags for single commits or builds; `/version` names the commit.
+
+To make a release: set the version in `src/Directory.Build.props`, in the
+presets of `deploy/compose` and in `deploy/dockerhub/README.md`, give the
+*Unreleased* part of the changelog its number and date, run
+`ci/check-version.sh v1.2.3` and `ci/image-check.sh`, merge, and push the tag.
+Pipeline and the names of its secrets: `.woodpecker/publish.yaml`.

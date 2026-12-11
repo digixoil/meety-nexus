@@ -8,6 +8,7 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
+- Logo, icons, colours and typeface that match those of Meety.
 - Server with health and version endpoints. It creates and updates its tables
   in PostgreSQL, and makes sure that only one server uses a database.
 - `migrate` command for databases where the server may not change tables.
@@ -51,3 +52,13 @@ All notable changes are recorded here. The format follows
 - Event stream that tells clients when a call has changed. The web client
   reconnects by itself.
 - Logs, traces and metrics with OpenTelemetry. Off unless a receiver is set.
+- Container image with the server and both web applications, for `amd64` and
+  `arm64`. It runs without root and with a read-only file system.
+- Installation with Docker Compose: on your own computer, on an empty server with
+  certificates from Let's Encrypt, or beside a Meety that runs already.
+  `setup.sh` writes the settings, `verify.sh` checks everything with a whole
+  call, `backup.sh` saves the database, and `nexus` runs commands.
+- Only networks that are named as proxies may say where a request comes from
+  (`Nexus:Proxy:TrustedNetworks`).
+- Documentation: guides for users, administrators and operators, for both APIs,
+  and about security and privacy, with pictures, and an example client in Python.

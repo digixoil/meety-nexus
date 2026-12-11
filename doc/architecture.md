@@ -1,6 +1,14 @@
 # Architecture
 
-This describes what exists. It grows with the code.
+How Nexus works inside, and why. For people who change it. How to use the APIs
+is in [Client API](client-api.md) and [Admin API](admin-api.md).
+
+- [Folders of the server](#folders-of-the-server) and its [entrances](#entrances)
+- [Signing in](#signing-in) and [administrators](#administrators)
+- [Calls](#calls), [history](#history), [meetings](#meetings) and [events](#events)
+- [Web client](#web-client) and [Nexus Admin](#nexus-admin)
+- [One server per database](#one-server-per-database) and [changing data](#changing-data)
+- [Container](#container) and [logs, traces and metrics](#logs-traces-and-metrics)
 
 Meety Nexus is one server with one PostgreSQL database and a client in the
 browser.
@@ -8,6 +16,7 @@ browser.
 ```mermaid
 flowchart LR
     W[Web client] --> N[Nexus server] --> D[(PostgreSQL)]
+    A[Nexus Admin] --> N
     N -- asks for a meeting --> M[Meety]
     W -. opens the link .-> M
 ```
@@ -36,8 +45,8 @@ The server has separate entrances, each with its own kind of sign-in:
 
 | Entrance | Serves | Who |
 |---|---|---|
-| Port for the client, 8090 | Client API `/api/v1` | Signed-in devices |
-| Port for Nexus Admin, 8091 | Admin API `/admin/v1` | Signed-in administrators. Closed unless `Nexus:Admin:PublicBaseUrl` is set |
+| Port for the client, 8090 | The web client, and the Client API `/api/v1` | Signed-in devices |
+| Port for Nexus Admin, 8091 | Nexus Admin, and the Admin API `/admin/v1` | Signed-in administrators. Closed unless `Nexus:Admin:PublicBaseUrl` is set |
 | Local socket | Admin API `/admin/v1`, and managing administrators | Whoever may open the socket: the server's own user |
 
 Every connection is marked when it is accepted, and every endpoint says at
@@ -76,21 +85,13 @@ sequenceDiagram
 ### Own devices
 
 A user sees the devices in which they are signed in, adds another one, and
-signs any of them out, also the present one.
-
-| Request | Effect |
-|---|---|
-| `GET /api/v1/devices` | Name, when it signed in, last contact, whether it is connected, which one is asking |
-| `POST /api/v1/devices/codes` | A one-time code for another device, valid for 10 minutes (`Nexus:Accounts:OwnCodeMinutes`) |
-| `PATCH /api/v1/devices/{id}` | A new `name` |
-| `DELETE /api/v1/devices/{id}`, `/current` | Signs the device out |
+signs any of them out, also the present one ([requests](client-api.md#account-and-devices)).
 
 - **Removed means out at once.** The change deletes the device and the unused code of the user while the user is locked. Every other change checks the device again under the same lock. So whatever a removed device was doing has either happened completely before, or is refused. Then its streams are closed, also one that opens at the same moment.
 - **A removed device cannot come back** with a code that it created before. Devices that were added earlier stay; the user checks the list.
 - **A call goes on** if its device is removed. That device gets no link to the meeting any more. The user can hang up with another device; otherwise the call ends at its deadline.
 - **The link `/#code=…`** only fills in the code. It is used when the person presses "Sign in". The part after `#` is not sent to servers.
 - **The last contact** is written at most once an hour for each device, so it can be a little older than the truth. An open stream counts as contact.
-- After the last device has signed out, only the operator can let the user back in.
 
 **Unused devices** stay until somebody removes them. An operator can set a
 number of days (`Nexus:Devices:RemoveAfterUnusedDays`). Then devices without
@@ -98,13 +99,16 @@ contact for so long are signed out, but never one with an open stream, and
 none in the first 24 hours after a start: otherwise a long outage or an old
 backup would sign out everybody.
 
-### Personal directory
+### Personal directory and settings
 
-Each user keeps a list of people to find them again quickly. `GET
-/api/v1/directory` returns it by name, `PUT` and `DELETE
-/api/v1/directory/{userId}` change it. Nobody else can see it, and being in it
-gives no rights: everybody can search for everybody. Somebody who was disabled
-stays in the list with `canCall: false`; somebody who was deleted disappears.
+Each user keeps a list of people to find them again quickly. Nobody else can
+see it, and being in it gives no rights: everybody can search for everybody.
+Somebody who was disabled stays in the list with `canCall: false`; somebody who
+was deleted disappears.
+
+Settings are pairs of a key and a text. The server stores them without knowing
+what they mean, so a client can add its own ones
+([rules](client-api.md#settings-of-a-user)).
 
 ### Administration
 
@@ -184,9 +188,10 @@ stateDiagram-v2
 ```
 
 The recipient can also decline until the call is accepted (`declined`). The
-caller can cancel until it is `ready`; hanging up before that has the same
+caller can cancel until it is `ready`; hanging up while the meeting is prepared has the same
 effect (`cancelled`). `busy`, `unavailable`, `missed`, `declined`, `cancelled`,
-`failed` and `ended` are final.
+`failed` and `ended` are final. What clients make of it, with all requests:
+[Client API](client-api.md#states-of-a-call).
 
 - **One call per user.** The table `active_calls` has the user as its key, so the database prevents a second one. Whoever calls somebody in a call gets `busy`.
 - **Every state that is not final has a deadline.** It is applied before every look at a call and every action, so an action at the deadline or later is too late. A timer ends the calls that nobody asks about, also those that passed their deadline while the server was not running.
@@ -202,64 +207,19 @@ answer with a lower revision than it already knows. A refusal (`409`) contains
 the same data as a success, so the client can continue from there. Calls of
 other people look like calls that do not exist.
 
-| Request | Effect |
-|---|---|
-| `POST /api/v1/calls` | Start: `requestId`, `userId`, `type` (`audio` or `video`), optional `endCall` |
-| `GET /api/v1/calls/current` | Revision and present call |
-| `GET /api/v1/calls/{id}` | One call, also if it is over |
-| `POST /api/v1/calls/{id}/ringing` | This device rings |
-| `POST /api/v1/calls/{id}/accept`, `decline`, `cancel`, `hang-up` | As named |
-| `POST /api/v1/calls/{id}/join` | The link to the meeting, as `url`. Only while the call is `ready`, and only for the device that started and the one that accepted; others get `on-another-device` |
-
 ## History
 
 Calls that are over stay for 30 days (`Nexus:Calls:HistoryDays`). What is left
 of them is who, when, audio or video, and how they ended. Nexus does not know
 how long people talked, because it does not see the meeting.
 
-| Request | Effect |
-|---|---|
-| `GET /api/v1/calls` | The own calls that are over, newest first, 50 at a time. `missed=true` for missed ones only, `before={id}` for older ones. `newMissed` counts those the user has not seen |
-| `POST /api/v1/calls/seen` | The user has seen the missed calls: they are not new any more, on any device |
-| `DELETE /api/v1/calls` | Clears the own history, on all devices |
-
-- **Missed** is a call that the user did not get to answer: nobody reacted, no device was reachable, the user was in another call, or the caller gave up. A declined call is not missed. The server decides this, so all clients agree.
-- **Calling back** is an ordinary start with `otherUser.id` and the same `type`. `canCall` says whether it makes sense.
+- **The server decides what is missed,** so all clients agree ([which calls](client-api.md#history)).
 - **Each person clears only their own side.** The other one keeps the call. Once both have cleared it, or it is too old, the names are removed. What is left counts in the dashboard for 7 days and is then deleted.
-- **Nothing disappears unseen.** `seen` and clearing name the `revision` of the history that is on the screen. If something has changed since, the answer is `409` `history-changed` and nothing happens. Without `revision`, a program clears everything there is.
-- **A removed user** leaves the calls of others without a name (`otherUser` is `null`). A user in a call cannot be removed before the call is over.
+- **Nothing disappears unseen.** `seen` and clearing name the `revision` of the history that is on the screen. If something has changed since, nothing happens.
+- **A removed user** leaves the calls of others without a name. A user in a call cannot be removed before the call is over.
 
 A change to the history raises the revision of that user, so the event stream
-tells the other devices. Clients fetch the first page again when the revision
-has grown and no call is going on.
-
-## Settings of a user
-
-A user has the same settings on all devices. They are pairs of a key and a
-text. Nexus stores them without knowing what they mean, so a client can add
-its own ones without a change to the server.
-
-| Request | Effect |
-|---|---|
-| `GET /api/v1/settings` | All settings and their `version` |
-| `PATCH /api/v1/settings` | Changes the settings that are named in `settings`, all or none. `null` removes one. The others stay as they are |
-
-**Rules for clients:**
-
-1. Ignore keys that you do not know. Never remove or rewrite them: they belong to another client.
-2. Treat a value that you do not know as if the setting were missing. It may come from a newer version.
-3. A setting that only your client understands begins with its name, for example `web.` or `android.`. A setting for all clients has no such beginning and is listed here.
-4. Fetch the settings again when `settingsVersion` differs from the version you have. It is part of every answer that has a `revision`, and a change raises the revision, so the event stream tells the other devices.
-5. Store no secrets there. Every device of the user can read them.
-
-| Key | Values | Meaning |
-|---|---|---|
-| `ring.sound` | `on`, `off` | Whether incoming calls make a sound. Missing means `on`. All clients respect it |
-| `web.ringtone` | `classic`, `chime`, `soft` | Tone of the web client |
-
-A key has up to 64 characters (`A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_`, `-`) and
-begins with a letter. A value has up to 2048 characters. A user has up to 200
-settings. They are deleted with the user.
+tells the other devices.
 
 ## Meetings
 
@@ -320,11 +280,8 @@ A client learns about changes from an event stream (Server-Sent Events),
 `GET /api/v1/events`. An event only says that there is something to fetch; it
 contains no names and no state.
 
-| Event | Data | The client |
-|---|---|---|
-| `sync` | `{}` | First event of every stream. Forgets the known revision and all requests that still run, and fetches the current state |
-| `call` | `{"revision":44}` | Fetches the current state if the number is higher than the known one |
-| `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event |
+The first event of every stream is `sync`: fetch the current state. `call` has
+the new revision. `heartbeat` comes after 5 seconds without another event.
 
 ```mermaid
 sequenceDiagram
@@ -342,17 +299,7 @@ sequenceDiagram
     B->>N: ringing
 ```
 
-**Rules for clients:**
-
-1. After `sync`, accept the first current state whatever its revision is.
-2. One fetch at a time. If news arrive meanwhile, fetch once more. Repeat a fetch that has failed.
-3. Replace the shown state only with a higher revision. `call` in the answer to an action, and an answer about one call, say something about that call only.
-4. If the shown call is no longer the current one, fetch it once by its ID to see how it ended.
-5. Close a stream that was silent for 12 seconds, or that sends no `sync` within 5 seconds, and open a new one. Wait up to 1 second before the first attempt, then about 1, 2, 4, 8 and 10 seconds. Begin anew after a stream has sent `sync` and a heartbeat.
-6. Respect `Retry-After`. After `401`, stop and ask for a new sign-in.
-7. Count `secondsLeft` from the moment of sending the request.
-8. When that time is over, or the computer has slept, stop presenting the call until the server has said what is true. Without a connection nobody else tells you.
-9. Choose a random ID and send it with every attempt, `/events?stream=<id>`. A new stream then closes the earlier one with the same ID. A server may not notice for many minutes that a connection is broken; without the ID, broken streams count towards the limit.
+What a client has to do: [rules for clients](client-api.md#events).
 
 **What the server promises:** every saved change is either passed to each open
 stream of the users involved, or the stream is closed. A stream keeps only the
@@ -366,12 +313,14 @@ browsers allow only about six connections per server otherwise.
 
 The times are part of this protocol and therefore not settings.
 
-## Client API
+## Descriptions of the APIs
 
-[client-openapi-v1.json](api/client-openapi-v1.json) describes all requests,
-answers and problems as OpenAPI 3.1. It is written from the code of the
-server. A test fails if the two differ, so nobody changes the API by accident.
-Fields and problem types may be added; clients ignore what they do not know.
+[client-openapi-v1.json](api/client-openapi-v1.json) and
+[admin-openapi-v1.json](api/admin-openapi-v1.json) describe all requests,
+answers and problems as OpenAPI 3.1. They are written from the code of the
+server. Tests fail if a description differs from the code, or if a request or a
+problem is missing in the guides to the [Client API](client-api.md) and the
+[Admin API](admin-api.md). So nobody changes an API by accident.
 
 ## Web client
 
@@ -491,13 +440,18 @@ effects outside the database.
 A client may repeat any request whose result it does not know: starting a call
 carries a request ID, and an action that was done already is not done twice.
 
-## Health
+## Container
 
-| Address | Meaning |
-|---|---|
-| `/health/live` | The process answers |
-| `/health/ready` | The database answers, and this server owns it. Checked every 5 seconds |
-| `/version` | Product, version and commit |
+One image contains the server and both web applications. They are files in
+`wwwroot/client` and `wwwroot/admin`, and each is handed out only at its own
+entrance.
+
+- **The proxy ends HTTPS.** Nexus never asks whether a request came with HTTPS: its addresses are settings. From a proxy it takes only the address of the caller, and only if the proxy is in a named network.
+- **Headers** are the same for every answer, also errors: own files only (`Content-Security-Policy`), no camera and microphone, no frames, no referrer. Nothing may be stored except the files of the web applications, whose names change with their content.
+- **No rights:** not root, no capabilities, a read-only file system. The socket for the commands is in memory.
+- **The health probe** is the server's own program with `--probe`, so the image needs no other tools.
+
+Health addresses, exit codes and metrics: [Operations](operations.md#is-it-running).
 
 ## Logs, traces and metrics
 
@@ -515,17 +469,3 @@ The server exports them with OpenTelemetry if a receiver is configured.
   of the call and the outcome. The requests of a call have the same ID, which
   is how you find what belongs together. Nexus sends Meety no trace IDs.
 - A receiver that is away does not delay requests.
-
-Besides the metrics of ASP.NET Core, .NET and Npgsql there are these. Labels
-have few values and never contain names or IDs:
-
-| Metric | Labels | Meaning |
-|---|---|---|
-| `nexus.calls.ended` | `type`, `outcome` | Calls that are over |
-| `nexus.calls.time_to_ringing` | | From the start of a call until the first device rings |
-| `nexus.meetings.request.duration` | `outcome` | How long Meety took |
-| `nexus.streams.open` | | Open event streams |
-| `nexus.streams.closed` | `reason` | Streams that were closed |
-| `nexus.sign_ins` | `who`, `outcome` | Attempts of devices and administrators |
-| `nexus.admin.actions` | `action` | What administrators do |
-| `nexus.database.lock_wait` | | How long changes wait for each other |

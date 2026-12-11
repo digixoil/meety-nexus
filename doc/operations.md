@@ -1,0 +1,288 @@
+# Operations
+
+Everything after the [installation](deployment.md). All commands run in the
+folder of the installation, `deploy/compose`.
+
+- [What to do regularly](#what-to-do-regularly)
+- [Commands](#commands)
+- [Back up](#back-up)
+- [Restore](#restore)
+- [After an incident](#after-an-incident)
+- [Is it running?](#is-it-running)
+- [Logs, traces and metrics](#logs-traces-and-metrics)
+- [Exit codes](#exit-codes)
+- [Change the password of the database](#change-the-password-of-the-database)
+- [A newer PostgreSQL](#a-newer-postgresql)
+- [Remove Nexus](#remove-nexus)
+
+## What to do regularly
+
+| When | What |
+|---|---|
+| Every night | [Back up](#back-up), by itself, with a copy on another machine |
+| After every change | `./verify.sh` |
+| Every month | Look for a new version, and [update](deployment.md#update) |
+| Twice a year | [Restore](#restore) a backup on another machine, to see that it works |
+| When somebody leaves | Disable or delete the user |
+
+## Commands
+
+`./nexus` runs a command in the container of the server:
+
+```console
+$ ./nexus status
+Nexus     0.1.0 (d3b54d1bb9), since 2026-12-11 06:36 UTC, ready
+Database  PostgreSQL 18.7, 8 MB, 3 of 100 connections
+Accounts  2 users, 0 disabled, 2 devices, 1 connected
+Calls     0 now, 2 in the last 24 hours
+Meety     answers, version 0.3.1, integration API on
+```
+
+**Users**
+
+| Command | Effect |
+|---|---|
+| `user create <login name> [--name <display name>]` | Creates a user |
+| `user list [<part of a name>]` | Users with their devices |
+| `user edit <login name> [--login <new>] [--name <new>]` | Renames a user |
+| `user disable <login name>` | Signs out all devices, withdraws the code and ends the present call. Nobody finds the user any more |
+| `user enable <login name>` | The user exists again, without devices. Create a code next |
+| `user delete <login name> --yes` | Removes the user and everything that belongs to them. Without `--yes` it only says what it would do |
+| `code create <login name>` | Shows a new one-time code. Earlier codes of this user stop working |
+| `code withdraw <login name>` | The unused code stops working |
+| `device list <login name>` | Devices with their IDs and last contact |
+| `device remove <login name> <device ID>` or `--all` | Signs out one device or all, and withdraws the unused code |
+
+**Administrators**
+
+| Command | Effect |
+|---|---|
+| `admin create <name>` | Creates an administrator and shows a link to set the password. It is valid for 30 minutes |
+| `admin list` | Administrators |
+| `admin reset <name>` | Ends the sessions and the password, and shows a new link |
+| `admin remove <name>` | Removes an administrator |
+
+**The installation**
+
+| Command | Effect |
+|---|---|
+| `status` | State of the server, the database, calls and Meety |
+| `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and ends all calls |
+| `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
+| `keys renew --yes` | New encryption keys. Ends the present calls |
+| `help` | This list |
+
+They ask the running server, so the same rules and records apply as in Nexus
+Admin. They end with 0, or with 1 and a message. Anybody who may use Docker on the server
+may use them.
+
+One more command works only while no server is running, and is needed only with
+[separate accounts](deployment.md#an-account-that-cannot-change-tables) for the database: `migrate` updates the
+tables and stops.
+
+## Back up
+
+Two things belong to a backup: **the database and `.env`**. Without the
+passwords and keys in `.env` you can restore, but have to repair it by hand.
+
+```bash
+./backup.sh
+```
+
+It saves both to `backups/` while Nexus goes on, and keeps the last 14. For
+every night, in `crontab -e`:
+
+```
+20 3 * * * /opt/meety-nexus/deploy/compose/backup.sh >>/var/log/nexus-backup.log 2>&1
+```
+
+- **Copy the folder to another machine.** A backup on the same disk does not
+  survive the disk.
+- **Keep it safe.** It contains everybody's names, who called whom, and
+  secrets. It does not contain codes and tokens, only hashes of them.
+- Delete old copies: data that a user has deleted stay in them.
+- With a PostgreSQL of your own, use its tools.
+
+Meety needs no backup. If you lose its volume, people type their names again.
+
+## Restore
+
+```mermaid
+flowchart TD
+    A["1. Read the backup into a new database<br>Nexus still runs"] --> B{"Without an error?"}
+    B -- no --> C[Take an older backup] --> A
+    B -- yes --> D["2. Stop Nexus, exchange the names<br>of the two databases"]
+    D --> E["3. Start Nexus"]
+    E --> F["4. cleanup, verify.sh"]
+    F --> G["5. Lock out again what was<br>locked out after the backup"]
+    G --> H["6. Delete the old database, some days later"]
+```
+
+```bash
+file=backups/2026-12-11-0320.dump
+
+# 1. Into a new database
+docker compose exec -T database createdb -U nexus nexus_restored
+docker compose exec -T database pg_restore -U nexus -d nexus_restored --exit-on-error < "$file"
+
+# 2. Exchange them
+docker compose stop nexus
+docker compose exec -T database psql -U nexus -d postgres \
+  -c 'ALTER DATABASE nexus RENAME TO nexus_before_restore' \
+  -c 'ALTER DATABASE nexus_restored RENAME TO nexus'
+
+# 3. and 4.
+docker compose up -d --wait
+./nexus cleanup --yes
+./verify.sh
+
+# 6. When everything is right
+docker compose exec -T database dropdb -U nexus nexus_before_restore
+```
+
+**On a new server:** copy the folder with its `.env`, start only the database
+with `docker compose up -d --wait database`, and begin with step 1. The empty
+database `nexus` that is there becomes `nexus_before_restore`.
+
+**What is different afterwards:** everything is as it was at the time of the backup.
+
+| | |
+|---|---|
+| Devices that signed in since | Are unknown. Their users need a new code |
+| Devices and users that were removed since | **Are back. Remove them again** |
+| Everybody else | Stays signed in and notices nothing |
+| Calls, codes and sessions of that time | `cleanup` removes them |
+
+`cleanup` keeps what somebody has used since the start, so you can run it at
+any time.
+
+Was the backup made with an older version? Nexus updates the tables at the start.
+A backup of a newer version needs that version.
+
+## After an incident
+
+```mermaid
+flowchart TD
+    Q{What has happened?}
+    Q -- "One device was lost<br>or stolen" --> A["Sign out that device:<br>device remove, or Nexus Admin"]
+    Q -- "Somebody's account<br>is used by others" --> B["device remove … --all,<br>then a new code in person"]
+    Q -- "An administrator's password<br>is known to others" --> C["admin reset …,<br>then read the audit records"]
+    Q -- "A backup, .env or the<br>whole server was copied" --> D["All steps below"]
+```
+
+If somebody may have had a copy of **the server, the database or `.env`**:
+
+1. **Close the hole** first. Otherwise the new secrets are stolen, too.
+2. **Sign out everybody.** A copy of the database does not contain tokens, only
+   hashes; a copy of the running server's memory may.
+
+   ```bash
+   ./nexus revoke-all --yes
+   ./nexus keys renew --yes        # the old keys could read links to present meetings
+   ```
+
+3. **Administrators:** `./nexus admin list`, remove names that you do not know,
+   and `./nexus admin reset <name>` for the others.
+4. **Change the secrets in `.env`:** [the password of the
+   database](#change-the-password-of-the-database), and the key of Meety's
+   integration API, in Meety and here. If LiveKit belongs to this
+   installation, also `MEETY_LIVEKIT_API_SECRET`. Then
+   `docker compose up -d --wait` and `./verify.sh`.
+5. **Read the audit records** for actions that nobody of you has done. Somebody with access to the
+   server could have changed them, too.
+6. **Create new codes,** and give them to the users in person or by phone.
+7. Think about whom you have to inform: names, and who called whom, are personal data.
+
+## Is it running?
+
+| Address | Meaning |
+|---|---|
+| `/health/live` | The process answers |
+| `/health/ready` | It can work: the database answers, and this server owns it. Checked every 5 seconds |
+| `/version` | Product, version and commit |
+
+They need no sign-in. Use `https://<your address>/health/ready` for monitoring.
+Docker asks it, too, and shows `healthy` in `docker compose ps`.
+
+A sleeping Meety does not make Nexus unready, because people can still sign in. Look
+at [Nexus Admin](admin-guide.md#overview) or `./nexus status` for it.
+
+## Logs, traces and metrics
+
+```bash
+docker compose logs -f nexus
+```
+
+The log has one JSON object in each line. Docker keeps the last 30 MB. Everything that
+an administrator does, and every end of a call, has a line, with IDs and without names.
+
+The server can also send logs, traces and metrics with
+[OpenTelemetry](https://opentelemetry.io/), for example to Grafana or Aspire:
+
+```bash
+NEXUS_OTLP_ENDPOINT=http://collector:4317
+```
+
+The receiver must be reachable from the container. If it is away, requests do not become slower.
+
+**What never leaves the server this way:** paths with IDs, search texts, names of
+browsers, addresses of callers, names of people, codes, tokens and links to meetings. An ID of a
+call is in the traces, so that you can find everything that belongs together.
+
+Besides the metrics of ASP.NET Core, .NET and Npgsql there are these:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `nexus.calls.ended` | `type`, `outcome` | Calls that are over |
+| `nexus.calls.time_to_ringing` | | From the start of a call until the first device rings |
+| `nexus.meetings.request.duration` | `outcome` | How long Meety took |
+| `nexus.streams.open` | | Open event streams |
+| `nexus.streams.closed` | `reason` | Streams that were closed |
+| `nexus.sign_ins` | `who`, `outcome` | Attempts of devices and administrators |
+| `nexus.admin.actions` | `action` | What administrators do |
+| `nexus.database.lock_wait` | | How long changes wait for each other |
+
+Worth a warning: `/health/ready` fails for more than a minute; many
+`nexus.calls.ended` with the outcome `failed` or `unavailable`; many refused
+`nexus.sign_ins`.
+
+## Exit codes
+
+| Code | Meaning | What to do |
+|---|---|---|
+| 0 | Stopped normally | |
+| 1 | Unexpected error | The log has the details. Please report it |
+| 2 | A setting is missing or wrong | The log names it |
+| 3 | The database could not be reached or used at the start | Does it run? Address, password, certificate? Docker starts Nexus again by itself |
+| 4 | Another server uses the same database | Stop one. Nexus can have only one server for each database |
+| 5 | The tables do not fit this version | They are newer: use the newer version, or the backup. Or they are older, and `NEXUS_MIGRATE_AT_START` is `false` |
+
+## Change the password of the database
+
+PostgreSQL keeps the password in the database, so changing only `.env` is not
+enough:
+
+```bash
+new="$(openssl rand -hex 32)"
+docker compose exec -T database psql -U nexus -d nexus -c "ALTER ROLE nexus PASSWORD '$new'"
+sed -i "s/^NEXUS_DATABASE_PASSWORD=.*/NEXUS_DATABASE_PASSWORD=$new/" .env
+docker compose up -d --wait
+```
+
+## A newer PostgreSQL
+
+Corrections (18.7 to 18.8) need only a new `NEXUS_POSTGRES_IMAGE`; back up first.
+
+Nexus is made for PostgreSQL 18. Wait with the next main version until the
+[changelog](../CHANGELOG.md) names it. It cannot read the files of the old
+one: the new server starts empty, and you [restore](#restore) a backup into it.
+
+## Remove Nexus
+
+```bash
+docker compose down             # keeps the data
+docker compose down -v          # deletes all users, calls and records
+```
+
+Delete `.env` and the backups as well. Meety goes on if it is not part of this
+installation. Remove the key of Nexus from its `MEETY_INTEGRATION_API_KEY`.

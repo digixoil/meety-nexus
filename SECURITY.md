@@ -1,7 +1,9 @@
 # Security Policy
 
-There is no release yet. Once there is one, fixes go into the latest release
-and `main`.
+Fixes go into the latest release and `main`.
+
+What Nexus protects, and what you have to do yourself:
+[Security and privacy](doc/security.md).
 
 ## Reporting a vulnerability
 
