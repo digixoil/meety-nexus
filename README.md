@@ -7,6 +7,14 @@
 
 # Meety Nexus
 
+[![Docker Hub](https://img.shields.io/docker/v/russlank/meety-nexus?sort=semver&style=flat-square&logo=docker&label=Docker%20Hub&color=0d9488)](https://hub.docker.com/r/russlank/meety-nexus/tags)
+[![GitHub Release](https://img.shields.io/github/v/release/russlank/meety-nexus?sort=semver&style=flat-square&logo=github&label=GitHub%20release&color=0d9488)](https://github.com/russlank/meety-nexus/releases/latest)
+[![Docker Pulls](https://img.shields.io/docker/pulls/russlank/meety-nexus?style=flat-square&logo=docker&label=Pulls&color=2496ED)](https://hub.docker.com/r/russlank/meety-nexus)
+[![License](https://img.shields.io/github/license/russlank/meety-nexus?style=flat-square&color=0d9488)](LICENSE)
+[![GitHub Stars](https://img.shields.io/github/stars/russlank/meety-nexus?style=flat-square&logo=github&color=0d9488)](https://github.com/russlank/meety-nexus/stargazers)
+[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=flat-square&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/russlank)
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-%23FFDD00.svg?style=flat-square&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/russlank)
+
 **Call people on your own server.** Meety Nexus adds accounts, ringing and
 accepting to [Meety](https://github.com/russlank/meety), the self-hosted video
 meetings: press a name, it rings on the other side, and after accepting, both
@@ -66,7 +74,7 @@ docker compose up -d --wait
 ```
 
 Open the two links in two different browsers, and call. For a server:
-[Deployment](doc/deployment.md).
+[Deployment](doc/deployment.md), with Docker Compose or [on Kubernetes](deploy/kubernetes/README.md).
 
 ## Documentation
 
@@ -88,6 +96,7 @@ Open the two links in two different browsers, and call. For a server:
 | [src/Meety.Nexus.Web](src/Meety.Nexus.Web) | Client in the browser: React and Vite |
 | [src/Meety.Nexus.Admin](src/Meety.Nexus.Admin) | Nexus Admin: React and Vite |
 | [deploy/compose](deploy/compose) | Installation with Docker Compose |
+| [deploy/kubernetes](deploy/kubernetes) | Example for Kubernetes |
 | [ci](ci) | Quality gates and checks, the same locally and in CI |
 
 ## License
