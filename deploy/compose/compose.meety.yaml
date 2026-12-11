@@ -7,7 +7,7 @@ services:
       Nexus__Meety__ApiUrl: http://${COMPOSE_PROJECT_NAME:-meety-nexus}-meety:8080
 
   meety:
-    image: ${MEETY_IMAGE:-docker.io/russlank/meety:0.3.1}
+    image: ${MEETY_IMAGE:-docker.io/russlank/meety:0.3.2}
     restart: unless-stopped
     depends_on: [livekit]
     environment:

@@ -13,7 +13,7 @@ namespace Meety.Nexus.IntegrationTests;
 public sealed class MeetyServer : IAsyncLifetime
 {
     /// <summary>Keep both equal to the CI services and the development stack.</summary>
-    public const string MeetyImage = "russlank/meety:0.3.1";
+    public const string MeetyImage = "russlank/meety:0.3.2";
     public const string LiveKitImage = "livekit/livekit-server:v1.13.11";
 
     // The same values as in CI. They are of use only for these tests.

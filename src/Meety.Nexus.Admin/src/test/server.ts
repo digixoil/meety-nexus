@@ -48,7 +48,7 @@ export const status: Status = {
   meety: {
     reachable: true,
     integrationApi: true,
-    version: '0.3.1',
+    version: '0.3.2',
     checkedAt: '2026-12-11T09:00:00Z',
     lastRequest: null,
   },

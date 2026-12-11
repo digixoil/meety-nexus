@@ -49,7 +49,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Equal("""[{"outcome":"declined","count":1}]""", calls.GetProperty("lastDay").GetRawText());
 
         JsonElement meety = status.GetProperty("meety");
-        Assert.Equal((true, true, "0.3.1", "created"), (
+        Assert.Equal((true, true, "0.3.2", "created"), (
             meety.GetProperty("reachable").GetBoolean(), meety.GetProperty("integrationApi").GetBoolean(), Text(meety, "version"), Text(meety.GetProperty("lastRequest"), "result")));
         Assert.DoesNotContain(call.ToString(), status.GetRawText(), StringComparison.Ordinal);
 
@@ -308,7 +308,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
 
     private void AnswerAsMeety() => _meety.Answer = context => (context.Request.Method, context.Request.Path.Value) switch
     {
-        ("GET", "/system/component-identity") => context.Response.WriteAsJsonAsync(new { name = "Meety", version = "0.3.1" }, Cancelled),
+        ("GET", "/system/component-identity") => context.Response.WriteAsJsonAsync(new { name = "Meety", version = "0.3.2" }, Cancelled),
         ("GET", "/integration/openapi/v1.json") => context.Response.WriteAsJsonAsync(new { openapi = "3.1.1" }, Cancelled),
         ("GET", _) => FakeMeety.Problem(StatusCodes.Status404NotFound, null)(context),
         _ => _meety.CreateAsync(context),

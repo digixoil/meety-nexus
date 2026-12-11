@@ -53,7 +53,7 @@ change a Meety that runs already.
 |---|---|---|
 | Try it, or write a client | [`local`](#on-this-computer) | Docker |
 | A server that has nothing yet | [`complete`](#a-server-that-has-nothing-yet) | A server with a public address, four names in the DNS |
-| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.3.1 or newer, one name in the DNS |
+| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.3.2 or newer, one name in the DNS |
 
 For all of them: Docker Engine 25 or newer with Compose v2, and for the check
 `curl` and `python3`. One processor core and 1 GB of memory are enough for

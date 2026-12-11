@@ -42,10 +42,13 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         JsonElement options = description.GetProperty("components").GetProperty("schemas").GetProperty(request.Split('/')[^1]).GetProperty("properties");
         Assert.All((string[])["camera", "microphone", "joinDirectly"], option => Assert.True(options.TryGetProperty(option, out _), option));
 
-        // This Meety is never busy here, so only the description can say it.
-        Assert.Contains(
-            "urn:meety:server-busy",
-            create.GetProperty("responses").GetProperty("503").GetProperty("headers").GetProperty("Retry-After").GetRawText(), StringComparison.Ordinal);
+        // This Meety is never busy and always has its LiveKit, so only the description can say these.
+        JsonElement unavailable = create.GetProperty("responses").GetProperty("503");
+        Assert.True(unavailable.GetProperty("headers").TryGetProperty("Retry-After", out _));
+        string meaning = unavailable.GetProperty("description").GetString()!;
+        Assert.All(
+            (string[])["urn:meety:server-busy", "urn:meety:capacity-reached", "urn:meety:media-unavailable"],
+            type => Assert.Contains(type, meaning, StringComparison.Ordinal));
     }
 
     /// <summary>The dashboard asks without the key, so it cannot use up the attempts that Meety allows.</summary>

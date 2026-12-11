@@ -47,6 +47,8 @@ All notable changes are recorded here. The format follows
 - Personal directory: mark people to find them again and call them.
 - Calls between two users: start, ring, accept, decline, cancel and hang up, with
   time limits.
+- Needs Meety 0.3.2 or newer: from this version on Meety promises that its
+  integration API stays compatible.
 - A meeting from Meety for every accepted call. The two devices get its link,
   which is checked and stored encrypted.
 - Event stream that tells clients when a call has changed. The web client

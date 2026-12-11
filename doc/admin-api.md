@@ -170,7 +170,7 @@ A user looks like this:
   "accounts": { "users": 2, "disabledUsers": 1, "devices": 2, "connectedDevices": 2 },
   "calls": { "current": [], "currentCount": 0,
     "lastDay": [{ "outcome": "ended", "count": 1 }], "lastWeek": [{ "outcome": "ended", "count": 1 }] },
-  "meety": { "reachable": true, "integrationApi": true, "version": "0.3.1",
+  "meety": { "reachable": true, "integrationApi": true, "version": "0.3.2",
     "checkedAt": "2026-12-11T06:37:26.034+00:00",
     "lastRequest": { "at": "2026-12-11T06:36:58.412+00:00", "result": "created" } }
 }

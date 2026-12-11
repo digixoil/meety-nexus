@@ -18,7 +18,7 @@
 
 ## The image
 
-It contains the server (ASP.NET Core 10) and its two web applications. It needs a PostgreSQL 18 and a Meety 0.3.1 or newer with its integration API. It runs without root and with a read-only file system.
+It contains the server (ASP.NET Core 10) and its two web applications. It needs a PostgreSQL 18 and a Meety 0.3.2 or newer with its integration API. It runs without root and with a read-only file system.
 
 ```sh
 docker pull russlank/meety-nexus:0.1.0

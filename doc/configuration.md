@@ -95,7 +95,7 @@ and can be added in a file of your own.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MEETY_IMAGE` | `docker.io/russlank/meety:0.3.1` | Image of Meety |
+| `MEETY_IMAGE` | `docker.io/russlank/meety:0.3.2` | Image of Meety |
 | `MEETY_MEET_HOST` | `meet.localhost` | Name of Meety, for Traefik |
 | `MEETY_CREATION_CODE` 🔑 | Empty: everybody may | Code for starting a meeting on Meety's own page |
 | `MEETY_APP_BIND`, `MEETY_APP_PORT` | `127.0.0.1`, `8080` | Where this machine listens for Meety |

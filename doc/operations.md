@@ -35,7 +35,7 @@ Nexus     0.1.0 (d3b54d1bb9), since 2026-12-11 06:36 UTC, ready
 Database  PostgreSQL 18.7, 8 MB, 3 of 100 connections
 Accounts  2 users, 0 disabled, 2 devices, 1 connected
 Calls     0 now, 2 in the last 24 hours
-Meety     answers, version 0.3.1, integration API on
+Meety     answers, version 0.3.2, integration API on
 ```
 
 **Users**
