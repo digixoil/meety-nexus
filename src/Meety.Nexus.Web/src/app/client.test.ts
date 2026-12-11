@@ -1,6 +1,6 @@
 import { Api } from '../protocol';
 import { call, FakeServer, page, past, settle } from '../test/fakeServer';
-import { FakeBrowser, fakePlatform, FakeSound } from '../test/platform';
+import { FakeBrowser, FakeNotifications, fakePlatform, FakeSound } from '../test/platform';
 import { Client } from './client';
 import { noHistory } from './history';
 
@@ -17,6 +17,7 @@ let online: () => void;
 let wake: () => void;
 let pages: string[];
 let sound: FakeSound;
+let notifications: FakeNotifications;
 let browser: FakeBrowser;
 
 const open = (becomesMeeting: boolean) => {
@@ -25,6 +26,7 @@ const open = (becomesMeeting: boolean) => {
   listeners = new Set();
   pages = [];
   sound = new FakeSound();
+  notifications = new FakeNotifications();
   browser = new FakeBrowser();
   const platform = fakePlatform(
     {
@@ -48,6 +50,7 @@ const open = (becomesMeeting: boolean) => {
       },
       enter: (address) => pages.push(address),
       leave: () => pages.push('left'),
+      notifications,
     },
     sound,
     browser,
@@ -94,6 +97,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     devices: null,
     ringing: { sound: true, tone: 'classic' },
     silenced: null,
+    notifications: 'default',
     soundBlocked: false,
   });
 });
@@ -146,6 +150,7 @@ test('a device that was removed forgets everything', async () => {
     devices: null,
     ringing: null,
     silenced: null,
+    notifications: 'default',
     soundBlocked: false,
   });
 });
@@ -559,6 +564,22 @@ describe('ringing', () => {
     await settle();
     expect(sound.playing).toEqual(['classic']);
     expect(server.requests.map(({ path }) => path)).toEqual(['/calls/1/ringing']);
+  });
+
+  test('a hidden page without sound reports as soon as the system shows the call', async () => {
+    visible = false;
+    sound.ready = false;
+    await connect(call('1', 'connecting', 1));
+    client.present('1');
+    await settle();
+    expect(server.requests).toHaveLength(0);
+    await client.allowNotifications();
+    await settle();
+    expect(client.getState().notifications).toBe('granted');
+    expect(notifications.shown).toHaveLength(1);
+    expect(server.requests.map(({ path }) => path)).toEqual(['/calls/1/ringing']);
+    void client.act('1', 'decline').catch(() => undefined);
+    expect(notifications.shown).toEqual([]);
   });
 
   test('answering and muting end the sound at once, in all pages of the browser', async () => {

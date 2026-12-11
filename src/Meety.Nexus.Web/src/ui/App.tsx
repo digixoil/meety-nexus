@@ -22,6 +22,7 @@ export function App({ client }: { client: Client }) {
     ringing,
     silenced,
     soundBlocked,
+    notifications,
   } = useSyncExternalStore(client.subscribe, client.getState);
   useEffect(() => client.start(), [client]);
 
@@ -79,7 +80,12 @@ export function App({ client }: { client: Client }) {
               <People client={client} contacts={contacts} connected={connected} />
               <History client={client} history={history} connected={connected} />
               {ringing && (
-                <RingingSettings client={client} ringing={ringing} connected={connected} />
+                <RingingSettings
+                  client={client}
+                  ringing={ringing}
+                  notifications={notifications}
+                  connected={connected}
+                />
               )}
               <Devices client={client} devices={devices} connected={connected} />
             </>

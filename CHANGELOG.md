@@ -19,6 +19,8 @@ All notable changes are recorded here. The format follows
   operator.
 - Ringing sound for both sides. The called person can mute a call, turn the sound
   off for all devices, and choose a tone.
+- Notifications of the system for incoming calls, if the user allows them. Several
+  tabs of a browser ring once and show one notification.
 - Settings of a user in the Client API, as pairs of key and value. Every client
   can add its own ones.
 - Description of the Client API for other programs.

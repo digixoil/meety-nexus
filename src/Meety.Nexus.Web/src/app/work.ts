@@ -51,3 +51,22 @@ export const untilVisible = (
     const forget = platform.onVisible(done);
     signal.addEventListener('abort', done);
   });
+
+/** Resolves when `done` says so after a change, or when `signal` ends the waiting. */
+export const until = (
+  signal: AbortSignal,
+  done: () => boolean,
+  onChange: (listener: () => void) => () => void = () => () => undefined,
+) =>
+  new Promise<void>((resolve) => {
+    const check = () => {
+      if (done() || signal.aborted) {
+        forget();
+        signal.removeEventListener('abort', check);
+        resolve();
+      }
+    };
+    const forget = onChange(check);
+    signal.addEventListener('abort', check);
+    check();
+  });

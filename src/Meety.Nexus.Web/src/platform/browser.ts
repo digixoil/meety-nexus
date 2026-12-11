@@ -1,4 +1,5 @@
 import type { Platform } from '../app';
+import { BrowserNotifications } from './notifications';
 import { BrowserSound } from './sound';
 
 /** Marks the page that waits for a meeting. */
@@ -69,6 +70,7 @@ export const browser: Platform = {
     location.replace('/'); // For a page that the browser does not let close itself.
   },
   sound: new BrowserSound(),
+  notifications: new BrowserNotifications(),
   alone: async (name, signal, work) => {
     // Missing without HTTPS. Then every page rings, which is better than none.
     if (!('locks' in navigator)) {

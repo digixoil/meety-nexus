@@ -1,4 +1,4 @@
-import type { Platform, RingTone, Sound } from '../app';
+import type { Notifications, Platform, RingTone, ShownCall, Sound } from '../app';
 
 /** Sound in memory: what is playing now, and what was played once. */
 export class FakeSound implements Sound {
@@ -30,14 +30,40 @@ export class FakeSound implements Sound {
   }
 }
 
+/** Notifications in memory: the names of the people that they show, with `!` if they make a sound. */
+export class FakeNotifications implements Notifications {
+  permission: Notifications['permission'] = 'default';
+  shown: string[] = [];
+  readonly #listeners = new Set<() => void>();
+
+  onChange(listener: () => void) {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  ask() {
+    this.permission = 'granted';
+    this.#listeners.forEach((listener) => listener());
+    return Promise.resolve();
+  }
+
+  show({ name, silent }: ShownCall, signal: AbortSignal) {
+    const text = silent ? name : `${name}!`;
+    this.shown.push(text);
+    signal.addEventListener('abort', () => this.shown.splice(this.shown.indexOf(text), 1));
+    return Promise.resolve(true);
+  }
+}
+
 /** Pages of one browser. Give several platforms the same one. */
 export class FakeBrowser {
   readonly silence = new Set<(call: string) => void>();
-  #last = Promise.resolve();
+  readonly #last = new Map<string, Promise<void>>();
 
-  alone(signal: AbortSignal, work: () => Promise<void>) {
-    const turn = this.#last.then(() => (signal.aborted ? undefined : work()));
-    this.#last = turn;
+  alone(name: string, signal: AbortSignal, work: () => Promise<void>) {
+    const last = this.#last.get(name) ?? Promise.resolve();
+    const turn = last.then(() => (signal.aborted ? undefined : work()));
+    this.#last.set(name, turn);
     return turn;
   }
 }
@@ -60,7 +86,8 @@ export const fakePlatform = (
   enter: () => undefined,
   leave: () => undefined,
   sound,
-  alone: (_, signal, work) => browser.alone(signal, work),
+  notifications: new FakeNotifications(),
+  alone: (name, signal, work) => browser.alone(name, signal, work),
   shareSilence: (call) => browser.silence.forEach((listener) => listener(call)),
   onSilence: (listener) => {
     browser.silence.add(listener);

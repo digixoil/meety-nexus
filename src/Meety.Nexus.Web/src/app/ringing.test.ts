@@ -1,6 +1,8 @@
 import { Api, type Call, type SettingsAnswer } from '../protocol';
 import { call, FakeServer, settle } from '../test/fakeServer';
-import { FakeBrowser, fakePlatform, FakeSound } from '../test/platform';
+import { FakeBrowser, FakeNotifications, fakePlatform, FakeSound } from '../test/platform';
+import { Noticed } from './noticed';
+import { Notifier } from './notifier';
 import type { Platform } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
@@ -8,16 +10,18 @@ import { Settings, type Ringing } from './settings';
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
+const on: Ringing = { sound: true, tone: 'chime' };
+const at = (state: Call['state'], role: Call['role'] = 'recipient', left = 20_000): Call => {
+  const { id, version, type, otherUser } = call('1', state, 1);
+  const rest = { onThisDevice: false, failure: null, endsAt: performance.now() + left };
+  return { id, version, type, otherUser, state, role, ...rest };
+};
+
 describe('the ringer', () => {
-  const on: Ringing = { sound: true, tone: 'chime' };
-  const at = (state: Call['state'], role: Call['role'] = 'recipient', left = 20_000): Call => {
-    const { id, version, type, otherUser } = call('1', state, 1);
-    const rest = { onThisDevice: false, failure: null, endsAt: performance.now() + left };
-    return { id, version, type, otherUser, state, role, ...rest };
-  };
   const page = (browser = new FakeBrowser(), rest: Partial<Platform> = {}) => {
     const sound = new FakeSound();
-    return { sound, ringer: new Ringer(fakePlatform(rest, sound, browser)) };
+    const noticed = new Noticed();
+    return { sound, noticed, ringer: new Ringer(fakePlatform(rest, sound, browser), noticed) };
   };
 
   test.each([
@@ -87,10 +91,10 @@ describe('the ringer', () => {
   });
 
   test('says when the call can be heard, and not before', async () => {
-    const { sound, ringer } = page();
+    const { sound, noticed, ringer } = page();
     sound.ready = false;
     const heard = vi.fn();
-    void ringer.untilHeard('1', new AbortController().signal).then(heard);
+    void noticed.until('1', new AbortController().signal).then(heard);
     ringer.follow(at('connecting'), on, null);
     await settle();
     expect(heard).not.toHaveBeenCalled();
@@ -113,6 +117,74 @@ describe('the ringer', () => {
     expect(sound.once).toEqual(['soft']);
     ringer.follow(at('ringing'), on, null);
     expect(play.mock.calls[0]?.[1].aborted).toBe(true);
+  });
+});
+
+describe('the notifier', () => {
+  const page = (browser = new FakeBrowser(), rest: Partial<Platform> = {}) => {
+    const notifications = new FakeNotifications();
+    notifications.permission = 'granted';
+    const sound = new FakeSound();
+    const noticed = new Noticed();
+    const platform = fakePlatform({ notifications, ...rest }, sound, browser);
+    return { notifications, sound, noticed, notifier: new Notifier(platform, noticed) };
+  };
+  const name = at('ringing').otherUser.displayName;
+
+  test('shows an incoming call until it is answered or over, and says so', async () => {
+    const { notifications, noticed, notifier } = page();
+    const show = vi.spyOn(notifications, 'show');
+    const told = vi.fn();
+    void noticed.until('1', new AbortController().signal).then(told);
+    notifier.follow(at('connecting'), on, null);
+    await settle();
+    notifier.follow(at('ringing'), on, null);
+    await settle();
+    expect([notifications.shown, show.mock.calls.length]).toEqual([[name], 1]);
+    expect(told).toHaveBeenCalledOnce();
+    notifier.follow(at('provisioning'), on, null);
+    expect(notifications.shown).toEqual([]);
+  });
+
+  test('not for the own call, a call that the user knows of, or a page that becomes the meeting', async () => {
+    const { notifications, notifier } = page();
+    notifier.follow(at('ringing', 'caller'), on, null);
+    await settle();
+    notifier.follow(at('ringing'), on, '1');
+    await settle();
+    expect(notifications.shown).toEqual([]);
+    const meeting = page(new FakeBrowser(), { becomesMeeting: true });
+    meeting.notifier.follow(at('ringing'), on, null);
+    await settle();
+    expect(meeting.notifications.shown).toEqual([]);
+  });
+
+  test('one page shows it, and another goes on when it is closed', async () => {
+    const browser = new FakeBrowser();
+    const pages = [page(browser), page(browser)] as const;
+    pages.forEach(({ notifier }) => notifier.follow(at('ringing'), on, null));
+    await settle();
+    const shown = () => pages.map(({ notifications }) => notifications.shown.length);
+    expect(shown()).toEqual([1, 0]);
+    pages[0].notifier.stop();
+    await settle();
+    expect(shown()).toEqual([0, 1]);
+  });
+
+  test('waits for the permission, and makes a sound only where the page may not', async () => {
+    const { notifications, sound, notifier } = page();
+    notifications.permission = 'default';
+    sound.ready = false;
+    notifier.follow(at('ringing'), on, null);
+    await settle();
+    expect(notifications.shown).toEqual([]);
+    await notifications.ask();
+    await settle();
+    expect(notifications.shown).toEqual([`${name}!`]);
+    notifier.stop();
+    notifier.follow(at('ringing'), { ...on, sound: false }, null);
+    await settle();
+    expect(notifications.shown).toEqual([name]);
   });
 });
 

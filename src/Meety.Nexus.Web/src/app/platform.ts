@@ -1,3 +1,5 @@
+import type { CallType } from '../protocol';
+
 /** The tones that people can choose. The names are stored in their settings. */
 export const ringTones = ['classic', 'chime', 'soft'] as const;
 export type RingTone = (typeof ringTones)[number];
@@ -13,6 +15,26 @@ export interface Sound {
   /** Plays until `signal` ends it, or once. `waiting` is what a caller hears.
    * @returns whether it has begun. */
   play(tone: RingTone | 'waiting', signal: AbortSignal, once?: boolean): Promise<boolean>;
+}
+
+/** What the system shows beside all programs. */
+export interface Notifications {
+  /** `default` means that the person has not decided yet. */
+  readonly permission: 'impossible' | NotificationPermission;
+  /** The person has decided, here or in another page. */
+  onChange(listener: () => void): () => void;
+  /** Call this directly in a click. */
+  ask(): Promise<void>;
+  /** Shows the call until `signal` ends it. A click on it brings this page to the front.
+   * @returns whether it is shown. */
+  show(call: ShownCall, signal: AbortSignal): Promise<boolean>;
+}
+
+export interface ShownCall {
+  call: string;
+  name: string;
+  type: CallType;
+  silent: boolean;
 }
 
 /** What the client needs from the place it runs in. */
@@ -41,6 +63,7 @@ export interface Platform {
   /** Closes this page. */
   leave(): void;
   readonly sound: Sound;
+  readonly notifications: Notifications;
   /** Runs `work` while no other page of this browser runs something with the same name. Waits for
    * that until `signal` ends it. */
   alone(name: string, signal: AbortSignal, work: () => Promise<void>): Promise<void>;

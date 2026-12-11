@@ -349,6 +349,13 @@ test('choosing how calls ring', async () => {
   ).toHaveTextContent('Nexus cannot be reached. Try again.');
 });
 
+test('turning on notifications', async () => {
+  await connect();
+  await press('Turn on notifications');
+  expect(screen.getByText('Notifications are on in this browser.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Turn on notifications' })).toBeNull();
+});
+
 test('asks for a click while the browser allows no sound', async () => {
   await connect(call('1', 'ringing', 2), false, page(1, []), false);
   expect(sound.playing).toEqual([]);

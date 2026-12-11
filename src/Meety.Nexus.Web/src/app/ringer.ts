@@ -1,20 +1,21 @@
 import type { Call } from '../protocol';
+import type { Noticed } from './noticed';
 import type { Platform, RingTone } from './platform';
 import type { Ringing } from './settings';
+import { until } from './work';
 
 /** Plays the tone for the present call: for the called person until somebody answers, for the caller
  * while it rings at the other end. In one page of the browser only; if that one is closed, another
  * one goes on. */
 export class Ringer {
   readonly #platform: Platform;
+  readonly #noticed: Noticed;
   #playing: { what: string; stop: AbortController } | null = null;
   #preview = new AbortController();
-  /** The last call that was heard from this page. */
-  #heard: string | null = null;
-  readonly #listeners = new Set<() => void>();
 
-  constructor(platform: Platform) {
+  constructor(platform: Platform, noticed: Noticed) {
     this.#platform = platform;
+    this.#noticed = noticed;
   }
 
   /** @param ringing `null` until the settings are known: nobody who wants silence shall be startled.
@@ -45,22 +46,6 @@ export class Ringer {
     await this.#platform.sound.play(tone, signal, true);
   }
 
-  /** Resolves when the call is heard from this page, or when `signal` ends the waiting. */
-  untilHeard(call: string, signal: AbortSignal) {
-    return new Promise<void>((resolve) => {
-      const check = () => {
-        if (this.#heard === call || signal.aborted) {
-          this.#listeners.delete(check);
-          signal.removeEventListener('abort', check);
-          resolve();
-        }
-      };
-      this.#listeners.add(check);
-      signal.addEventListener('abort', check);
-      check();
-    });
-  }
-
   #toneFor(call: Call, ringing: Ringing | null, silenced: string | null) {
     if (call.role === 'caller') {
       return call.state === 'ringing' ? 'waiting' : null;
@@ -85,28 +70,8 @@ export class Ringer {
       if (signal.aborted || !(await sound.play(tone, signal))) {
         return;
       }
-      this.#heard = call;
-      [...this.#listeners].forEach((listener) => listener());
+      this.#noticed.tell(call);
       await until(signal, () => false);
     });
   }
 }
-
-/** Resolves when `done` says so after a change, or when `signal` ends the waiting. */
-const until = (
-  signal: AbortSignal,
-  done: () => boolean,
-  onChange: (listener: () => void) => () => void = () => () => undefined,
-) =>
-  new Promise<void>((resolve) => {
-    const check = () => {
-      if (done() || signal.aborted) {
-        forget();
-        signal.removeEventListener('abort', check);
-        resolve();
-      }
-    };
-    const forget = onChange(check);
-    signal.addEventListener('abort', check);
-    check();
-  });

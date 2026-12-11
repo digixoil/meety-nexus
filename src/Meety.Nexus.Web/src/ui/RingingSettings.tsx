@@ -1,14 +1,16 @@
-import { ringTones, type Client, type Ringing, type RingTone } from '../app';
+import { ringTones, type Client, type Notifications, type Ringing, type RingTone } from '../app';
 import { toneNames } from './texts';
 import { useAction } from './useAction';
 
 export function RingingSettings({
   client,
   ringing,
+  notifications,
   connected,
 }: {
   client: Client;
   ringing: Ringing;
+  notifications: Notifications['permission'];
   connected: boolean;
 }) {
   const { problem, run } = useAction();
@@ -48,6 +50,14 @@ export function RingingSettings({
           Play
         </button>
       </div>
+      {notifications === 'default' && (
+        <p>
+          <button onClick={() => void client.allowNotifications()}>Turn on notifications</button>{' '}
+          <small>To see calls while you use another program.</small>
+        </p>
+      )}
+      {notifications === 'granted' && <p>Notifications are on in this browser.</p>}
+      {notifications === 'denied' && <p>This browser blocks notifications from Nexus.</p>}
       <p className="problem" role="alert">
         {problem}
       </p>

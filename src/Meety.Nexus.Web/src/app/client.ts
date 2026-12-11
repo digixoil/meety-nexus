@@ -12,7 +12,9 @@ import {
   type Person,
 } from '../protocol';
 import { History, noHistory, type HistoryState } from './history';
-import type { Platform, RingTone } from './platform';
+import { Noticed } from './noticed';
+import { Notifier } from './notifier';
+import type { Notifications, Platform, RingTone } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
 import { Watched } from './watched';
@@ -43,6 +45,8 @@ export interface ClientState {
   silenced: string | null;
   /** The browser allows no sound before the user has done something on the page. */
   soundBlocked: boolean;
+  /** Whether the system may show incoming calls. */
+  notifications: Notifications['permission'];
 }
 
 const startAttempts = 3;
@@ -62,6 +66,7 @@ const nobody: ClientState = {
   ringing: null,
   silenced: null,
   soundBlocked: false,
+  notifications: 'impossible',
 };
 
 /** What a person does with Nexus on this device. It knows neither the page nor its views. */
@@ -83,7 +88,9 @@ export class Client {
   readonly #contacts: Watched<Contact[]>;
   readonly #devices: Watched<OwnDevice[]>;
   readonly #settings: Settings;
+  readonly #noticed = new Noticed();
   readonly #ringer: Ringer;
+  readonly #notifier: Notifier;
 
   constructor(api: Api, platform: Platform, random: () => number = Math.random) {
     this.#api = api;
@@ -102,7 +109,8 @@ export class Client {
       random,
       (devices) => this.#update({ devices }, this.#life.signal),
     );
-    this.#ringer = new Ringer(platform);
+    this.#ringer = new Ringer(platform, this.#noticed);
+    this.#notifier = new Notifier(platform, this.#noticed);
     this.#settings = new Settings(api, random, (ringing) => {
       this.#update({ ringing }, this.#life.signal);
       this.#ring();
@@ -143,7 +151,10 @@ export class Client {
     const forgetCode = this.#platform.onCode((offeredCode) =>
       this.#update({ offeredCode }, signal),
     );
-    const { sound } = this.#platform;
+    const { sound, notifications } = this.#platform;
+    const showPermission = () => this.#update({ notifications: notifications.permission }, signal);
+    showPermission();
+    const forgetPermission = notifications.onChange(showPermission);
     const showSound = () => this.#update({ soundBlocked: sound.possible && !sound.ready }, signal);
     showSound();
     const forgetSound = sound.onReady(showSound);
@@ -172,6 +183,7 @@ export class Client {
       forgetCode();
       forgetSound();
       forgetSilence();
+      forgetPermission();
       this.#session?.stop();
       this.#session = null;
       this.#joining = null;
@@ -262,6 +274,9 @@ export class Client {
   /** Call this directly in a click. */
   allowSound = () => this.#platform.sound.unlock();
 
+  /** Call this directly in a click. */
+  allowNotifications = () => this.#platform.notifications.ask();
+
   /** Call this directly in the click: it also opens the page that becomes the meeting. */
   call = (userId: string, type: CallType) => this.#withMeetingPage(() => this.#call(userId, type));
 
@@ -305,16 +320,13 @@ export class Client {
   /** Removes a call that is over from the screen. */
   close = (id: string) => this.#session?.dismiss(id);
 
-  /** Call this when an incoming call has appeared on the page. As soon as somebody can see or hear it,
-   * the server is told that it rings here. Returns what stops this. */
+  /** Call this when an incoming call has appeared on the page. As soon as somebody can notice
+   * it here, the server is told that it rings. Returns what stops this. */
   present = (id: string) => {
     const stop = new AbortController();
     const signal = AbortSignal.any([stop.signal, this.#life.signal]);
     void repeat(signal, this.#random, async () => {
-      await Promise.race([
-        untilVisible(this.#platform, signal),
-        this.#ringer.untilHeard(id, signal),
-      ]);
+      await Promise.race([untilVisible(this.#platform, signal), this.#noticed.until(id, signal)]);
       if (!signal.aborted) {
         await this.#session?.act(id, 'ringing');
       }
@@ -338,8 +350,11 @@ export class Client {
     this.#session = null;
     this.#joining = null;
     this.#forgetUser();
-    const { soundBlocked, offeredCode } = this.#state;
-    this.#update({ ...nobody, account: 'signedOut', soundBlocked, offeredCode }, signal);
+    const { soundBlocked, notifications, offeredCode } = this.#state;
+    this.#update(
+      { ...nobody, account: 'signedOut', soundBlocked, notifications, offeredCode },
+      signal,
+    );
   }
 
   #follow(session: Session, signal: AbortSignal) {
@@ -380,6 +395,7 @@ export class Client {
       clearTimeout(this.#deadline);
       this.#session?.stop();
       this.#ringer.stop();
+      this.#notifier.stop();
       last();
     }
   }
@@ -425,12 +441,15 @@ export class Client {
     this.#devices.forget();
     this.#settings.forget();
     this.#ringer.stop();
+    this.#notifier.stop();
   }
 
   #ring() {
     if (!this.#life.signal.aborted) {
       const { call, doubtful, ringing, silenced } = this.#state;
-      this.#ringer.follow(doubtful ? null : call, ringing, silenced);
+      const present = doubtful ? null : call;
+      this.#ringer.follow(present, ringing, silenced);
+      this.#notifier.follow(present, ringing, silenced);
     }
   }
 

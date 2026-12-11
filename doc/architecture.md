@@ -331,16 +331,17 @@ The client has four parts. A lint rule checks that each uses only what it may:
 |---|---|---|
 | `protocol` | Requests, event stream and the rules above | Nothing else |
 | `app` | What the client does: sign in and out, manage devices, search, call, report ringing, choose the tone, fetch the link, follow the history and the settings | `protocol` |
-| `platform` | What only a browser knows: whether the page is visible, the network is there and the computer has slept, the name of the device, opening and closing pages, sound, agreement between tabs | `app` |
+| `platform` | What only a browser knows: whether the page is visible, the network is there and the computer has slept, the name of the device, opening and closing pages, sound, notifications, agreement between tabs | `app` |
 | `ui` | Views in React | `app` |
 
 `protocol` and `app` know neither React nor the page. The types in
 `protocol/generated.ts` are written from the description of the Client API, so
 a change that does not fit breaks the build.
 
-- **Ringing is reported when somebody can notice the call:** it is on a visible page, or it can be heard. Otherwise the caller sees "Connecting…" and not "Ringing…".
+- **Ringing is reported when somebody can notice the call:** it is on a visible page, it can be heard, or the system shows it. Otherwise the caller sees "Connecting…" and not "Ringing…".
 - **Both sides hear it.** The called person hears their tone until somebody answers. The caller hears the waiting tone while the state is `ringing`, so it is never heard when nothing rings at the other end. The tones are calculated; there are no sound files.
 - **One tab rings.** The tabs of a browser agree on it with a Web Lock. If that tab is closed, another one goes on. Browsers offer the lock only with HTTPS or on `localhost`; without it every tab rings.
+- **The system can show a call, too,** also while another program is in front, if the user allows notifications. Again one tab does it, and the notification disappears as soon as somebody answers or mutes the call, or it is over. A click on it only brings the page to the front; the call is answered there. Where the page may not play a sound, the sound of the system stands in.
 - **"Mute" is for one call in one browser.** The call goes on, other devices go on ringing, and it can still be answered. The setting `ring.sound` is for all calls on all devices.
 - **Browsers allow sound only after a click or a key on the page.** Until then the page offers "Turn on sound", and leaves the ringing to a tab that may play.
 - **Without a connection the call ends on the page at its deadline:** no tone, no buttons, "No connection". After reconnecting the page shows what became of it.

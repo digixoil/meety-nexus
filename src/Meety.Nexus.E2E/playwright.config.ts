@@ -7,12 +7,13 @@ export default defineConfig({
   expect: { timeout: 15_000 },
   workers: 1,
   reporter: 'list',
-  use: { trace: 'retain-on-failure', permissions: ['camera', 'microphone'] },
+  use: { trace: 'retain-on-failure' },
   projects: [
     {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
+        permissions: ['camera', 'microphone'],
         launchOptions: {
           args: [
             '--use-fake-device-for-media-stream',
@@ -22,5 +23,8 @@ export default defineConfig({
         },
       },
     },
+    // Only Chromium has simulated cameras and microphones, so the others do not enter a meeting.
+    { name: 'firefox', testMatch: 'tabs.spec.ts', use: devices['Desktop Firefox'] },
+    { name: 'webkit', testMatch: 'tabs.spec.ts', use: devices['Desktop Safari'] },
   ],
 });
