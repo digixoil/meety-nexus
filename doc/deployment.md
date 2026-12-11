@@ -53,7 +53,7 @@ change a Meety that runs already.
 |---|---|---|
 | Try it, or write a client | [`local`](#on-this-computer) | Docker |
 | A server that has nothing yet | [`complete`](#a-server-that-has-nothing-yet) | A server with a public address, four names in the DNS |
-| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.3.2 or newer, one name in the DNS |
+| A server with Meety and a reverse proxy | [`existing-meety`](#a-server-with-meety) | Meety 0.3.2 (a [newer one](#a-newer-meety) after a look at its changelog), one name in the DNS |
 
 For all of them: Docker Engine 25 or newer with Compose v2, and for the check
 `curl` and `python3`. One processor core and 1 GB of memory are enough for
@@ -394,6 +394,13 @@ docker compose up -d --wait
 | `0.1.0` | Nothing. Recommended |
 | `0.1` | Corrections of 0.1 |
 | `latest` | Every release. Only with backups that you have tried |
+
+### A newer Meety
+
+Before its version 1.0.0, Meety may change the API that Nexus uses. So give Meety
+a fixed version too, not `latest`. Before you update it, read its
+[changelog](https://github.com/russlank/meety/blob/main/CHANGELOG.md): a change of the integration API is at the top of the
+release. Afterwards run `./verify.sh`, which makes a whole call.
 
 ## Problems
 

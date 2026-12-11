@@ -47,8 +47,8 @@ All notable changes are recorded here. The format follows
 - Personal directory: mark people to find them again and call them.
 - Calls between two users: start, ring, accept, decline, cancel and hang up, with
   time limits.
-- Needs Meety 0.3.2 or newer: from this version on Meety promises that its
-  integration API stays compatible.
+- Needs Meety 0.3.2 or newer. Before Meety 1.0.0 a newer version can change its
+  integration API, so every release of Nexus names the version it was tested with.
 - A meeting from Meety for every accepted call. The two devices get its link,
   which is checked and stored encrypted.
 - A call ends by itself when its meeting is over, so nobody stays "in a call" after

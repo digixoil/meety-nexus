@@ -626,8 +626,18 @@ the function and go on.
 
 ## What may change
 
-`/api/v1` keeps its meaning. These things can be added at any time, so a client
-must live with them:
+**Before Nexus 1.0.0 the API can still change** so that a client has to be changed
+too. The [changelog](../CHANGELOG.md) then says so at the top of the release. Plan for it: an app
+should be easy to update, and say so in a friendly way if the server does not
+understand it.
+
+**From 1.0.0 on** `/api/v1` keeps its meaning. Removing or renaming something, or
+giving it another meaning, then needs a new version beside the old one. The old one stays until **both** six months
+and two minor releases have passed. Only a security problem may force a faster
+change.
+
+These things can be added at any time, before and after 1.0.0, so a client must live with
+them:
 
 - fields that it does not know: ignore them
 - new types of problems: go by the status
@@ -638,8 +648,7 @@ must live with them:
 Code that is generated from the description often stops at a value that is not
 in a list. Set the generator so that it accepts unknown values and fields.
 
-Removing or renaming something, or giving it another meaning, needs a new version
-beside the old one. The [changelog](../CHANGELOG.md) names every change.
+The [changelog](../CHANGELOG.md) names every change.
 
 ## Checklist for a client
 

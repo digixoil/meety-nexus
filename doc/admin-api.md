@@ -35,6 +35,9 @@ flowchart LR
 The Admin API exists only at the address of Nexus Admin
 (`NEXUS_ADMIN_URL`). At the address for users it answers like any unknown path.
 
+Before Nexus 1.0.0 this API can change with every release; the
+[changelog](../CHANGELOG.md) says so.
+
 **There are no keys for programs,** and that is intended: a key that
 can do everything would be the most valuable secret of the installation. A
 program on another machine can run the commands through SSH.
