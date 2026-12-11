@@ -18,9 +18,10 @@ public sealed class Subscription : IDisposable
 
     private long _newest;
 
-    internal Subscription(Guid device, EventTimes times, CancellationTokenSource ended, Action<Subscription> forget)
+    internal Subscription(Guid device, Guid? id, EventTimes times, CancellationTokenSource ended, Action<Subscription> forget)
     {
         Device = device;
+        Id = id;
         _times = times;
         _ended = ended;
         _end = ended.Token;
@@ -28,6 +29,9 @@ public sealed class Subscription : IDisposable
     }
 
     public Guid Device { get; }
+
+    /// <summary>Chosen by the client, the same for every attempt of one page.</summary>
+    public Guid? Id { get; }
 
     /// <summary>Writes <c>sync</c> and then news and heartbeats until the stream is closed.</summary>
     /// <returns><c>false</c> if the client has taken nothing for too long.</returns>

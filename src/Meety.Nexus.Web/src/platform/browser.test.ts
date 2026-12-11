@@ -12,6 +12,26 @@ test('opens the page that becomes the meeting, and closes it again', () => {
   expect(browser.openMeetingPage()).not.toThrow();
 });
 
+test('notices that the computer has slept, whatever the clocks do otherwise', () => {
+  vi.useFakeTimers();
+  const woken = vi.fn();
+  const forget = browser.onWake(woken);
+  vi.advanceTimersByTime(600_000);
+  vi.setSystemTime(Date.now() - 60_000); // Somebody corrects the time.
+  vi.advanceTimersByTime(5_000);
+  vi.setSystemTime(Date.now() + 2_000);
+  vi.advanceTimersByTime(5_000);
+  expect(woken).not.toHaveBeenCalled();
+  vi.setSystemTime(Date.now() + 60_000);
+  vi.advanceTimersByTime(5_000);
+  expect(woken).toHaveBeenCalledOnce();
+  forget();
+  vi.setSystemTime(Date.now() + 60_000);
+  vi.advanceTimersByTime(5_000);
+  expect(woken).toHaveBeenCalledOnce();
+  vi.useRealTimers();
+});
+
 test.each([
   ['Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/148.0.0.0 Safari/537.36', 'Chrome on Windows'],
   ['Mozilla/5.0 (Windows NT 10.0) Chrome/148.0 Safari/537.36 Edg/148.0', 'Edge on Windows'],

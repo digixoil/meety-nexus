@@ -214,6 +214,55 @@ public sealed class EventTests(PostgresServer postgres)
         await scene.Server.UntilAsync(() => subscriptions.Count == 1);
     }
 
+    /// <summary>Its connection breaks again and again, and the server does not notice any of it.</summary>
+    [Fact]
+    public async Task ClientThatComesBack_ReplacesItsStream_AndIsNeverLockedOut()
+    {
+        await using Scene scene = await SceneAsync();
+        Subscriptions subscriptions = scene.Server.Services.GetRequiredService<Subscriptions>();
+        Device phone = await scene.SecondDeviceAsync("alice", scene.Alice);
+        Guid page = Guid.NewGuid();
+        await using Listener mobile = await phone.ListenAsync(page); // The same ID by chance.
+        await using Listener otherPage = await scene.Alice.ListenAsync(Guid.NewGuid());
+        await using Listener withoutId = await scene.Alice.ListenAsync();
+        List<Listener> others = [];
+        while (others.Count < Subscriptions.MaxPerDevice - 3)
+        {
+            others.Add(await scene.Alice.ListenAsync(Guid.NewGuid()));
+        }
+
+        // Now there is room for one more.
+        int all = Subscriptions.MaxPerDevice + 1;
+        List<Listener> broken = [];
+        for (int attempt = 0; attempt < 2 * Subscriptions.MaxPerDevice; attempt++)
+        {
+            broken.Add(await scene.Alice.ListenAsync(page));
+            Assert.Equal(all, subscriptions.Count);
+        }
+
+        await scene.Alice.CallAsync(scene.Bob);
+        foreach (Listener open in (Listener[])[broken[^1], otherPage, withoutId, mobile, .. others])
+        {
+            Assert.Equal("call {\"revision\":1}", await open.NextAsync());
+        }
+
+        foreach (Listener old in broken[..^1])
+        {
+            Assert.Null(await old.NextAsync());
+            await old.DisposeAsync();
+        }
+
+        // The end of the old ones has not removed the new one.
+        Assert.Equal(all, subscriptions.Count);
+        await broken[^1].DisposeAsync();
+        await scene.Server.UntilAsync(() => subscriptions.Count == all - 1);
+        Assert.Equal(HttpStatusCode.BadRequest, (await scene.Alice.GetAsync("/api/v1/events?stream=x")).Status);
+        foreach (Listener open in others)
+        {
+            await open.DisposeAsync();
+        }
+    }
+
     [Fact]
     public async Task DeviceIsRemovedWhileItsStreamOpens_GetsNone()
     {

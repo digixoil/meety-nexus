@@ -8,7 +8,6 @@ import type { Ringing } from './settings';
 export class Ringer {
   readonly #platform: Platform;
   #playing: { what: string; stop: AbortController } | null = null;
-  #deadline: ReturnType<typeof setTimeout> | undefined;
   #preview = new AbortController();
   /** The last call that was heard from this page. */
   #heard: string | null = null;
@@ -23,7 +22,6 @@ export class Ringer {
   follow(call: Call | null, ringing: Ringing | null, silenced: string | null) {
     const tone = call && this.#toneFor(call, ringing, silenced);
     const what = tone ? `${call.id} ${tone}` : null;
-    clearTimeout(this.#deadline);
     if (what !== (this.#playing?.what ?? null)) {
       this.stop();
       if (call && tone && what) {
@@ -32,14 +30,9 @@ export class Ringer {
         void this.#play(call.id, tone, stop.signal);
       }
     }
-    if (tone && call.endsAt !== null) {
-      // Without a connection nobody says that the call is over.
-      this.#deadline = setTimeout(() => this.stop(), call.endsAt - performance.now());
-    }
   }
 
   stop() {
-    clearTimeout(this.#deadline);
     this.#preview.abort();
     this.#playing?.stop.abort();
     this.#playing = null;
@@ -69,9 +62,6 @@ export class Ringer {
   }
 
   #toneFor(call: Call, ringing: Ringing | null, silenced: string | null) {
-    if (call.endsAt !== null && call.endsAt <= performance.now()) {
-      return null;
-    }
     if (call.role === 'caller') {
       return call.state === 'ringing' ? 'waiting' : null;
     }

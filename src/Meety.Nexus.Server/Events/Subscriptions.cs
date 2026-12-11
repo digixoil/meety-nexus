@@ -26,10 +26,16 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
 
     /// <summary>Registers a stream. From here on no change is missed, so check only afterwards
     /// whether the device is still signed in, and then begin to write.</summary>
+    /// <param name="user">Whose changes.</param>
+    /// <param name="device">Which device listens.</param>
+    /// <param name="id">A stream of this device with the same ID is closed. The server may not notice for
+    /// many minutes that a connection is broken, and a client that comes back again and again would
+    /// otherwise be refused at some point.</param>
+    /// <param name="clientGone">Fires when the client closes the connection.</param>
     /// <returns><c>null</c> if the device has <see cref="MaxPerDevice"/> open streams already.</returns>
     /// <exception cref="ChangeRefusedException">This server does not own the database at the moment,
     /// so it does not learn about changes.</exception>
-    public Subscription? Open(Guid user, Guid device, CancellationToken clientGone)
+    public Subscription? Open(Guid user, Guid device, Guid? id, CancellationToken clientGone)
     {
         Ownership ownership = owner.Current ?? throw new ChangeRefusedException(ChangeRefusal.NotOwner);
         lock (_lock)
@@ -39,12 +45,18 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
                 _byUser[user] = streams = [];
             }
 
+            if (id is not null && streams.Find(open => open.Device == device && open.Id == id) is { } before)
+            {
+                before.Close();
+                streams.Remove(before);
+            }
+
             if (streams.Count(open => open.Device == device) >= MaxPerDevice)
             {
                 return null;
             }
 
-            Subscription stream = new(device, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget);
+            Subscription stream = new(device, id, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget);
             streams.Add(stream);
             return stream;
         }

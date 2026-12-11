@@ -67,11 +67,18 @@ export class Connection {
   /** For the moment when a page becomes visible or the network returns: no waiting for the next
    * attempt, and a stream that is late is replaced. */
   check() {
+    if (this.#continue || (this.#synced && performance.now() - this.#lastEvent > lateAfter)) {
+      this.renew();
+    }
+  }
+
+  /** For the moment when the computer has slept: nobody can say how old the stream is. */
+  renew() {
     if (this.#continue) {
       this.#continue();
-    } else if (this.#synced && performance.now() - this.#lastEvent > lateAfter) {
+    } else if (this.#stream) {
       this.#hurry = true;
-      this.#stream?.abort();
+      this.#stream.abort();
     }
   }
 

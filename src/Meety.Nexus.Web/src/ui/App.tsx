@@ -7,13 +7,23 @@ import { RingingSettings } from './RingingSettings';
 import { SignIn } from './SignIn';
 
 export function App({ client }: { client: Client }) {
-  const { account, user, connected, call, link, history, ringing, silenced, soundBlocked } =
-    useSyncExternalStore(client.subscribe, client.getState);
+  const {
+    account,
+    user,
+    connected,
+    call,
+    doubtful,
+    link,
+    history,
+    ringing,
+    silenced,
+    soundBlocked,
+  } = useSyncExternalStore(client.subscribe, client.getState);
   useEffect(() => client.start(), [client]);
 
   const unanswered = call?.role === 'recipient' && ['connecting', 'ringing'].includes(call.state);
   const { becomesMeeting } = client;
-  const calling = unanswered && !becomesMeeting;
+  const calling = unanswered && !doubtful && !becomesMeeting;
   const missed = history.unseen > 0 ? `(${history.unseen}) ` : '';
   return (
     <main>
@@ -41,6 +51,7 @@ export function App({ client }: { client: Client }) {
               key={call.id}
               client={client}
               call={call}
+              doubtful={doubtful}
               link={link}
               connected={connected}
               rings={calling && !!ringing?.sound && !soundBlocked && silenced !== call.id}

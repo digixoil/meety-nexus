@@ -92,7 +92,7 @@ internal sealed record Device(ITestServer Server, string Token, Guid User)
     public async Task<string?> StateAsync(Guid call) =>
         (await GetAsync($"/api/v1/calls/{call}")).Body.GetProperty("call").GetProperty("state").GetString();
 
-    public Task<Listener> ListenAsync() => Listener.OpenAsync(Server, Token);
+    public Task<Listener> ListenAsync(Guid? stream = null) => Listener.OpenAsync(Server, Token, stream);
 }
 
 /// <summary>One open event stream.</summary>
@@ -110,9 +110,9 @@ internal sealed class Listener : IAsyncDisposable
     public HttpResponseMessage Response => _response;
 
     /// <summary>Returns after <c>sync</c>.</summary>
-    public static async Task<Listener> OpenAsync(ITestServer server, string token)
+    public static async Task<Listener> OpenAsync(ITestServer server, string token, Guid? stream = null)
     {
-        using HttpRequestMessage request = new(HttpMethod.Get, new Uri("/api/v1/events", UriKind.Relative));
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri($"/api/v1/events{(stream is null ? null : $"?stream={stream}")}", UriKind.Relative));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         HttpResponseMessage response = await server.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

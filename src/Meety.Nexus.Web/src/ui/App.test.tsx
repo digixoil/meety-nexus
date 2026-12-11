@@ -162,6 +162,30 @@ test('a meeting on another device is not offered here', async () => {
   expect(buttons()).toEqual(['Hang up']);
 });
 
+test('without a connection an incoming call goes after its time, and returns only as what it was', async () => {
+  await connect(call('1', 'ringing', 2, 45));
+  server.refuseStreams = () => new Response('{}', { status: 502 });
+  await wait(44_999);
+  expect(screen.getByText('Not connected. You cannot be called.')).toBeInTheDocument();
+  expect(buttons()).toEqual(['Accept', 'Decline', 'Mute']); // It may still arrive.
+  await wait(1);
+  expect(screen.getByText('No connection')).toBeInTheDocument();
+  expect(buttons()).toEqual([]);
+  expect(document.title).toBe('Meety Nexus');
+
+  server.refuseStreams = null;
+  const before = server.streams.length;
+  while (server.streams.length === before) {
+    await wait(1000);
+  }
+  await act(() => server.event('sync'));
+  await answer({ revision: 3, current: null });
+  await answer({ call: call('1', 'missed', 3, null) });
+  expect(screen.getByText('Missed call')).toBeInTheDocument();
+  expect(screen.getByText('Connected')).toBeInTheDocument();
+  expect(buttons()).toEqual(['Call back', 'Close']);
+});
+
 test('nobody can be called without a connection', async () => {
   open();
   await answer(signedIn);

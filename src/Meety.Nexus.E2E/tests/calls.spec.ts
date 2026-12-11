@@ -1,57 +1,12 @@
-import { expect, test, type Browser, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { card, history, nexusUrl, press, signedIn, tones, type Watched } from './people';
 
 // The whole path: two people sign in, one finds and calls the other, and both hear and see each
 // other in the meeting.
-const nexusUrl = process.env.NEXUS_E2E_URL ?? '';
 const meetyUrl = process.env.NEXUS_E2E_MEETY_PUBLIC_URL ?? '';
 const codes = (process.env.NEXUS_E2E_CALL_CODES ?? '').split(' ');
 const callerName = 'stack-check-caller';
 const recipientName = 'stack-check-recipient';
-
-type Watched = Window & { deviceRequests?: number; tones?: Set<AudioBufferSourceNode> };
-
-async function signedIn(browser: Browser, code: string) {
-  const context = await browser.newContext();
-  await context.addInitScript(() => {
-    const { mediaDevices } = navigator;
-    const original = mediaDevices.getUserMedia.bind(mediaDevices);
-    mediaDevices.getUserMedia = (wanted) => {
-      const watched = window as Watched;
-      watched.deviceRequests = (watched.deviceRequests ?? 0) + 1;
-      return original(wanted);
-    };
-    const tones = ((window as Watched).tones = new Set());
-    const { start, stop } = AudioBufferSourceNode.prototype;
-    AudioBufferSourceNode.prototype.start = function (...when) {
-      tones.add(this);
-      this.addEventListener('ended', () => tones.delete(this));
-      start.apply(this, when);
-    };
-    AudioBufferSourceNode.prototype.stop = function (...when) {
-      tones.delete(this);
-      stop.apply(this, when);
-    };
-  });
-  const page = await context.newPage();
-  await page.goto(nexusUrl);
-  await page.getByLabel('Code').fill(code);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText('Connected', { exact: true })).toBeVisible();
-  return page;
-}
-
-const card = (page: Page, type = 'Video') => page.getByRole('region', { name: `${type} call` });
-const press = (page: Page, name: string) => page.getByRole('button', { name, exact: true }).click();
-const history = (page: Page) => page.getByRole('region', { name: 'Calls', exact: true });
-
-/** How many tones can be heard from all pages of this person's browser. */
-async function tones(nexus: Page) {
-  const ofPages = nexus
-    .context()
-    .pages()
-    .map((page) => page.evaluate(() => (window as Watched).tones?.size ?? 0).catch(() => 0));
-  return (await Promise.all(ofPages)).reduce((sum, count) => sum + count, 0);
-}
 
 /** Presses a button in Nexus that opens another page. */
 async function opens(nexus: Page, name: string) {

@@ -22,12 +22,15 @@ function actionsFor(call: Call): (keyof typeof actions)[] {
 export function CallCard({
   client,
   call,
+  doubtful,
   link,
   connected,
   rings,
 }: {
   client: Client;
   call: Call;
+  /** Nobody knows whether it goes on. */
+  doubtful: boolean;
   link: string | null;
   connected: boolean;
   /** It can be heard in this browser. */
@@ -37,14 +40,14 @@ export function CallCard({
   const { id, state, role, type, otherUser } = call;
 
   // The card is on the page now; that is what the report says.
-  const incoming = role === 'recipient' && state === 'connecting';
+  const incoming = role === 'recipient' && state === 'connecting' && !doubtful;
   useEffect(() => (incoming ? client.present(id) : undefined), [client, id, incoming]);
 
   return (
     <section className="card call" aria-label={typeText(call)}>
       <p>{typeText(call)}</p>
       <h2>{otherUser.displayName}</h2>
-      <p role="status">{stateText(call)}</p>
+      <p role="status">{doubtful && !connected ? 'No connection' : stateText(call)}</p>
       {state === 'ready' && call.onThisDevice && (
         <>
           {link ? (
@@ -63,7 +66,7 @@ export function CallCard({
         {problem}
       </p>
       <div className="actions">
-        {actionsFor(call).map((action) => (
+        {(doubtful ? [] : actionsFor(call)).map((action) => (
           <button
             key={action}
             className={action}

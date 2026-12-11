@@ -50,6 +50,8 @@ export const fakePlatform = (
   deviceName: 'Chrome on Linux',
   isVisible: () => true,
   onVisible: () => () => undefined,
+  onOnline: () => () => undefined,
+  onWake: () => () => undefined,
   becomesMeeting: false,
   openMeetingPage: () => () => undefined,
   enter: () => undefined,

@@ -19,6 +19,23 @@ export const browser: Platform = {
     document.addEventListener('visibilitychange', changed);
     return () => document.removeEventListener('visibilitychange', changed);
   },
+  onOnline: (listener) => {
+    window.addEventListener('online', listener);
+    return () => window.removeEventListener('online', listener);
+  },
+  onWake: (listener) => {
+    // While some computers sleep, `performance.now()` and all timers stand still. The time of day does not.
+    const lead = () => Date.now() - performance.now();
+    let last = lead();
+    const timer = setInterval(() => {
+      const now = lead();
+      if (now - last > 5_000) {
+        listener();
+      }
+      last = now;
+    }, 1_000);
+    return () => clearInterval(timer);
+  },
   becomesMeeting: location.hash === meetingPage,
   openMeetingPage: () => {
     const page = window.open(`/${meetingPage}`, '_blank');

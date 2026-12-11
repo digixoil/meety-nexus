@@ -13,13 +13,14 @@ public static class EventEndpoints
     internal static void MapEventEndpoints(this RouteGroupBuilder api) => api.MapGet("/events", StreamAsync).DisableHttpMetrics()
         .WithName("Events").WithSummary("Says when there is something to fetch")
         .WithDescription("A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call. "
-            + "`call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event.")
+            + "`call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event. "
+            + "Send a random `stream` ID, the same for every attempt: a new stream then replaces the earlier one, whose broken connection the server may not have noticed.")
         .Produces<string>(StatusCodes.Status200OK, "text/event-stream").ProducesProblem(StatusCodes.Status429TooManyRequests);
 
-    private static async Task StreamAsync(HttpContext context, Subscriptions subscriptions, AccountService accounts)
+    private static async Task StreamAsync(HttpContext context, Guid? stream, Subscriptions subscriptions, AccountService accounts)
     {
         SignedInDevice device = context.Device();
-        using Subscription? subscription = subscriptions.Open(device.User.Id, device.DeviceId, context.RequestAborted);
+        using Subscription? subscription = subscriptions.Open(device.User.Id, device.DeviceId, stream, context.RequestAborted);
         if (subscription is null)
         {
             context.Response.Headers.RetryAfter = "10"; // Until a tab is closed, trying faster does not help.

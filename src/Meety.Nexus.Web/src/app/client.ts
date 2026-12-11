@@ -22,6 +22,9 @@ export interface ClientState {
   connected: boolean;
   /** The present call, or the last one until it is closed. */
   call: Call | null;
+  /** The time of the call is over, or the computer has slept, and the server has not said yet what
+   * became of it. Until then nothing may look or sound as if it went on. */
+  doubtful: boolean;
   /** To the meeting of a call that is ready on this device. It is a secret and stays in memory. */
   link: string | null;
   history: HistoryState;
@@ -41,6 +44,7 @@ const nobody: ClientState = {
   user: null,
   connected: false,
   call: null,
+  doubtful: false,
   link: null,
   history: noHistory,
   ringing: null,
@@ -59,6 +63,8 @@ export class Client {
   #session: Session | null = null;
   /** The call whose link is known or being fetched. */
   #joining: string | null = null;
+  #slept = false;
+  #deadline: ReturnType<typeof setTimeout> | undefined;
   readonly #history: History;
   /** The user's revision for which the history was fetched. */
   #historyRevision: number | null = null;
@@ -104,6 +110,12 @@ export class Client {
       this.#session?.check();
       this.#history.seenAgain();
     });
+    const forgetOnline = this.#platform.onOnline(() => this.#session?.check());
+    const forgetWake = this.#platform.onWake(() => {
+      this.#slept = true;
+      this.#session?.renew();
+      this.#doubt();
+    });
     const { sound } = this.#platform;
     const showSound = () => this.#update({ soundBlocked: sound.possible && !sound.ready }, signal);
     showSound();
@@ -128,6 +140,8 @@ export class Client {
       this.#life.abort();
       clearTimeout(waiting);
       forget();
+      forgetOnline();
+      forgetWake();
       forgetSound();
       forgetSilence();
       this.#session?.stop();
@@ -253,7 +267,7 @@ export class Client {
     if (session !== this.#session || signal.aborted) {
       return;
     }
-    const { connection, call, revision, settingsVersion } = session.getSnapshot();
+    const { connection, upToDate, call, revision, settingsVersion } = session.getSnapshot();
     if (connection === 'signedOut') {
       this.#session = null;
       this.#joining = null;
@@ -268,9 +282,10 @@ export class Client {
     }
     const joinable = call?.state === 'ready' && call.onThisDevice ? call.id : null;
     const link = joinable === this.#joining ? this.#state.link : null;
+    this.#slept &&= !upToDate;
     this.#update({ connected: connection === 'connected', call, link }, signal);
     this.#settings.follow(connection === 'connected' ? settingsVersion : null);
-    this.#ring();
+    this.#doubt();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
       this.#joining = joinable;
@@ -285,6 +300,7 @@ export class Client {
   #finish(last: () => void) {
     if (!this.#life.signal.aborted) {
       this.#life.abort();
+      clearTimeout(this.#deadline);
       this.#session?.stop();
       this.#ringer.stop();
       last();
@@ -304,7 +320,28 @@ export class Client {
     }
   }
 
+  /** Looks again when the time of the call is over: without a connection nobody else says so. */
+  #doubt() {
+    clearTimeout(this.#deadline);
+    if (this.#life.signal.aborted) {
+      return;
+    }
+    const { call } = this.#state;
+    const left =
+      call && !isOver(call) && call.endsAt !== null ? call.endsAt - performance.now() : null;
+    const doubtful = left !== null && (this.#slept || left <= 0);
+    if (doubtful !== this.#state.doubtful) {
+      this.#update({ doubtful }, this.#life.signal);
+    }
+    if (left !== null && left > 0) {
+      this.#deadline = setTimeout(() => this.#doubt(), left);
+    }
+    this.#ring();
+  }
+
   #forgetUser() {
+    clearTimeout(this.#deadline);
+    this.#slept = false;
     this.#historyRevision = null;
     this.#history.forget();
     this.#settings.forget();
@@ -313,8 +350,8 @@ export class Client {
 
   #ring() {
     if (!this.#life.signal.aborted) {
-      const { call, ringing, silenced } = this.#state;
-      this.#ringer.follow(call, ringing, silenced);
+      const { call, doubtful, ringing, silenced } = this.#state;
+      this.#ringer.follow(doubtful ? null : call, ringing, silenced);
     }
   }
 

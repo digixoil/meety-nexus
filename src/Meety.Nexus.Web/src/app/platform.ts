@@ -22,6 +22,10 @@ export interface Platform {
   /** Whether somebody can see the page. */
   isVisible(): boolean;
   onVisible(listener: () => void): () => void;
+  /** The network has returned. */
+  onOnline(listener: () => void): () => void;
+  /** The computer has slept, and the clock that deadlines follow may have stood still. */
+  onWake(listener: () => void): () => void;
   /** Whether this page only waits for a meeting, to become it. */
   readonly becomesMeeting: boolean;
   /** Opens such a page beside this one. Browsers allow it only directly in a click; if one refuses,

@@ -1212,8 +1212,18 @@
           "EventEndpoints"
         ],
         "summary": "Says when there is something to fetch",
-        "description": "A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call. `call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event.",
+        "description": "A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call. `call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event. Send a random `stream` ID, the same for every attempt: a new stream then replaces the earlier one, whose broken connection the server may not have noticed.",
         "operationId": "Events",
+        "parameters": [
+          {
+            "name": "stream",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "503": {
             "description": "Service Unavailable",

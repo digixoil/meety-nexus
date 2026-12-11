@@ -69,7 +69,7 @@ public sealed class SubscriptionTests
         subscription.Close(); // again
     }
 
-    private static Subscription New() => new(Guid.NewGuid(), Times, new CancellationTokenSource(), _ => { });
+    private static Subscription New() => new(Guid.NewGuid(), null, Times, new CancellationTokenSource(), _ => { });
 
     private static async Task UntilAsync(Func<bool> condition)
     {

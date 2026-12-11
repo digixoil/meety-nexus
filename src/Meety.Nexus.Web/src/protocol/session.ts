@@ -35,8 +35,9 @@ export class Session {
   constructor(api: Api, random: () => number = Math.random) {
     this.#api = api;
     this.#random = random;
+    const stream = crypto.randomUUID();
     this.#connection = new Connection(
-      (signal) => api.events(signal),
+      (signal) => api.events(stream, signal),
       {
         sync: () => {
           this.#round?.end();
@@ -72,6 +73,8 @@ export class Session {
   };
 
   check = () => this.#connection.check();
+
+  renew = () => this.#connection.renew();
 
   getSnapshot = () => this.#snapshot;
 

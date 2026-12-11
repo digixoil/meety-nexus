@@ -12,6 +12,7 @@ export class FakeServer {
   }[] = [];
   refuseStreams: (() => Response) | null = null;
   attempts: number[] = [];
+  streamIds = new Set<string>();
   /** Answered at once, because the history is fetched beside everything else. `null`: not now. */
   history: HistoryPage | Promise<HistoryPage> | null = page(1, []);
   histories: string[] = [];
@@ -20,7 +21,8 @@ export class FakeServer {
 
   readonly fetch: typeof fetch = (input, init) => {
     const path = String(input).replace('/api/v1', '');
-    if (path === '/events') {
+    if (path.startsWith('/events?')) {
+      this.streamIds.add(path);
       this.attempts.push(performance.now());
       if (this.refuseStreams) {
         return Promise.resolve(this.refuseStreams());

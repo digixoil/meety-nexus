@@ -144,9 +144,11 @@ export class Api {
     return answer.refused === null ? (answer.body as JoinAnswer).url : toResult(answer);
   }
 
-  /** The stream stays open until `signal` ends it. */
-  async events(signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-    const response = await this.#send('GET', '/events', { signal });
+  /** The stream stays open until `signal` ends it.
+   * @param id Random, the same for every attempt of one page: a new stream replaces the earlier one,
+   * whose broken connection the server may not have noticed. */
+  async events(id: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const response = await this.#send('GET', `/events?stream=${id}`, { signal });
     if (!response.ok || !response.body) {
       throw await problem(response);
     }

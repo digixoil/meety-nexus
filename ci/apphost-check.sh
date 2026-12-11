@@ -59,7 +59,8 @@ code_for() {
 }
 code="$(code_for stack-check)"
 call_codes="$(code_for stack-check-caller) $(code_for stack-check-recipient)"
-expect "one-time codes" "14 29" "${#code} ${#call_codes}"
+connection_codes="$(code_for stack-check-friend) $(code_for stack-check-traveller)"
+expect "one-time codes" "14 29 29" "${#code} ${#call_codes} ${#connection_codes}"
 
 printf '\n== telemetry reaches the dashboard, without connection strings\n'
 spans=""
@@ -73,8 +74,9 @@ for wanted in nexus.database.start 'INSERT INTO instance' /version; do
 done
 if grep -qiE 'password|username=' <<<"$spans"; then echo "FAIL  a trace holds a connection string"; status=1; else echo "ok    no connection string"; fi
 
-printf '\n== a browser signs in; two people call each other and meet\n'
+printf '\n== browsers sign in; people call each other, meet, and lose the connection\n'
 export NEXUS_E2E_URL="$web" NEXUS_E2E_CODE="$code" NEXUS_E2E_CALL_CODES="$call_codes"
+export NEXUS_E2E_CONNECTION_CODES="$connection_codes"
 export NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public"
 results="$(mktemp -d)"
 (
@@ -83,7 +85,7 @@ results="$(mktemp -d)"
   if [ "${NEXUS_CHECK_BROWSER:-}" = container ]; then
     playwright="$(sed -nE 's/.*"@playwright\/test": "([^"]+)".*/\1/p' package.json)"
     docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
-      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES -e NEXUS_E2E_MEETY_PUBLIC_URL \
+      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES -e NEXUS_E2E_CONNECTION_CODES -e NEXUS_E2E_MEETY_PUBLIC_URL \
       -v "$PWD:/work:ro" -v "$results:/results" -w /work "mcr.microsoft.com/playwright:v$playwright-noble" \
       node_modules/.bin/playwright test --reporter=line --output /results/run
   else

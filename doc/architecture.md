@@ -257,6 +257,8 @@ sequenceDiagram
 5. Close a stream that was silent for 12 seconds, or that sends no `sync` within 5 seconds, and open a new one. Wait up to 1 second before the first attempt, then about 1, 2, 4, 8 and 10 seconds. Begin anew after a stream has sent `sync` and a heartbeat.
 6. Respect `Retry-After`. After `401`, stop and ask for a new sign-in.
 7. Count `secondsLeft` from the moment of sending the request.
+8. When that time is over, or the computer has slept, stop presenting the call until the server has said what is true. Without a connection nobody else tells you.
+9. Choose a random ID and send it with every attempt, `/events?stream=<id>`. A new stream then closes the earlier one with the same ID. A server may not notice for many minutes that a connection is broken; without the ID, broken streams count towards the limit.
 
 **What the server promises:** every saved change is either passed to each open
 stream of the users involved, or the stream is closed. A stream keeps only the
@@ -285,7 +287,7 @@ The client has four parts. A lint rule checks that each uses only what it may:
 |---|---|---|
 | `protocol` | Requests, event stream and the rules above | Nothing else |
 | `app` | What the client does: sign in, search, call, report ringing, choose the tone, fetch the link, follow the history and the settings | `protocol` |
-| `platform` | What only a browser knows: whether the page is visible, the name of the device, opening and closing pages, sound, agreement between tabs | `app` |
+| `platform` | What only a browser knows: whether the page is visible, the network is there and the computer has slept, the name of the device, opening and closing pages, sound, agreement between tabs | `app` |
 | `ui` | Views in React | `app` |
 
 `protocol` and `app` know neither React nor the page. The types in
@@ -297,7 +299,8 @@ a change that does not fit breaks the build.
 - **One tab rings.** The tabs of a browser agree on it with a Web Lock. If that tab is closed, another one goes on. Browsers offer the lock only with HTTPS or on `localhost`; without it every tab rings.
 - **"Mute" is for one call in one browser.** The call goes on, other devices go on ringing, and it can still be answered. The setting `ring.sound` is for all calls on all devices.
 - **Browsers allow sound only after a click or a key on the page.** Until then the page offers "Turn on sound", and leaves the ringing to a tab that may play.
-- **Without a connection the tone ends at the deadline of the call.**
+- **Without a connection the call ends on the page at its deadline:** no tone, no buttons, "No connection". After reconnecting the page shows what became of it.
+- **A page checks its stream at once** when it becomes visible or the network returns. After the computer has slept it opens a new one in any case. It notices the sleep because the time of day has moved on and the clock for timers has not; where that clock goes on, the silence is noticed as usual.
 - **One click leads into the meeting.** Browsers allow a new tab only in a click, and when the meeting is ready nobody clicks. So calling and accepting open a second Nexus page at once. It follows the call and then becomes the meeting, without a connection back to Nexus. It closes by itself if the call comes to nothing. If the browser refuses the tab, "Open meeting" in the first page does the same.
 - **The link stays in memory** and is dropped when the call ends.
 - **Nexus never uses the camera or the microphone;** Meety does. The browser asks each person once whether Meety may, and Meety asks once for a name.

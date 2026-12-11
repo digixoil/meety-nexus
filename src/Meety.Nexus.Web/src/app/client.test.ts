@@ -13,6 +13,8 @@ let client: Client;
 let stop: () => void;
 let visible: boolean;
 let listeners: Set<() => void>;
+let online: () => void;
+let wake: () => void;
 let pages: string[];
 let sound: FakeSound;
 let browser: FakeBrowser;
@@ -30,6 +32,14 @@ const open = (becomesMeeting: boolean) => {
       onVisible: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
+      },
+      onOnline: (listener) => {
+        online = listener;
+        return () => (online = () => undefined);
+      },
+      onWake: (listener) => {
+        wake = listener;
+        return () => (wake = () => undefined);
       },
       becomesMeeting,
       openMeetingPage: () => {
@@ -76,6 +86,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     user: alice,
     connected: true,
     call: null,
+    doubtful: false,
     link: null,
     history: { ...noHistory, calls: [] },
     ringing: { sound: true, tone: 'classic' },
@@ -124,6 +135,7 @@ test('a device that was removed forgets everything', async () => {
     user: null,
     connected: false,
     call: null,
+    doubtful: false,
     link: null,
     history: noHistory,
     ringing: null,
@@ -229,6 +241,88 @@ test('stopping ends the stream, and a page that is seen again checks its connect
   stop();
   expect(server.streams.at(-1)?.aborted).toBe(true);
   expect(listeners.size).toBe(0);
+});
+
+test('the network returns: the next attempt is made at once', async () => {
+  await connect();
+  server.refuseStreams = () => new Response('{}', { status: 502 });
+  await vi.advanceTimersByTimeAsync(40_000);
+  server.refuseStreams = null;
+  const before = server.attempts.length;
+  online();
+  await settle();
+  expect(server.attempts).toHaveLength(before + 1);
+  await server.event('sync');
+  expect(client.getState().connected).toBe(true);
+  expect(server.streamIds.size).toBe(1); // So the server can drop the broken ones.
+});
+
+describe('without news', () => {
+  test.each([
+    ['connecting', 20],
+    ['ringing', 45],
+  ] as const)(
+    'a call that is %s is presented until its deadline and no longer',
+    async (state, left) => {
+      await connect(call('1', state, 1, left));
+      expect(sound.playing).toEqual(['classic']);
+      server.refuseStreams = () => new Response('{}', { status: 502 });
+      await vi.advanceTimersByTimeAsync(left * 1000 - 1);
+      expect(client.getState()).toMatchObject({ connected: false, doubtful: false });
+      expect(sound.playing).toEqual(['classic']);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(client.getState()).toMatchObject({ doubtful: true, call: { state } });
+      expect(sound.playing).toEqual([]);
+
+      // Back again: the caller had cancelled.
+      server.refuseStreams = null;
+      online();
+      await settle();
+      await server.event('sync');
+      await server.answer({ revision: 5, current: null });
+      await server.answer({ call: call('1', 'cancelled', 3, null) });
+      expect(client.getState()).toMatchObject({ doubtful: false, call: { state: 'cancelled' } });
+      expect(sound.playing).toEqual([]);
+    },
+  );
+
+  test('a later deadline counts instead of the first one', async () => {
+    await connect(call('1', 'connecting', 1, 20));
+    await vi.advanceTimersByTimeAsync(10_000);
+    await news(2, call('1', 'ringing', 2, 45));
+    server.refuseStreams = () => new Response('{}', { status: 502 });
+    await vi.advanceTimersByTimeAsync(44_999);
+    expect(sound.playing).toEqual(['classic']);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(sound.playing).toEqual([]);
+  });
+
+  test('the recipient comes back in time: it rings', async () => {
+    await connect();
+    server.refuseStreams = () => new Response('{}', { status: 502 });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(client.getState().connected).toBe(false);
+    server.refuseStreams = null;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await server.event('sync');
+    await server.answer({ revision: 2, current: call('1', 'connecting', 1, 3) });
+    expect(sound.playing).toEqual(['classic']);
+  });
+});
+
+test('after sleeping nothing rings until the server has said what is true', async () => {
+  await connect(call('1', 'ringing', 2, 45));
+  expect(sound.playing).toEqual(['classic']);
+  wake();
+  expect(client.getState()).toMatchObject({ doubtful: true });
+  expect(sound.playing).toEqual([]);
+  await settle();
+  expect(server.streams.map(({ aborted }) => aborted)).toEqual([true, false]);
+  await server.event('sync');
+  expect(sound.playing).toEqual([]);
+  await server.answer({ revision: 1, current: call('1', 'ringing', 2, 30) });
+  expect(client.getState()).toMatchObject({ doubtful: false });
+  expect(sound.playing).toEqual(['classic']);
 });
 
 test('the search text arrives as it was typed', async () => {

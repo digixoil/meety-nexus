@@ -67,21 +67,6 @@ describe('the ringer', () => {
     expect(sound.playing).toEqual(['waiting']);
   });
 
-  test('without news it ends at the deadline', async () => {
-    const { sound, ringer } = page();
-    ringer.follow(at('connecting', 'recipient', 5_000), on, null);
-    await vi.advanceTimersByTimeAsync(4_000);
-    ringer.follow(at('ringing', 'recipient', 45_000), on, null);
-    await vi.advanceTimersByTimeAsync(44_000);
-    expect(sound.playing).toEqual(['chime']);
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(sound.playing).toEqual([]);
-    const play = vi.spyOn(sound, 'play');
-    ringer.follow(at('ringing', 'recipient', 0), on, null);
-    await settle();
-    expect(play).not.toHaveBeenCalled();
-  });
-
   test('one page rings, and another goes on when it is closed', async () => {
     const browser = new FakeBrowser();
     const [first, second, mute] = [page(browser), page(browser), page(browser)];
