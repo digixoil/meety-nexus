@@ -8,6 +8,8 @@ namespace Meety.Nexus.AppHost;
 internal static class Ports
 {
     public const int Web = 5183;
+    public const int Admin = 5184;
+    public const int AdminServer = 8091;
     public const int Database = 5442;
     public const int Meety = 8180;
     public const int LiveKit = 7980;

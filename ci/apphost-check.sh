@@ -16,6 +16,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$root"
 version="$(sed -nE 's/.*"Aspire.Hosting.AppHost" Version="([^"]+)".*/\1/p' src/Directory.Packages.props)"
 web=http://127.0.0.1:5183
+admin=http://127.0.0.1:5184
 server=http://127.0.0.1:8090
 meety="${Meety__ApiUrl:-http://127.0.0.1:8180}"
 meety_public="${Meety__PublicUrl:-$meety}"
@@ -44,11 +45,15 @@ trap 'aspire stop >/dev/null 2>&1 || true; [ -z "$certificate" ] || rm -rf "$cer
 printf '== start (Aspire %s)\n' "$version"
 aspire start
 aspire wait web --status healthy --timeout 300
+aspire wait admin --status healthy --timeout 60
 
 printf '\n== every part answers\n'
 expect "web page from Vite" 200 "$(status_of "$web/")"
 expect "server ready (database reachable)" 200 "$(status_of "$server/health/ready")"
 expect "server through Vite" 200 "$(status_of "$web/version")"
+expect "Nexus Admin" 200 "$(status_of "$admin/")"
+expect "Nexus Admin refuses strangers" 401 "$(status_of "$admin/admin/v1/status")"
+expect "no administration at the port for users" 404 "$(status_of "$server/admin/v1/status")"
 expect "Meety alive" 200 "$(status_of "$meety/health/live")"
 expect "integration API refuses a missing key" 401 "$(status_of -X POST "$meety/integration/v1/meetings")"
 
@@ -68,6 +73,10 @@ done
 tab_codes="${tab_codes# }"
 expect "one-time codes" "14 29 29 89" "${#code} ${#call_codes} ${#connection_codes} ${#tab_codes}"
 
+# There since an earlier check, or new.
+admin_link="$( (nexus admin reset stack-check 2>/dev/null || nexus admin create stack-check) | sed -nE 's/.*(http[^ ]+#setup=[^ ]+).*/\1/p')"
+expect "setup link" "$admin/#setup=" "${admin_link%%=*}="
+
 printf '\n== telemetry reaches the dashboard, without connection strings\n'
 spans=""
 for _ in $(seq 1 20); do
@@ -83,7 +92,7 @@ if grep -qiE 'password|username=' <<<"$spans"; then echo "FAIL  a trace holds a 
 printf '\n== browsers sign in; people call each other, meet, and lose the connection\n'
 export NEXUS_E2E_URL="$web" NEXUS_E2E_CODE="$code" NEXUS_E2E_CALL_CODES="$call_codes"
 export NEXUS_E2E_CONNECTION_CODES="$connection_codes" NEXUS_E2E_TAB_CODES="$tab_codes"
-export NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public"
+export NEXUS_E2E_MEETY_PUBLIC_URL="$meety_public" NEXUS_E2E_ADMIN_LINK="$admin_link"
 results="$(mktemp -d)"
 certificate="$(mktemp -d)"
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
@@ -95,7 +104,7 @@ cat "$certificate/key" "$certificate/cert" >"$certificate/both.pem"
   if [ "${NEXUS_CHECK_BROWSER:-}" = container ]; then
     playwright="$(sed -nE 's/.*"@playwright\/test": "([^"]+)".*/\1/p' package.json)"
     docker run --rm --network host --ipc host --user "$(id -u):$(id -g)" -e HOME=/tmp \
-      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES -e NEXUS_E2E_CONNECTION_CODES -e NEXUS_E2E_TAB_CODES -e NEXUS_E2E_MEETY_PUBLIC_URL \
+      -e NEXUS_E2E_URL -e NEXUS_E2E_CODE -e NEXUS_E2E_CALL_CODES -e NEXUS_E2E_CONNECTION_CODES -e NEXUS_E2E_TAB_CODES -e NEXUS_E2E_MEETY_PUBLIC_URL -e NEXUS_E2E_ADMIN_LINK \
       -e NEXUS_E2E_CERTIFICATE=/certificate/both.pem \
       -v "$PWD:/work:ro" -v "$results:/results" -v "$certificate:/certificate:ro" -w /work "mcr.microsoft.com/playwright:v$playwright-noble" \
       node_modules/.bin/playwright test --reporter=line --output /results/run
@@ -119,7 +128,7 @@ printf '\n== stop; nothing is left behind\n'
 aspire stop >/dev/null
 until_gone || true
 expect "containers removed" "" "$(containers)"
-expect "Vite stopped" 000 "$(status_of "$web/")"
+expect "Vite stopped" "000 000" "$(status_of "$web/") $(status_of "$admin/")"
 expect "server stopped" 000 "$(status_of "$server/version")"
 
 exit "$status"

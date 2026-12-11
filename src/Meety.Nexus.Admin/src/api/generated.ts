@@ -1,0 +1,315 @@
+// Written by scripts/api-types.mjs from doc/api/admin-openapi-v1.json. Do not change it by hand.
+
+export interface AccountStatus {
+  /** That are active. */
+  users: number;
+  /** That cannot sign in. */
+  disabledUsers: number;
+  /** That are signed in. */
+  devices: number;
+  /** With an open event stream. It does not say that somebody looks at them. */
+  connectedDevices: number;
+}
+
+export interface AdminSignInRequest {
+  name: string;
+  password: string;
+}
+
+/** What was done. Stored and shown as words, so existing names stay as they are. */
+export type AuditAction =
+  | 'signIn'
+  | 'confirm'
+  | 'setup'
+  | 'changePassword'
+  | 'createAdministrator'
+  | 'resetAdministrator'
+  | 'removeAdministrator'
+  | 'createUser'
+  | 'changeUser'
+  | 'disableUser'
+  | 'enableUser'
+  | 'deleteUser'
+  | 'createCode'
+  | 'withdrawCode'
+  | 'removeDevice'
+  | 'removeAllDevices'
+  | 'revokeAll'
+  | 'cleanup'
+  | 'renewKeys';
+
+export interface AuditAnswer {
+  /** The newest first. */
+  records: AuditEntry[];
+  /** There are older ones. Ask again with the last ID as `before`. */
+  more: boolean;
+}
+
+/** One audit record with the names of today. The record itself has only IDs. */
+export interface AuditEntry {
+  /** Grows with time. */
+  id: number;
+  /** When. */
+  at: string;
+  /** What. */
+  action: AuditAction;
+  /** `false`: an attempt that was refused. */
+  succeeded: boolean;
+  /** On the command line of the server. */
+  local: boolean;
+  /** Who; `null` for the command line and for strangers. */
+  administratorId: null | string;
+  /** `null` if there is no such administrator any more. */
+  administratorName: null | string;
+  /** Whom it is about. */
+  userId: null | string;
+  /** The login name; `null` if the user was deleted. */
+  userName: null | string;
+  /** The device, administrator or call that it is about. */
+  subjectId: null | string;
+  /** `null` if it does not exist any more. */
+  subjectName: null | string;
+  /** How many, for actions about many. */
+  count: null | number;
+}
+
+export type CallState =
+  | 'connecting'
+  | 'ringing'
+  | 'provisioning'
+  | 'ready'
+  | 'busy'
+  | 'unavailable'
+  | 'missed'
+  | 'declined'
+  | 'cancelled'
+  | 'failed'
+  | 'ended';
+
+export interface CallStatus {
+  /** That are not over, the oldest first, at most 100. */
+  current: CurrentCall[];
+  /** How many there are. */
+  currentCount: number;
+  /** Outcomes of the last 24 hours. */
+  lastDay: OutcomeCount[];
+  /** Outcomes of the last 7 days. */
+  lastWeek: OutcomeCount[];
+}
+
+export type CallType = 'audio' | 'video';
+
+/** Only what is named changes. */
+export interface ChangeUserRequest {
+  /** Unique, in any case. */
+  loginName?: null | string;
+  /** What others see. */
+  displayName?: null | string;
+  /** Disabling signs out all devices and ends the present call. Enabling brings no device back. */
+  disabled?: null | boolean;
+}
+
+export interface CodeAnswer {
+  /** Shown only in this answer. */
+  code: string;
+  /** Opens the communication client with the code filled in. Browsers do not send the part after # to servers. */
+  url: string;
+  /** Afterwards a new code is needed. */
+  expiresAt: string;
+}
+
+export interface CreateUserRequest {
+  /** Unique, in any case. */
+  loginName: string;
+  /** What others see. Missing: the login name. */
+  displayName?: null | string;
+}
+
+export interface CurrentCall {
+  /** The beginning of the ID, as it is in the log. */
+  id: string;
+  /** Display name. */
+  caller: string;
+  /** Display name. */
+  recipient: string;
+  /** Audio or video. */
+  type: CallType;
+  /** The present one. `ready` means that there is a link, not that anybody is in the meeting. */
+  state: CallState;
+  /** When the call was started. */
+  startedAt: string;
+}
+
+export interface DatabaseStatus {
+  /** How long a simple question took. */
+  answerMilliseconds: number;
+  /** Of PostgreSQL. */
+  version: string;
+  /** Of the database. */
+  sizeBytes: number;
+  /** That the PostgreSQL server has open, also for others. */
+  connections: number;
+  /** That it allows. */
+  maxConnections: number;
+  /** When Nexus asked. */
+  checkedAt: string;
+}
+
+export interface DeviceInfo {
+  /** The device. */
+  id: string;
+  /** Chosen by the user. */
+  name: string;
+  /** When it signed in. */
+  enrolledAt: string;
+  /** Can be up to an hour older than the truth. */
+  lastContactAt: string;
+  /** It listens now and can be called. */
+  connected: boolean;
+}
+
+export interface LastMeetingRequest {
+  /** When the answer came. */
+  at: string;
+  /** What became of it. */
+  result: MeetingRequestResult;
+}
+
+/** Temporary data from before the last start, for example from a backup. */
+export interface Leftovers {
+  /** The last start of the server. Only what nobody has used since counts. */
+  before: string;
+  /** That are not over. */
+  calls: number;
+  /** Those among them with a meeting. People may still be talking there. */
+  meetingsReady: number;
+  /** Unused one-time codes. */
+  codes: number;
+  /** Of other administrators, or other sign-ins of the same one. */
+  sessions: number;
+  /** Remembered starts of calls. */
+  requests: number;
+}
+
+export type MeetingRequestResult = 'created' | 'noFreeMeeting' | 'unavailable';
+
+export interface MeetyStatus {
+  /** It answered Nexus. That says nothing about sound and video. */
+  reachable: boolean;
+  /** Whether it accepts requests for meetings; `null` if unknown. */
+  integrationApi: null | boolean;
+  /** Of Meety; `null` if unknown. */
+  version: null | string;
+  /** When Nexus asked. */
+  checkedAt: string;
+  /** Since the start of Nexus; `null` if there was none. */
+  lastRequest: null | LastMeetingRequest;
+}
+
+export interface OutcomeCount {
+  /** How the calls ended. */
+  outcome: CallState;
+  /** How many. */
+  count: number;
+}
+
+export interface PasswordRequest {
+  password: string;
+}
+
+export interface ProblemDetails {
+  type?: null | string;
+  title?: null | string;
+  status?: null | number;
+  detail?: null | string;
+  instance?: null | string;
+}
+
+export interface RemovedAnswer {
+  /** How many devices there were. */
+  removed: number;
+}
+
+export interface RevokedSignIns {
+  /** How many had something to lose. */
+  users: number;
+  /** How many were signed out. */
+  devices: number;
+}
+
+export interface ServerStatus {
+  /** Of Nexus. */
+  version: string;
+  /** Of the build; `null` if unknown. */
+  commit: null | string;
+  /** When the server started. */
+  startedAt: string;
+  /** Whether it can change the database, so that calls work. */
+  ready: boolean;
+  /** Of all processors, since the last look. */
+  processorPercent: null | number;
+  /** In use. */
+  memoryBytes: number;
+  /** Of the container; `null` if there is none. */
+  memoryLimitBytes: null | number;
+  /** Event streams, one per open tab or program. */
+  openStreams: number;
+}
+
+export interface SessionAnswer {
+  /** Of the administrator. */
+  name: string;
+}
+
+export interface SetupRequest {
+  /** From the setup link, the part after #. */
+  code: string;
+  /** 12 to 128 characters. */
+  password: string;
+}
+
+/** How the installation is doing. A part that cannot be determined is `null`, never zero, and does not hide the others. */
+export interface Status {
+  /** The process itself. */
+  server: ServerStatus;
+  /** PostgreSQL. */
+  database: null | DatabaseStatus;
+  /** Users and devices. */
+  accounts: null | AccountStatus;
+  /** Present and past ones. */
+  calls: null | CallStatus;
+  /** As far as Nexus knows. It does not know who is in a meeting. */
+  meety: null | MeetyStatus;
+}
+
+export interface UserDevicesAnswer {
+  /** The newest first. */
+  devices: DeviceInfo[];
+}
+
+/** A user as an operator sees them. */
+export interface UserInfo {
+  /** Never changes. */
+  id: string;
+  /** Unique. */
+  loginName: string;
+  /** What others see. */
+  displayName: string;
+  /** Cannot sign in and cannot be found. */
+  disabled: boolean;
+  /** When the account was made. */
+  createdAt: string;
+  /** How many are signed in. */
+  devices: number;
+  /** How many of them listen now. */
+  connected: number;
+  /** Of the unused one-time code; `null` if there is none. */
+  codeExpiresAt: null | string;
+}
+
+export interface UsersAnswer {
+  /** By login name. */
+  users: UserInfo[];
+  /** There are more. Ask again with the last login name as `after`. */
+  more: boolean;
+}

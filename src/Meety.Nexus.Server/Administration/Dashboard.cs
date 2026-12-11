@@ -170,7 +170,7 @@ public sealed partial class Dashboard : IDisposable
         await database.Database.ExecuteSqlAsync($"SELECT 1").ConfigureAwait(false);
         double milliseconds = Math.Round(Stopwatch.GetElapsedTime(asked).TotalMilliseconds, 1);
         DatabaseFacts facts = await database.Database.SqlQuery<DatabaseFacts>($"""
-            SELECT current_setting('server_version') AS "Version", pg_database_size(current_database()) AS "Size",
+            SELECT split_part(current_setting('server_version'), ' ', 1) AS "Version", pg_database_size(current_database()) AS "Size",
                 (SELECT count(*)::int FROM pg_stat_activity WHERE backend_type = 'client backend') AS "Connections",
                 current_setting('max_connections')::int AS "MaxConnections"
             """).SingleAsync().ConfigureAwait(false);

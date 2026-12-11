@@ -1,0 +1,284 @@
+:root {
+  color-scheme: light dark;
+  --back: light-dark(#f4f6f8, #14181d);
+  --card: light-dark(#fff, #1e242b);
+  --text: light-dark(#1b2430, #e8edf2);
+  --soft: light-dark(#586575, #a3b0bd);
+  --line: light-dark(#ccd4dc, #3b4651);
+  --main: light-dark(#1559b7, #7db4ff);
+  --on-main: light-dark(#fff, #0c1a2c);
+  --yes: light-dark(#1b7a3d, #6fd694);
+  --on-yes: light-dark(#fff, #06200f);
+  --no: light-dark(#b3261e, #ff9d95);
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+body {
+  margin: 0;
+  background: var(--back);
+  color: var(--text);
+}
+
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+main.narrow {
+  max-width: 24rem;
+  padding-top: 4rem;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 1rem;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+nav {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+nav a {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 3px solid transparent;
+  color: inherit;
+  text-decoration: none;
+}
+
+nav a[aria-current] {
+  border-color: var(--main);
+  font-weight: 600;
+}
+
+a {
+  color: var(--main);
+}
+
+h1 {
+  margin: 0.5rem 0;
+  font-size: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+h1:focus {
+  outline: none;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+small {
+  color: var(--soft);
+}
+
+.card {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1.25rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  overflow-x: auto;
+}
+
+.card p,
+.notice p {
+  margin: 0;
+}
+
+.card p:empty,
+.problem:empty {
+  display: none;
+}
+
+.stack {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+
+.tiles .card {
+  margin: 0;
+}
+
+.notice {
+  padding: 0.5rem 1rem;
+  background: var(--main);
+  color: var(--on-main);
+  text-align: center;
+}
+
+.good {
+  color: var(--yes);
+}
+
+.problem {
+  color: var(--no);
+}
+
+dl {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+dt {
+  color: var(--soft);
+}
+
+dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+th {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.numbers {
+  justify-self: start;
+  width: auto;
+}
+
+.numbers :is(th, td):not(:first-child) {
+  min-width: 6rem;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+input,
+select,
+button {
+  box-sizing: border-box;
+  min-height: 2.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+
+option {
+  color: CanvasText;
+  background: Canvas;
+}
+
+button {
+  justify-self: start;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.main {
+  border-color: transparent;
+  background: var(--main);
+  color: var(--on-main);
+  font-weight: 600;
+}
+
+.danger {
+  border-color: var(--no);
+  color: var(--no);
+}
+
+.actions,
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.line {
+  align-items: end;
+}
+
+.careful,
+.careful [role='group'] {
+  display: grid;
+  gap: 0.5rem;
+}
+
+code {
+  font-family: ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+
+.code {
+  font-size: 1.25rem;
+  letter-spacing: 0.05em;
+}
+
+dialog {
+  width: min(24rem, 90vw);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--card);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:focus-visible {
+  outline: 3px solid var(--main);
+  outline-offset: 2px;
+}

@@ -1,0 +1,210 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
+import { Session } from '../api';
+import { alice, Server, status } from '../test/server';
+import { App } from './App';
+
+const minute = 60_000;
+let server: Server;
+let session: Session;
+
+function open(setupCode: string | null = null) {
+  session = new Session(server.fetch);
+  render(
+    <StrictMode>
+      <App session={session} setupCode={setupCode} />
+    </StrictMode>,
+  );
+}
+
+async function openSignedIn(hash = '') {
+  location.hash = hash;
+  server.signedIn = true;
+  server.ends = Date.now() + server.minutes * minute;
+  open();
+  await screen.findByText('root');
+}
+
+const pass = (milliseconds: number) => act(() => vi.advanceTimersByTimeAsync(milliseconds));
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label), { target: { value } });
+const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-11T09:00:00Z') });
+  server = new Server();
+  location.hash = '';
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+describe('signing in', () => {
+  it('says what is wrong, and then opens the overview', async () => {
+    open();
+    await screen.findByRole('button', { name: 'Sign in' });
+    type('Name', 'root');
+    type('Password', 'wrong');
+    click('Sign in');
+    expect(await screen.findByText('Name or password is wrong.')).toBeVisible();
+    type('Password', 'right');
+    click('Sign in');
+    expect(await screen.findByRole('heading', { name: 'Overview' })).toHaveFocus();
+  });
+
+  it('sets the first password with the code of the link', async () => {
+    open('good');
+    type('Password', 'a long password');
+    type('Password again', 'another password');
+    expect(screen.getByText('The passwords differ.')).toBeVisible();
+    type('Password again', 'a long password');
+    click('Save and sign in');
+    await screen.findByText('root');
+    expect(server.asked.find(({ path }) => path === 'setup')?.content).toEqual({
+      code: 'good',
+      password: 'a long password',
+    });
+  });
+
+  it('waits for a server that is away', async () => {
+    server.away = true;
+    open();
+    expect(await screen.findByText(/Trying again/)).toBeVisible();
+    server.away = false;
+    await pass(5_000);
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeVisible();
+  });
+});
+
+describe('a session', () => {
+  it('ends without a person, although the page goes on asking, and leaves nothing on the page', async () => {
+    await openSignedIn();
+    await screen.findByText('Alice Ahl');
+    await pass(28 * minute + 1_000);
+    expect(screen.getByText(/signed out soon/)).toBeVisible();
+    await pass(2 * minute);
+    expect(screen.getByText('Your session has ended.')).toBeVisible();
+    expect(screen.queryByText('Alice Ahl')).toBeNull();
+    expect(server.asked.some(({ byPerson }) => byPerson)).toBe(false);
+  });
+
+  it('lasts while somebody uses the page', async () => {
+    await openSignedIn('#/account');
+    for (let i = 0; i < 4; i++) {
+      await pass(20 * minute);
+      act(() => session.acted());
+      await pass(100);
+    }
+    expect(screen.getByText('root')).toBeVisible();
+    expect(server.asked.filter(({ byPerson }) => byPerson)).toHaveLength(4);
+  });
+
+  it('that was ended elsewhere closes the page', async () => {
+    await openSignedIn();
+    server.signedIn = false;
+    await pass(5_100);
+    expect(await screen.findByText('Your session has ended.')).toBeVisible();
+  });
+});
+
+describe('something dangerous', () => {
+  it('asks for the password, and then does it', async () => {
+    server.confirmed = false;
+    await openSignedIn(`#/users/${alice.id}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete…' }));
+    click('Delete');
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'wrong' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+    expect(await dialog.findByText('The password is wrong.')).toBeVisible();
+    fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'right' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByRole('heading', { name: 'Users' })).toBeVisible();
+    expect(server.count('DELETE', `users/${alice.id}`)).toBe(2);
+  });
+
+  it('does nothing if the password is refused', async () => {
+    server.confirmed = false;
+    await openSignedIn('#/recovery');
+    expect(await screen.findByText(/1 of these calls have a meeting/)).toBeVisible();
+    click('Sign out everybody…');
+    click('Sign out everybody');
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    expect(await screen.findByText('Nothing was changed.')).toBeVisible();
+    expect(server.count('POST', 'recovery/revoke-all')).toBe(1);
+  });
+});
+
+describe('the overview', () => {
+  it('shows what is not available as that, and not as zero', async () => {
+    server.status = { ...status, database: null, calls: null, accounts: null };
+    await openSignedIn();
+    const database = within(await screen.findByRole('region', { name: 'Database' }));
+    expect(database.getByText('not available')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Nexus' })).toHaveTextContent('512 MB');
+    expect(screen.queryByText(/^0$/)).toBeNull();
+  });
+
+  it('keeps the last values while Nexus is away, and goes on by itself', async () => {
+    await openSignedIn();
+    await screen.findByText('Alice Ahl');
+    server.away = true;
+    await pass(5_100);
+    expect(screen.getByText(/Trying again/)).toBeVisible();
+    expect(screen.getByText('Alice Ahl')).toBeVisible();
+    server.away = false;
+    await pass(5_100);
+    await waitFor(() => expect(screen.queryByText(/Trying again/)).toBeNull());
+  });
+
+  it('asks nothing while nobody can see it', async () => {
+    await openSignedIn();
+    await screen.findByText('Alice Ahl');
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    await pass(6_000);
+    const before = server.count('GET', 'status');
+    await pass(minute);
+    expect(server.count('GET', 'status')).toBe(before);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await waitFor(() => expect(server.count('GET', 'status')).toBe(before + 1));
+  });
+});
+
+describe('a user', () => {
+  it('gets a code that is shown only once', async () => {
+    await openSignedIn(`#/users/${alice.id}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Create code' }));
+    expect(await screen.findByText('ABCD-EFGH')).toBeVisible();
+    act(() => {
+      location.hash = '#/users';
+    });
+    fireEvent.click(await screen.findByRole('link', { name: 'alice' }));
+    act(() => {
+      location.hash = `#/users/${alice.id}`;
+    });
+    expect(await screen.findByText(/There is an unused code/)).toBeVisible();
+    expect(screen.queryByText('ABCD-EFGH')).toBeNull();
+  });
+
+  it('can be disabled and enabled', async () => {
+    await openSignedIn(`#/users/${alice.id}`);
+    fireEvent.click(await screen.findByRole('button', { name: 'Disable…' }));
+    click('Disable');
+    fireEvent.click(await screen.findByRole('button', { name: 'Enable' }));
+    expect(await screen.findByRole('button', { name: 'Disable…' })).toBeVisible();
+  });
+});
+
+it('audit records go back in time', async () => {
+  await openSignedIn('#/audit');
+  fireEvent.click(await screen.findByRole('button', { name: 'Older' }));
+  await waitFor(() => expect(screen.getAllByRole('cell', { name: 'Create code' })).toHaveLength(2));
+  expect(server.asked.at(-1)?.path).toBe('audit?before=2');
+  fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'deleteUser' } });
+  await waitFor(() => expect(server.asked.at(-1)?.path).toBe('audit?action=deleteUser'));
+});

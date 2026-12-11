@@ -30,6 +30,9 @@ All notable changes are recorded here. The format follows
   disable, enable and delete them, create and withdraw codes, and remove devices.
   Browsers and programs sign in with a one-time code and can search for other
   users.
+- Nexus Admin, a web application of its own for the people who run the server:
+  manage users, codes and devices, see the state of the installation and read the
+  audit records.
 - Administrators with their own names and passwords, created on the command line.
   Their changes are recorded: who did what, when, and about whom.
 - State of the installation: server, database, users, devices, calls and Meety.

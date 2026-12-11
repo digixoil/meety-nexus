@@ -1,4 +1,5 @@
 using Aspire.Hosting.Dotnet;
+using Aspire.Hosting.JavaScript;
 using Meety.Nexus.AppHost;
 
 // Development stack: PostgreSQL, Meety and LiveKit in containers; the Nexus server and the Vite
@@ -37,6 +38,8 @@ IResourceBuilder<ContainerResource> database = builder.AddContainer("database", 
 
 IResourceBuilder<DotnetProjectResource> server = builder.AddDotnetProject("server", "../Meety.Nexus.Server/Meety.Nexus.Server.csproj")
     .WithEnvironment("Nexus__PublicBaseUrl", Ports.Url(Ports.Web))
+    .WithEnvironment("Nexus__Admin__PublicBaseUrl", Ports.Url(Ports.Admin))
+    .WithEnvironment("Nexus__Admin__ListenUrl", Ports.Url(Ports.AdminServer))
     .WithEnvironment("Nexus__Database__ConnectionString", ReferenceExpression.Create(
         $"Host=127.0.0.1;Port={Ports.Text(Ports.Database)};Database=nexus;Username=nexus;Password={databasePassword}"))
     .WithHttpHealthCheck("/health/ready")
@@ -61,24 +64,27 @@ else
     AddMeety(mediaAddress!);
 }
 
-builder.AddViteApp("web", "../Meety.Nexus.Web")
-    .WithEndpoint("http", endpoint =>
-    {
-        endpoint.Port = Ports.Web;
-        endpoint.TargetPort = Ports.Web;
-        endpoint.IsProxied = false;
-    })
-    .WithEnvironment("NEXUS_SERVER_URL", server.GetEndpoint("http"))
-    .WithHttpHealthCheck("/")
-    .WithUrlForEndpoint("http", url =>
-    {
-        url.Url = Ports.Url(Ports.Web);
-        url.DisplayText = "Nexus";
-    })
-    .WaitFor(server);
+AddWebApplication("web", "../Meety.Nexus.Web", "Nexus", Ports.Web).WithEnvironment("NEXUS_SERVER_URL", server.GetEndpoint("http"));
+AddWebApplication("admin", "../Meety.Nexus.Admin", "Nexus Admin", Ports.Admin).WithEnvironment("NEXUS_ADMIN_URL", Ports.Url(Ports.AdminServer));
 
 await builder.Build().RunAsync().ConfigureAwait(false);
 return 0;
+
+IResourceBuilder<ViteAppResource> AddWebApplication(string name, string folder, string title, int port) =>
+    builder.AddViteApp(name, folder)
+        .WithEndpoint("http", endpoint =>
+        {
+            endpoint.Port = port;
+            endpoint.TargetPort = port;
+            endpoint.IsProxied = false;
+        })
+        .WithHttpHealthCheck("/")
+        .WithUrlForEndpoint("http", url =>
+        {
+            url.Url = Ports.Url(port);
+            url.DisplayText = title;
+        })
+        .WaitFor(server);
 
 void AddMeety(string media)
 {

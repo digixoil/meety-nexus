@@ -39,8 +39,9 @@ run_dotnet() {
   done
 }
 
-run_web() {
-  cd "$root/src/Meety.Nexus.Web"
+check_web_application() {
+  printf '\n==== %s\n' "$1"
+  cd "$root/src/$1"
   step "npm ci";     npm ci --no-audit
   step "format";     npm run format:check
   step "API types";  npm run api-types:check
@@ -49,6 +50,11 @@ run_web() {
   step "unit tests"; npm test
   step "build";      npx vite build --outDir dist
   step "npm audit";  npm audit --omit=dev --audit-level=high
+}
+
+run_web() {
+  check_web_application Meety.Nexus.Web
+  check_web_application Meety.Nexus.Admin
   cd "$root/src/Meety.Nexus.E2E"
   step "browser tests: npm ci";    npm ci --no-audit
   step "browser tests: typecheck"; npm run typecheck

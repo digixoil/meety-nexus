@@ -396,11 +396,25 @@ a change that does not fit breaks the build.
 - **Browsers allow sound only after a click or a key on the page.** Until then the page offers "Turn on sound", and leaves the ringing to a tab that may play.
 - **Without a connection the call ends on the page at its deadline:** no tone, no buttons, "No connection". After reconnecting the page shows what became of it.
 - **A page checks its stream at once** when it becomes visible or the network returns. After the computer has slept it opens a new one in any case. It notices the sleep because the time of day has moved on and the clock for timers has not; where that clock goes on, the silence is noticed as usual.
+- **Browsers slow down a tab that has been hidden for some minutes:** its timers run only about once a minute. News from the server arrives all the same. But after the connection was lost, it can take about a minute until the page is connected again.
 - **One click leads into the meeting.** Browsers allow a new tab only in a click, and when the meeting is ready nobody clicks. So calling and accepting open a second Nexus page at once. It follows the call and then becomes the meeting, without a connection back to Nexus. It closes by itself if the call comes to nothing. If the browser refuses the tab, "Open meeting" in the first page does the same.
 - **The link stays in memory** and is dropped when the call ends.
 - **Nexus never uses the camera or the microphone;** Meety does. The browser asks each person once whether Meety may, and Meety asks once for a name.
 - **Missed calls count as seen when the page with the list is visible.** Until then the title of the page shows their number. They stay marked as new until the user comes back to the page the next time.
 - **A start is repeated with the same request ID** if no answer comes, so one click never makes two calls.
+
+## Nexus Admin
+
+`Meety.Nexus.Admin` is an application of its own, with its own address. It
+shares no code with the web client and uses only the Admin API. It has two
+parts: `api` sends the requests and knows who is signed in, `ui` contains the
+views.
+
+- **When the session ends, the page shows nothing more.** It knows the end from `Nexus-Session-Ends` in every answer. Two minutes before, it says so.
+- **Only a click or a key keeps the session alive.** The page then sends `Nexus-By-Person` with its next request. The overview fetches news every 5 seconds without it.
+- **Something dangerous waits for the password.** If the server answers `confirmation-required`, the page asks for the password and repeats the request.
+- **A code is shown once.** Leaving the page of the user removes it.
+- **If Nexus does not answer,** the last values stay with a notice, and the page tries again by itself. It asks nothing while nobody can see it.
 
 ## Errors
 

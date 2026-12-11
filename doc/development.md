@@ -9,17 +9,19 @@
 ## Start everything
 
 ```bash
-cd src/Meety.Nexus.Web && npm ci && cd -     # once
+(cd src/Meety.Nexus.Web && npm ci)      # once
+(cd src/Meety.Nexus.Admin && npm ci)    # once
 dotnet run --project src/Meety.Nexus.AppHost
 ```
 
 This starts PostgreSQL, Meety and LiveKit in containers, and the Nexus server
-and web client as normal processes that you can debug. In Visual Studio or
+and the two web applications as normal processes that you can debug. In Visual Studio or
 Rider, start the project `Meety.Nexus.AppHost`. Ctrl+C stops everything.
 
 | Address | What |
 |---|---|
 | `http://127.0.0.1:5183` | Nexus |
+| `http://127.0.0.1:5184` | Nexus Admin |
 | `http://127.0.0.1:8090/version` | Nexus server |
 | `http://127.0.0.1:8180` | Meety |
 | Printed at the start, port 17400 | Dashboard with states, logs and traces |
@@ -58,6 +60,15 @@ curl -X POST http://127.0.0.1:8090/api/v1/devices -H "Content-Type: application/
   -d '{"code":"<code>","deviceName":"Terminal"}'
 curl http://127.0.0.1:8090/api/v1/me -H "Authorization: Bearer <token>"
 ```
+
+### Create an administrator
+
+```bash
+dotnet run --no-build --project src/Meety.Nexus.Server -- admin create root
+```
+
+Open the link that it shows and set a password. From then on you can do the
+rest in Nexus Admin.
 
 Use Chrome, Edge or Firefox for local development. Safari keeps the sign-in
 only with HTTPS.
@@ -107,7 +118,9 @@ dotnet run
 
 `http://127.0.0.1:8090/health/ready` answers `Healthy` as soon as the server
 has created its tables. `npm run dev` in `src/Meety.Nexus.Web` starts the web
-client at `http://127.0.0.1:5183`; it passes requests on to the server.
+client at `http://127.0.0.1:5183`; it passes requests on to the server. For
+Nexus Admin, set `Nexus:Admin:PublicBaseUrl` to `http://127.0.0.1:5184` and run
+`npm run dev` in `src/Meety.Nexus.Admin`.
 
 ## Settings
 
@@ -191,14 +204,14 @@ All but the first two ask the running server through its socket. They end with
 ```bash
 ci/gates.sh          # everything
 ci/gates.sh dotnet   # server
-ci/gates.sh web      # web client
+ci/gates.sh web      # web applications
 ```
 
 | Project | Checks |
 |---|---|
 | `Meety.Nexus.UnitTests` | Rules without a database, and which folder may use which |
 | `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections and after a crash of either; a stand-in for Meety, and the released Meety for what Nexus expects of it |
-| `Meety.Nexus.E2E` | A browser signs in; two people call each other, meet, and hear and see each other with simulated devices; one loses the network and gets it back; three tabs ring once, also in Firefox and WebKit. Needs the development stack |
+| `Meety.Nexus.E2E` | A browser signs in; two people call each other, meet, and hear and see each other with simulated devices; one loses the network and gets it back; three tabs ring once, also in Firefox and WebKit; an administrator lets somebody in and out again. Needs the development stack |
 
 The integration tests start PostgreSQL, Meety and LiveKit with Docker. To use
 an existing PostgreSQL instead, put its connection string into
