@@ -77,7 +77,13 @@ nexus user delete before-backup --yes >/dev/null
 expect "deleted after the backup" 401 "$(api me "$before")"
 docker compose exec -T database createdb -U nexus nexus_restored
 docker compose exec -T database pg_restore -U nexus -d nexus_restored --exit-on-error < backups/*.dump
+meety() { curl -s -b meety-jar -c meety-jar -o "${out:-/dev/null}" -w '%{http_code}' -H 'Origin: http://127.0.0.1:8080' -H 'Content-Type: application/json' "http://127.0.0.1:8080/api/$1" "${@:2}"; }
+meety identity -X PUT -d '{"displayName":"Check"}' >/dev/null
+out=meeting meety conferences -X POST -d '{}' >/dev/null
+running="$(python3 -c 'import json; print(json.load(open("meeting"))["key"])')"
 docker compose stop nexus 2>/dev/null
+expect "without Nexus: a meeting goes on in Meety" 200 "$(meety "conferences/$running/join" -X POST)"
+expect "without Nexus: a meeting begins in Meety" 201 "$(meety conferences -X POST -d '{}')"
 docker compose exec -T database psql -q -U nexus -d postgres \
   -c 'ALTER DATABASE nexus RENAME TO nexus_before_restore' -c 'ALTER DATABASE nexus_restored RENAME TO nexus'
 start

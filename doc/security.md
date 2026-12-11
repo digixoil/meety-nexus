@@ -17,7 +17,7 @@ flowchart LR
     subgraph Server
         P[Reverse proxy, HTTPS]
         N["Nexus<br>port 8090"]
-        AD["Nexus Admin<br>port 8091, only this machine"]
+        AD["Nexus Admin<br>port 8091, not from outside"]
         SO["Socket for commands<br>only the server's user"]
         subgraph inner["Inner network, no way out"]
             D[(PostgreSQL)]
@@ -50,6 +50,8 @@ Nexus gives up camera and microphone for its own pages. Only Meety uses them.
 
 1. **Keep Nexus Admin closed.** `NEXUS_ADMIN_BIND` stays `127.0.0.1`. Do not let a proxy lead to port 8091, except
    [for networks that you know](deployment.md#nexus-admin-at-its-own-address).
+   Other containers in the network of your proxy (`NEXUS_EDGE_NETWORK`) can reach this port too, and
+   still need a password there. Let only containers that you trust join this network.
 2. **Keep `.env` and the backups safe.** Only you should be able to read them.
 3. **Name the network of your proxy** in `NEXUS_TRUSTED_PROXY_NETWORK`, as narrow
    as `verify.sh` says. A network that is too wide lets others pretend an address.
@@ -64,6 +66,11 @@ After something has happened: [After an incident](operations.md#after-an-inciden
 ## What Nexus does not protect from
 
 - **Whoever controls the server** can read the database and change Nexus.
+- **Administrators** can create a code for every user and sign in with it as that user. The audit records
+  say who created a code for whom, and the user sees the new device in their list. An administrator also sees who is
+  in a call with whom at the moment, but not what they say.
+- **A hole in Traefik** of this installation: it reads the socket of Docker, and whoever controls that
+  controls the server. This is usual for Traefik. Keep it up to date.
 - **Whoever has a device** that is signed in is that user. Lock your devices,
   and sign out lost ones.
 - **People with an account** can find and call everybody on the same server. There is no
@@ -85,7 +92,9 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
 | Personal list and settings | Until the user changes or is deleted |
 | Calls: who, whom, when, audio or video, how it ended | 30 days (`NEXUS_HISTORY_DAYS`). If both have cleared the call from their history, the names are removed earlier |
+| Administrators: name, a hash of the password, sessions | Until the administrator is removed; sessions at most 12 hours |
 | Audit records: who did what to whom, with IDs | 365 days (`NEXUS_AUDIT_DAYS`) |
+| Log of the server: IDs of users, devices and calls with times, without names | Docker keeps the last 30 MB |
 | Links to meetings | Encrypted, until the call ends |
 | Backups | As long as you keep them |
 
@@ -101,7 +110,7 @@ Meety, and a receiver for logs if you name one. Traefik asks Let's Encrypt for c
 then appear in a public list.
 
 **Deleting a user** removes the name, devices, list and settings at once. Others keep
-their calls, without the name. Audit records keep the ID, which then leads to nobody.
+their calls, without the name. Audit records and the log keep the ID, which then leads to nobody.
 Old backups still have the name: delete them in time.
 
 **If you run Nexus for others,** you are the one who answers for these data. Tell
