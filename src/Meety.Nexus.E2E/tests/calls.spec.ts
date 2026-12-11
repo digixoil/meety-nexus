@@ -82,6 +82,15 @@ test('Two people call each other and are connected at once', async ({ browser })
   await caller.waitForTimeout(13_000);
   await expect(caller.getByText('Connected', { exact: true })).toBeVisible();
 
+  // An interrupted run may have left the sound off, and missed calls.
+  const sound = recipient.getByRole('checkbox', { name: 'Sound for incoming calls' });
+  await sound.check();
+  if (await recipient.getByRole('button', { name: 'Clear history' }).isVisible()) {
+    await press(recipient, 'Clear history');
+    await press(recipient, 'Clear');
+    await expect(history(recipient).getByRole('listitem')).toHaveCount(0);
+  }
+
   // The caller sees the difference between "not reached yet" and "it rings".
   let report = () => undefined as void;
   const held = new Promise<void>((resolve) => (report = resolve));
@@ -166,7 +175,6 @@ test('Two people call each other and are connected at once', async ({ browser })
 
   // A missed call is in the history at once, and one click there calls back. Without the sound the
   // called person only sees it.
-  const sound = recipient.getByRole('checkbox', { name: 'Sound for incoming calls' });
   const saved = () => recipient.waitForResponse((answer) => answer.url().endsWith('/settings'));
   const off = saved();
   await sound.uncheck();

@@ -38,6 +38,8 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
     /// <summary>The address of Nexus Admin.</summary>
     public const string AdminOrigin = "https://admin.test";
 
+    private static int s_ports = Random.Shared.Next(10_000);
+
     private readonly WebApplication _app;
     private readonly HttpClient _client;
 
@@ -109,11 +111,23 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
         return server;
     }
 
+    /// <summary>Never the same twice, and below those that the system gives to others by itself.</summary>
     private static int FreePort()
     {
-        using Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
+        while (true)
+        {
+            int port = 20_000 + (Interlocked.Increment(ref s_ports) % 10_000);
+            using Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+            try
+            {
+                socket.Bind(new IPEndPoint(IPAddress.Loopback, port));
+                return port;
+            }
+            catch (SocketException)
+            {
+                // In use by somebody else.
+            }
+        }
     }
 
     /// <summary>For tests in which the server may do nothing by itself.</summary>
