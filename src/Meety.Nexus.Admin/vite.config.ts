@@ -11,6 +11,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: false,
+    // Fonts stay files: the server allows no font inside a style sheet.
+    assetsInlineLimit: 0,
   },
   server: {
     host: '127.0.0.1',

@@ -63,12 +63,28 @@ const Away = ({ what }: { what: 'nexus' | 'database' }) => (
   </p>
 );
 
+const Brand = () => (
+  <span className="brand">
+    <picture>
+      <source srcSet="/branding/nexus-logo-dark.svg" media="(prefers-color-scheme: dark)" />
+      <img
+        className="logo"
+        src="/branding/nexus-logo-light.svg"
+        alt="Nexus"
+        width="425"
+        height="145"
+      />
+    </picture>{' '}
+    Admin
+  </span>
+);
+
 function Frame({ session, name }: { session: Session; name: string }) {
   const { parts } = useRoute();
   const { busy, problem, run } = useAction(session);
   return (
     <header>
-      <strong>Nexus Admin</strong>
+      <Brand />
       <nav aria-label="Pages">
         {pages.map(([path, title]) => (
           <a
@@ -119,7 +135,9 @@ function SignIn({ session, ended }: { session: Session; ended: boolean }) {
           void run(() => session.signIn(name, password));
         }}
       >
-        <h1>Nexus Admin</h1>
+        <h1>
+          <Brand />
+        </h1>
         {ended && <p role="status">Your session has ended.</p>}
         <Field
           label="Name"

@@ -1,16 +1,17 @@
 :root {
   color-scheme: light dark;
-  --back: light-dark(#f4f6f8, #14181d);
-  --card: light-dark(#fff, #1e242b);
-  --text: light-dark(#1b2430, #e8edf2);
-  --soft: light-dark(#586575, #a3b0bd);
-  --line: light-dark(#ccd4dc, #3b4651);
-  --main: light-dark(#1559b7, #7db4ff);
-  --on-main: light-dark(#fff, #0c1a2c);
-  --yes: light-dark(#1b7a3d, #6fd694);
-  --on-yes: light-dark(#fff, #06200f);
+  /* The palette of Meety (doc/branding). The main colour is its darker teal, so that white text on it
+     stays readable. */
+  --back: light-dark(#f0fdfa, #0b202a);
+  --card: light-dark(#fff, #12303d);
+  --text: light-dark(#102b3b, #f0fdfa);
+  --soft: light-dark(#526873, #b4cfd2);
+  --line: light-dark(#bfe0da, #2b4a57);
+  --main: light-dark(#0f766e, #2dd4bf);
+  --on-main: light-dark(#fff, #0b202a);
   --no: light-dark(#b3261e, #ff9d95);
-  font-family: system-ui, sans-serif;
+  accent-color: var(--main);
+  font-family: 'Manrope Variable', system-ui, sans-serif;
   line-height: 1.5;
 }
 
@@ -73,9 +74,30 @@ h1:focus {
   outline: none;
 }
 
+h1,
+h2 {
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
 h2 {
   margin: 0;
   font-size: 1.1rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.logo {
+  display: block;
+  width: auto;
+  height: 2.25rem;
+  margin-top: 0.25rem; /* Its letters and the word beside it stand on one line. */
 }
 
 small {
@@ -128,7 +150,7 @@ small {
 }
 
 .good {
-  color: var(--yes);
+  color: var(--main);
 }
 
 .problem {
@@ -197,7 +219,7 @@ button {
   box-sizing: border-box;
   min-height: 2.5rem;
   padding: 0.4rem 0.9rem;
-  border: 1px solid var(--line);
+  border: 1px solid var(--soft);
   border-radius: 0.5rem;
   background: transparent;
   color: inherit;
@@ -211,6 +233,9 @@ option {
 
 button {
   justify-self: start;
+  border-color: var(--main);
+  color: var(--main);
+  font-weight: 600;
   cursor: pointer;
 }
 

@@ -34,7 +34,21 @@ export function App({ client }: { client: Client }) {
     <main>
       <title>{calling ? `${call.otherUser.displayName} is calling` : `${missed}Meety Nexus`}</title>
       <header>
-        <h1>Meety Nexus</h1>
+        <h1>
+          <picture>
+            <source
+              srcSet="/branding/meety-nexus-logo-dark.svg"
+              media="(prefers-color-scheme: dark)"
+            />
+            <img
+              className="logo"
+              src="/branding/meety-nexus-logo-light.svg"
+              alt="Meety Nexus"
+              width="745"
+              height="145"
+            />
+          </picture>
+        </h1>
         {user && <span>{user.displayName}</span>}
       </header>
       {account === 'checking' && <p role="status">Connecting…</p>}

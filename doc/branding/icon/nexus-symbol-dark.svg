@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="title desc" width="120" height="120" viewBox="0 0 120 120">
+<title id="title">Meety Nexus symbol</title><desc id="desc">Two connected people forming an N, the symbol of Meety Nexus.</desc>
+<g>
+    <circle cx="24" cy="22" r="13" fill="#2DD4BF"/><path d="M24 98 V56 L60 77" fill="none" stroke="#2DD4BF" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="96" cy="22" r="13" fill="#99F6E4"/><path d="M96 56 V98 L60 77" fill="none" stroke="#99F6E4" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>
