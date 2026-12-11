@@ -31,7 +31,9 @@ export function App({ session, setupCode }: { session: Session; setupCode: strin
     return <SetUp session={session} code={code} done={() => setCode(null)} />;
   }
   if (state.phase === 'starting') {
-    return <main className="narrow">{state.away ? <Away /> : <p>Loading…</p>}</main>;
+    return (
+      <main className="narrow">{state.away ? <Away what={state.away} /> : <p>Loading…</p>}</main>
+    );
   }
   if (state.phase === 'signedOut') {
     return <SignIn session={session} ended={state.ended} />;
@@ -41,7 +43,11 @@ export function App({ session, setupCode }: { session: Session; setupCode: strin
       <Frame session={session} name={state.name} />
       {(state.away || state.endsSoon) && (
         <div className="notice" role="status">
-          {state.away ? <Away /> : <p>You will be signed out soon. Click or type to stay.</p>}
+          {state.away ? (
+            <Away what={state.away} />
+          ) : (
+            <p>You will be signed out soon. Click or type to stay.</p>
+          )}
         </div>
       )}
       <Page session={session} />
@@ -50,7 +56,12 @@ export function App({ session, setupCode }: { session: Session; setupCode: strin
   );
 }
 
-const Away = () => <p>Nexus does not answer. Trying again…</p>;
+const Away = ({ what }: { what: 'nexus' | 'database' }) => (
+  <p>
+    {what === 'database' ? 'Nexus cannot use its database.' : 'Nexus does not answer.'} Trying
+    again…
+  </p>
+);
 
 function Frame({ session, name }: { session: Session; name: string }) {
   const { parts } = useRoute();

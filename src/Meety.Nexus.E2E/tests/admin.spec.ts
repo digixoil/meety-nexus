@@ -38,8 +38,8 @@ test('An administrator manages a user', async ({ browser }) => {
   await picture(admin, 'user');
 
   // The call of the new user is in the overview.
-  await user.getByLabel('Find people').fill('stack-check-recipient');
-  await user.getByRole('button', { name: 'Audio call to stack-check-recipient' }).click();
+  await user.getByLabel('Find people').fill('stack-check');
+  await user.getByRole('button', { name: 'Audio call to stack-check', exact: true }).click();
   await admin.getByRole('link', { name: 'Overview' }).click();
   await expect(admin.getByRole('cell', { name: 'Somebody New' })).toBeVisible();
   await picture(admin, 'overview');

@@ -12,8 +12,8 @@ export interface SessionState {
   ended: boolean;
   /** The session ends soon unless somebody does something. */
   endsSoon: boolean;
-  /** Nexus does not answer. */
-  away: boolean;
+  /** What does not answer. */
+  away: 'nexus' | 'database' | null;
   /** A dangerous change waits for the password. */
   passwordWanted: boolean;
 }
@@ -23,9 +23,12 @@ const nobody: SessionState = {
   name: '',
   ended: false,
   endsSoon: false,
-  away: false,
+  away: null,
   passwordWanted: false,
 };
+
+const whatIsAway = (error: unknown) =>
+  error instanceof Away && error.withoutDatabase ? 'database' : 'nexus';
 
 /** Who is signed in to this page, and until when. As soon as nobody is, the page shows nothing more. */
 export class Session {
@@ -76,7 +79,7 @@ export class Session {
           this.#change(nobody);
           return;
         }
-        this.#change({ away: true });
+        this.#change({ away: whatIsAway(error) });
         await new Promise((resolve) => setTimeout(resolve, retryAfter));
       }
     }
@@ -99,13 +102,13 @@ export class Session {
   async run<T>(work: () => Promise<T>): Promise<T> {
     try {
       const result = await work();
-      this.#change({ away: false });
+      this.#change({ away: null });
       return result;
     } catch (error) {
       if (error instanceof Away) {
-        this.#change({ away: true });
+        this.#change({ away: whatIsAway(error) });
       } else if (error instanceof Refused) {
-        this.#change({ away: false });
+        this.#change({ away: null });
         if (error.kind === 'sign-in-required') {
           this.#end(true);
         } else if (error.kind === 'confirmation-required') {

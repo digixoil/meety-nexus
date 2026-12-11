@@ -147,6 +147,21 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.StartsWith("Signed out 0 devices of 0 users.", await DoAsync(scene.Server, "revoke-all", "--yes"), StringComparison.Ordinal);
     }
 
+    /// <summary>It stops at one user. Whoever was before is signed out, and the next attempt does the rest.</summary>
+    [Fact]
+    public async Task RevokeAll_WasInterrupted_AndIsStartedAgain()
+    {
+        await using Scene scene = await SceneAsync();
+        Guid last = await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM users ORDER BY id DESC LIMIT 1");
+        await PostgresServer.ExecuteAsync(scene.Connection, $"ALTER TABLE audit_records ADD CONSTRAINT interrupted CHECK (user_id IS DISTINCT FROM '{last}') NOT VALID");
+        Assert.NotEqual(0, (await scene.Server.CommandAsync("revoke-all", "--yes")).ExitCode);
+        Assert.True(await scene.CountAsync("devices") >= 1);
+        await PostgresServer.ExecuteAsync(scene.Connection, "ALTER TABLE audit_records DROP CONSTRAINT interrupted");
+        await DoAsync(scene.Server, "revoke-all", "--yes");
+        Assert.Equal(0L, await scene.CountAsync("devices"));
+        Assert.Equal(HttpStatusCode.Created, (await scene.Server.EnrolAsync(await scene.Server.CreateCodeAsync("alice"))).Status);
+    }
+
     /// <summary>A server with old data is started. What somebody uses afterwards is not old any more.</summary>
     [Fact]
     public async Task Cleanup_RemovesWhatIsFromBeforeTheStart_AndNobodyHasUsedSince()

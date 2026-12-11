@@ -157,6 +157,10 @@ describe('the overview', () => {
     expect(screen.getByText(/Trying again/)).toBeVisible();
     expect(screen.getByText('Alice Ahl')).toBeVisible();
     server.away = false;
+    server.withoutDatabase = true;
+    await pass(5_100);
+    expect(screen.getByText(/cannot use its database/)).toBeVisible();
+    server.withoutDatabase = false;
     await pass(5_100);
     await waitFor(() => expect(screen.queryByText(/Trying again/)).toBeNull());
   });

@@ -84,6 +84,7 @@ export const record = (id: number): AuditEntry => ({
 export class Server {
   signedIn = false;
   away = false;
+  withoutDatabase = false;
   /** The password was entered recently. */
   confirmed = true;
   /** How long a session lasts without a person. */
@@ -101,6 +102,12 @@ export class Server {
     this.asked.push({ method, path, byPerson, content });
     if (this.away) {
       throw new TypeError('Failed to fetch');
+    }
+    if (this.withoutDatabase) {
+      return Response.json(
+        { type: 'urn:meety-nexus:unavailable', title: 'Not available at the moment. Try again.' },
+        { status: 503 },
+      );
     }
     const [status, body] = this.#answer(method, path, content as Record<string, string>);
     if (this.signedIn && (byPerson || status === 201)) {

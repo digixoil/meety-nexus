@@ -87,7 +87,7 @@ done
 for wanted in nexus.database.start 'INSERT INTO instance' /version; do
   if grep -qF -- "$wanted" <<<"$spans"; then echo "ok    $wanted"; else echo "FAIL  no trace with: $wanted"; status=1; fi
 done
-if grep -qiE 'password|username=' <<<"$spans"; then echo "FAIL  a trace holds a connection string"; status=1; else echo "ok    no connection string"; fi
+if grep -qiE '(password|username)=' <<<"$spans"; then echo "FAIL  a trace holds a connection string"; status=1; else echo "ok    no connection string"; fi
 
 printf '\n== browsers sign in; people call each other, meet, and lose the connection\n'
 export NEXUS_E2E_URL="$web" NEXUS_E2E_CODE="$code" NEXUS_E2E_CALL_CODES="$call_codes"

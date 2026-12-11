@@ -24,7 +24,15 @@ export class Refused extends Error {
 }
 
 /** Nobody has answered, or the server cannot work at the moment. */
-export class Away extends Error {}
+export class Away extends Error {
+  /** Nexus has answered itself, and cannot use its database. */
+  readonly withoutDatabase: boolean;
+
+  constructor(message: string, withoutDatabase = false, options?: ErrorOptions) {
+    super(message, options);
+    this.withoutDatabase = withoutDatabase;
+  }
+}
 
 export interface AuditFilter {
   action?: string;
@@ -125,6 +133,7 @@ export class Requests {
         method === 'GET'
           ? 'Nexus does not answer.'
           : 'Nexus did not answer. Check whether it was done before you try again.',
+        false,
         { cause: error },
       );
     }
@@ -143,7 +152,10 @@ export class Requests {
     if (type?.startsWith(prefix) && title && response.status !== 503) {
       throw new Refused(type.slice(prefix.length), title);
     }
-    throw new Away(title ?? `Nexus does not answer (${response.status}).`);
+    throw new Away(
+      title ?? `Nexus does not answer (${response.status}).`,
+      response.status === 503 && type !== undefined,
+    );
   }
 }
 

@@ -67,7 +67,7 @@ export function useLoaded<T>(
         setLoaded((before) => ({
           load,
           value: before?.load === load && !refused ? before.value : null,
-          problem: problemText(error),
+          problem: refused ? problemText(error) : '', // The notice above the page says it.
         }));
       }
       if (again !== undefined && !signal.aborted) {
