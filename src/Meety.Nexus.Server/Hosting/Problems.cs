@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.HttpResults;
@@ -29,6 +30,11 @@ public static class Problems
     public const string LoginNameTaken = Prefix + "login-name-taken";
     public const string UserNotFound = Prefix + "user-not-found";
     public const string UserDisabled = Prefix + "user-disabled";
+    public const string WrongPassword = Prefix + "wrong-password";
+    public const string InvalidPassword = Prefix + "invalid-password";
+    public const string ConfirmationRequired = Prefix + "confirmation-required";
+    public const string AdministratorNotFound = Prefix + "administrator-not-found";
+    public const string AdministrationOff = Prefix + "administration-off";
     public const string InvalidSettings = Prefix + "invalid-settings";
     public const string InvalidCall = Prefix + "invalid-call";
     public const string CallNotFound = Prefix + "call-not-found";
@@ -70,6 +76,12 @@ public static class Problems
             if (exception is SignedOutException)
             {
                 await Create(StatusCodes.Status401Unauthorized, SignInRequired, "Sign in first.").ExecuteAsync(httpContext).ConfigureAwait(false);
+                return true;
+            }
+
+            if (exception is ConfirmationRequiredException)
+            {
+                await Create(StatusCodes.Status403Forbidden, ConfirmationRequired, "Enter your password again.").ExecuteAsync(httpContext).ConfigureAwait(false);
                 return true;
             }
 

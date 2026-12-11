@@ -30,6 +30,12 @@ All notable changes are recorded here. The format follows
   disable, enable and delete them, create and withdraw codes, and remove devices.
   Browsers and programs sign in with a one-time code and can search for other
   users.
+- Administrators with their own names and passwords, created on the command line.
+  Their changes are recorded: who did what, when, and about whom.
+- State of the installation: server, database, users, devices, calls and Meety.
+- After an incident or a restore: sign out everybody, remove temporary data from
+  before the last start, and renew the encryption keys.
+- Metrics of calls, meetings, event streams and sign-ins.
 - Devices that were not used for a number of days can be signed out
   automatically. Off by default.
 - Own devices: see them, rename them, sign them out, and add another one with a

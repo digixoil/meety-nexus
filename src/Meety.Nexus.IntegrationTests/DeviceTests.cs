@@ -254,22 +254,24 @@ public sealed class DeviceTests(PostgresServer postgres)
 
         static async Task<HttpStatusCode> StreamUntilItEndsAsync(Device device, int number)
         {
+            HttpStatusCode status = HttpStatusCode.OK;
             await Task.Delay(number, Cancelled);
             using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(Cancelled);
             limit.CancelAfter(TimeSpan.FromSeconds(20));
             using HttpRequestMessage request = new(HttpMethod.Get, new Uri("/api/v1/events", UriKind.Relative));
             request.Headers.Authorization = new("Bearer", device.Token);
-            using HttpResponseMessage response = await device.Server.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
             try
             {
+                using HttpResponseMessage response = await device.Server.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                status = response.StatusCode;
                 await (await response.Content.ReadAsStreamAsync(limit.Token)).CopyToAsync(Stream.Null, limit.Token);
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or HttpRequestException { InnerException: IOException })
             {
-                // The end came while something was being written.
+                // The end came while something was being written, perhaps the very beginning. Whoever tries again is refused.
             }
 
-            return response.StatusCode;
+            return status;
         }
     }
 

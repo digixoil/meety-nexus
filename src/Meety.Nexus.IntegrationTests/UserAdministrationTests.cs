@@ -94,7 +94,11 @@ public sealed class UserAdministrationTests(PostgresServer postgres)
             "SELECT string_agg(query_to_xml(format('SELECT * FROM %I', tablename), true, true, '')::text, '') FROM pg_tables WHERE schemaname = 'public'");
         Assert.Contains("Bob Berg", tables, StringComparison.Ordinal);
         Assert.DoesNotContain("zebra", tables, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain(zoe.User.ToString(), tables, StringComparison.Ordinal);
+
+        // Only the record of what administrators did keeps the ID, which says nothing without the user.
+        string others = await PostgresServer.ReadAsync<string>(scene.Connection,
+            "SELECT string_agg(query_to_xml(format('SELECT * FROM %I', tablename), true, true, '')::text, '') FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'audit_records'");
+        Assert.DoesNotContain(zoe.User.ToString(), others, StringComparison.Ordinal);
     }
 
     [Fact]

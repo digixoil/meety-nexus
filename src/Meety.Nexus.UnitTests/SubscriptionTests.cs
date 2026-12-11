@@ -25,7 +25,7 @@ public sealed class SubscriptionTests
         subscription.Announce(9); // known already
         subscription.Announce(10);
         await UntilAsync(() => client.Text.Contains("10", StringComparison.Ordinal));
-        subscription.Close();
+        subscription.Close("test");
         Assert.True(await writing);
         Assert.Equal(
             "event: sync\ndata: {}\n\nevent: call\ndata: {\"revision\":9}\n\nevent: call\ndata: {\"revision\":10}\n\n",
@@ -41,7 +41,7 @@ public sealed class SubscriptionTests
         Task<bool> writing = subscription.WriteToAsync(client);
         await UntilAsync(() => client.Text.Contains("\"revision\":3", StringComparison.Ordinal));
         Assert.StartsWith("event: sync\n", client.Text, StringComparison.Ordinal);
-        subscription.Close();
+        subscription.Close("test");
         Assert.True(await writing);
     }
 
@@ -60,16 +60,16 @@ public sealed class SubscriptionTests
         using Client client = new();
         Task<bool> writing = subscription.WriteToAsync(client);
         await UntilAsync(() => client.Text.Contains("heartbeat", StringComparison.Ordinal));
-        subscription.Close();
+        subscription.Close("test");
         Assert.True(await writing.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
         string before = client.Text;
         subscription.Announce(1);
         await Task.Delay(Times.Heartbeat * 3, TestContext.Current.CancellationToken);
         Assert.Equal(before, client.Text);
-        subscription.Close(); // again
+        subscription.Close("test"); // again
     }
 
-    private static Subscription New() => new(Guid.NewGuid(), null, Times, new CancellationTokenSource(), _ => { });
+    private static Subscription New() => new(Guid.NewGuid(), null, Times, new CancellationTokenSource(), _ => { }, CancellationToken.None);
 
     private static async Task UntilAsync(Func<bool> condition)
     {

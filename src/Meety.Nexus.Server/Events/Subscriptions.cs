@@ -25,7 +25,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         }
     }
 
-    internal int Count
+    public int Count
     {
         get
         {
@@ -59,7 +59,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
 
             if (id is not null && streams.Find(open => open.Device == device && open.Id == id) is { } before)
             {
-                before.Close();
+                before.Close("replaced");
                 streams.Remove(before);
             }
 
@@ -68,7 +68,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
                 return null;
             }
 
-            Subscription stream = new(device, id, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget);
+            Subscription stream = new(device, id, times, CancellationTokenSource.CreateLinkedTokenSource(clientGone, ownership.Lost, lifetime.ApplicationStopping), Forget, clientGone);
             streams.Add(stream);
             return stream;
         }
@@ -108,7 +108,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
 
         foreach (Subscription stream in streams)
         {
-            stream.Close();
+            stream.Close("signed_out");
         }
     }
 
@@ -118,7 +118,7 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         ArgumentNullException.ThrowIfNull(users);
         foreach (Subscription stream in users.SelectMany(Of))
         {
-            stream.Close();
+            stream.Close("uncertain");
         }
     }
 

@@ -24,7 +24,7 @@ that it uses only what it may.
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
-| `Administration` | What operators do with users, codes and devices |
+| `Administration` | Administrators and their sessions, what they do with users, codes and devices, audit records, the state of the installation, help after an incident |
 | `AdminApi` | Requests of operators, and the commands that send them |
 | `Storage` | Tables, migrations, ownership of the database, changes, and the interface that is told about them |
 | `Hosting` | Start, settings, entrances, errors, exit codes |
@@ -36,16 +36,18 @@ The server has separate entrances, each with its own kind of sign-in:
 
 | Entrance | Serves | Who |
 |---|---|---|
-| Port | Client API `/api/v1` | Signed-in devices |
-| Local socket | Admin API `/admin/v1` | Whoever may open the socket: the server's own user |
+| Port for the client, 8090 | Client API `/api/v1` | Signed-in devices |
+| Port for Nexus Admin, 8091 | Admin API `/admin/v1` | Signed-in administrators. Closed unless `Nexus:Admin:PublicBaseUrl` is set |
+| Local socket | Admin API `/admin/v1`, and managing administrators | Whoever may open the socket: the server's own user |
 
 Every connection is marked when it is accepted, and every endpoint says at
 which entrance it exists and who may use it. An endpoint that does not say so
 does not exist. Nothing in a request can change this, for example the host
-name. At the port, the administration looks like any unknown address.
+name. At the port for the client, the administration looks like any unknown
+address. The port for Nexus Admin does not have to be reachable from outside.
 
-A test lists the endpoints that work without signing in: health, version, and
-signing in with a code.
+A test lists the endpoints that work without signing in: health, version,
+signing in with a code, and signing in as an administrator.
 
 ## Signing in
 
@@ -114,6 +116,54 @@ as those of the users:
 - **Deleting** does the same and then removes the user with devices, code, directory and settings. Others keep their calls with them, without a name. They are told, so that open pages drop the name too.
 - **Removing a device** withdraws the unused code of the user as well.
 
+## Administrators
+
+Administrators have their own names and passwords. They are no users: they
+cannot call anybody, and a user never becomes one. There is no first password.
+Whoever can use the socket creates an administrator and gets a link that is
+valid for 30 minutes and works once. With it the administrator sets a password
+of 12 to 128 characters.
+
+| Rule | |
+|---|---|
+| A session ends | 30 minutes after the last click or key, at most 12 hours after signing in. Asking for news does not keep it alive |
+| The password is asked again | before deleting a user, changing the password, and everything under "After an incident", if it was not entered in the last 10 minutes |
+| Attempts to sign in | 20 a minute per name and 10 per address |
+| Lost password | `admin reset`. It ends all sessions of that administrator |
+
+The session is a cookie that scripts cannot read. A request that changes
+something must come from the page of Nexus Admin itself (`Origin`). Every change checks
+the session once more when it is saved, so nothing happens after it has ended.
+
+### Audit records
+
+Every administrative change leaves a record in the same transaction: who, what,
+when, and about whom. Without a record, nothing changes. Attempts to sign in
+that failed are recorded as well, at most 100 an hour. A record contains IDs,
+no names, codes or passwords; the list shows the names of today. So it does not
+bring back the name of a deleted user. Records stay for 365 days
+(`Nexus:Audit:KeepDays`). Each one is also written to the log.
+
+### State of the installation
+
+`GET /admin/v1/status` returns the state of the server, the database, users and
+devices, calls, and Meety. A part that could not be determined is `null` and
+does not hide the others. Each value is determined every few seconds at most,
+however many administrators look. Nexus asks Meety for its version and whether
+the integration API is on, without the key and without creating a meeting. It
+does not know who is in a meeting or how good sound and picture are.
+
+### After an incident
+
+| Function | Effect |
+|---|---|
+| Sign out everybody | Signs out all devices, withdraws all codes and ends all calls. Administrators stay signed in |
+| Clean up after a restore | Ends calls, and removes codes, sessions and remembered starts of calls, that are older than the last start of the server. What somebody has used since stays |
+| New encryption keys, only on the command line | Ends the calls whose links were encrypted with the old keys. Nobody is signed out |
+
+They work in small steps, so calls go on meanwhile, and can be started again if
+they were interrupted.
+
 ## Calls
 
 A call is one attempt of a user to reach another one. The server alone decides
@@ -175,7 +225,7 @@ how long people talked, because it does not see the meeting.
 
 - **Missed** is a call that the user did not get to answer: nobody reacted, no device was reachable, the user was in another call, or the caller gave up. A declined call is not missed. The server decides this, so all clients agree.
 - **Calling back** is an ordinary start with `otherUser.id` and the same `type`. `canCall` says whether it makes sense.
-- **Each person clears only their own side.** The other one keeps the call. Once both have cleared it, it is deleted.
+- **Each person clears only their own side.** The other one keeps the call. Once both have cleared it, or it is too old, the names are removed. What is left counts in the dashboard for 7 days and is then deleted.
 - **Nothing disappears unseen.** `seen` and clearing name the `revision` of the history that is on the screen. If something has changed since, the answer is `409` `history-changed` and nothing happens. Without `revision`, a program clears everything there is.
 - **A removed user** leaves the calls of others without a name (`otherUser` is `null`). A user in a call cannot be removed before the call is over.
 
@@ -448,5 +498,20 @@ The server exports them with OpenTelemetry if a receiver is configured.
   regular check of the ownership are left out, and so are event streams,
   which last for hours.
 - Getting a meeting is a trace of its own, `nexus.meeting.create`, with the ID
-  of the call and the outcome. Nexus sends Meety no trace IDs.
+  of the call and the outcome. The requests of a call have the same ID, which
+  is how you find what belongs together. Nexus sends Meety no trace IDs.
 - A receiver that is away does not delay requests.
+
+Besides the metrics of ASP.NET Core, .NET and Npgsql there are these. Labels
+have few values and never contain names or IDs:
+
+| Metric | Labels | Meaning |
+|---|---|---|
+| `nexus.calls.ended` | `type`, `outcome` | Calls that are over |
+| `nexus.calls.time_to_ringing` | | From the start of a call until the first device rings |
+| `nexus.meetings.request.duration` | `outcome` | How long Meety took |
+| `nexus.streams.open` | | Open event streams |
+| `nexus.streams.closed` | `reason` | Streams that were closed |
+| `nexus.sign_ins` | `who`, `outcome` | Attempts of devices and administrators |
+| `nexus.admin.actions` | `action` | What administrators do |
+| `nexus.database.lock_wait` | | How long changes wait for each other |

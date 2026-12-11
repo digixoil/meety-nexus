@@ -1,0 +1,53 @@
+namespace Meety.Nexus.Server.Storage;
+
+/// <summary>What was done. Stored and shown as words, so existing names stay as they are.</summary>
+public enum AuditAction
+{
+    SignIn,
+    Confirm,
+    Setup,
+    ChangePassword,
+    CreateAdministrator,
+    ResetAdministrator,
+    RemoveAdministrator,
+    CreateUser,
+    ChangeUser,
+    DisableUser,
+    EnableUser,
+    DeleteUser,
+    CreateCode,
+    WithdrawCode,
+    RemoveDevice,
+    RemoveAllDevices,
+    RevokeAll,
+    Cleanup,
+    RenewKeys,
+}
+
+/// <summary>Who did what, when, and about whom. Contains IDs instead of names, and never a code, a token
+/// or a password. Nobody changes a record.</summary>
+public sealed class AuditRecord
+{
+    public long Id { get; init; }
+
+    public required DateTimeOffset At { get; init; }
+
+    public required AuditAction Action { get; init; }
+
+    /// <summary><c>false</c>: refused. Only for attempts to sign in.</summary>
+    public required bool Succeeded { get; init; }
+
+    /// <summary>Missing for the command line on the server, and for strangers.</summary>
+    public Guid? AdministratorId { get; init; }
+
+    /// <summary>From the command line on the server.</summary>
+    public required bool Local { get; init; }
+
+    public Guid? UserId { get; init; }
+
+    /// <summary>The device, or the administrator, that this is about.</summary>
+    public Guid? SubjectId { get; init; }
+
+    /// <summary>How many there were, for actions about many.</summary>
+    public int? Count { get; init; }
+}

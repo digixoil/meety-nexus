@@ -29,6 +29,7 @@ public static class Telemetry
     {
         "http.request.method", "http.route", "http.response.status_code",
         "url.scheme", "server.address", "server.port", "network.protocol.version", "error.type",
+        Traces.CallId, Traces.CallState,
     };
 
     public static bool IsExportConfigured(IConfiguration configuration)
@@ -87,7 +88,8 @@ public static class Telemetry
                 "Microsoft.AspNetCore.Hosting",
                 "Microsoft.AspNetCore.Server.Kestrel",
                 "System.Runtime",
-                StorageRegistration.TelemetryName))
+                StorageRegistration.TelemetryName,
+                Metrics.MeterName))
             .UseOtlpExporter();
     }
 

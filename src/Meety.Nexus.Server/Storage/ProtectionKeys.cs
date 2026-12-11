@@ -32,7 +32,7 @@ internal sealed class ProtectionKeyStore(IDbContextFactory<NexusDbContext> conte
 /// keys are read anew: a restored database may not have the newest one, and what is encrypted with it
 /// could not be read after the next start. The framework alone would go on with the old keys while it
 /// reads the new ones.</summary>
-internal sealed class ProtectionKeys(IDbContextFactory<NexusDbContext> contexts, Changes changes, DatabaseOwner owner, ILoggerFactory logs)
+public sealed class ProtectionKeys(IDbContextFactory<NexusDbContext> contexts, Changes changes, DatabaseOwner owner, ILoggerFactory logs)
     : IDataProtectionProvider, IDisposable
 {
     private readonly Lock _lock = new();
@@ -52,6 +52,23 @@ internal sealed class ProtectionKeys(IDbContextFactory<NexusDbContext> contexts,
             }
 
             return _keys.GetRequiredService<IDataProtectionProvider>().CreateProtector(purpose);
+        }
+    }
+
+    /// <summary>Deletes all keys. The framework makes a new one when it needs it. What was encrypted before
+    /// cannot be read any more.</summary>
+    /// <param name="record">Runs in the same change.</param>
+    public async Task RenewAsync(Func<Change, Task> record)
+    {
+        await changes.RunAsync([], async change =>
+        {
+            await record(change).ConfigureAwait(false);
+            return await change.Database.DataProtectionKeys.ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        }, CancellationToken.None).ConfigureAwait(false);
+        lock (_lock)
+        {
+            _keys?.Dispose();
+            _keys = null;
         }
     }
 

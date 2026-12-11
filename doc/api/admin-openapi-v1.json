@@ -1,0 +1,2102 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Meety Nexus Admin API",
+    "description": "For Nexus Admin. It exists only at the address of Nexus Admin. Every change needs an Origin header with exactly this address. A session goes on only with requests that carry the header Nexus-By-Person; the header Nexus-Session-Ends in each answer says when it ends.",
+    "version": "v1"
+  },
+  "paths": {
+    "/admin/v1/session": {
+      "post": {
+        "tags": [
+          "SessionEndpoints"
+        ],
+        "summary": "Sign in",
+        "description": "Sets the cookie. The answer is the same for an unknown name and a wrong password.",
+        "operationId": "AdminSignIn",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminSignInRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Who is signed in",
+        "operationId": "AdminSession",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "SessionEndpoints"
+        ],
+        "summary": "Sign out",
+        "operationId": "AdminSignOut",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/setup": {
+      "post": {
+        "tags": [
+          "SessionEndpoints"
+        ],
+        "summary": "Set a password with the code from a setup link, and sign in",
+        "operationId": "Setup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/session/confirmation": {
+      "post": {
+        "tags": [
+          "SessionEndpoints"
+        ],
+        "summary": "Enter the password again",
+        "description": "Needed before something dangerous, if it was not entered in the last 10 minutes. Without it such a request is answered with `confirmation-required`.",
+        "operationId": "ConfirmPassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/me/password": {
+      "put": {
+        "tags": [
+          "SessionEndpoints"
+        ],
+        "summary": "Change the own password",
+        "description": "Ends the other sessions of this administrator. Needs a confirmation.",
+        "operationId": "ChangePassword",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users": {
+      "get": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Users by login name, 50 at a time",
+        "description": "`search`: a part of a name. `loginName`: exactly this one.",
+        "operationId": "Users",
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "loginName",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsersAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Create a user",
+        "operationId": "CreateUser",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/status": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "How the installation is doing",
+        "description": "A part that is `null` could not be determined. Contains the names of people in present calls.",
+        "operationId": "Status",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/audit": {
+      "get": {
+        "tags": [
+          "OperationEndpoints"
+        ],
+        "summary": "What was done, 50 records at a time",
+        "description": "`from` and `to` are times, `action` is one of those in the records, `user` is the ID of a user.",
+        "operationId": "Audit",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "user",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/recovery/revoke-all": {
+      "post": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Sign out all devices of all users and withdraw all codes",
+        "description": "Also ends all calls. Administrators stay signed in. If it was interrupted, start it again. Needs a confirmation.",
+        "operationId": "RevokeAll",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedSignIns"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/recovery/cleanup": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "What a cleanup after a restore would remove",
+        "operationId": "Leftovers",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leftovers"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Remove temporary data from before the last start",
+        "description": "Users, devices, directories, the history and audit records stay, and so does everything that somebody has used since the start. The answer says what was really removed. Needs a confirmation.",
+        "operationId": "CleanUp",
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Leftovers"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users/{id}": {
+      "get": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "One user",
+        "operationId": "User",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Rename, disable or enable a user",
+        "operationId": "ChangeUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeUserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Delete a user with everything that belongs to them",
+        "description": "Ends the present call. The calls of other people stay in their history, without a name. Needs a confirmation.",
+        "operationId": "DeleteUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users/{id}/code": {
+      "post": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Create a one-time code for a user",
+        "description": "An earlier code that was not used stops working.",
+        "operationId": "CreateUserCode",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeAnswer"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Withdraw the unused code of a user",
+        "operationId": "WithdrawUserCode",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users/{id}/devices": {
+      "get": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "The devices of a user",
+        "operationId": "UserDevices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDevicesAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Sign out all devices of a user",
+        "description": "An unused code of the user stops working too.",
+        "operationId": "RemoveUserDevices",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users/{id}/devices/{deviceId}": {
+      "delete": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Sign out one device of a user",
+        "description": "An unused code of the user stops working too.",
+        "operationId": "RemoveUserDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "deviceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AccountStatus": {
+        "required": [
+          "users",
+          "disabledUsers",
+          "devices",
+          "connectedDevices"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "integer",
+            "description": "That are active.",
+            "format": "int32"
+          },
+          "disabledUsers": {
+            "type": "integer",
+            "description": "That cannot sign in.",
+            "format": "int32"
+          },
+          "devices": {
+            "type": "integer",
+            "description": "That are signed in.",
+            "format": "int32"
+          },
+          "connectedDevices": {
+            "type": "integer",
+            "description": "With an open event stream. It does not say that somebody looks at them.",
+            "format": "int32"
+          }
+        }
+      },
+      "AdminSignInRequest": {
+        "required": [
+          "name",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "AuditAction": {
+        "enum": [
+          "signIn",
+          "confirm",
+          "setup",
+          "changePassword",
+          "createAdministrator",
+          "resetAdministrator",
+          "removeAdministrator",
+          "createUser",
+          "changeUser",
+          "disableUser",
+          "enableUser",
+          "deleteUser",
+          "createCode",
+          "withdrawCode",
+          "removeDevice",
+          "removeAllDevices",
+          "revokeAll",
+          "cleanup",
+          "renewKeys"
+        ],
+        "type": "string",
+        "description": "What was done. Stored and shown as words, so existing names stay as they are."
+      },
+      "AuditAnswer": {
+        "required": [
+          "records",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "description": "The newest first."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There are older ones. Ask again with the last ID as `before`."
+          }
+        }
+      },
+      "AuditEntry": {
+        "required": [
+          "id",
+          "at",
+          "action",
+          "succeeded",
+          "local",
+          "administratorId",
+          "administratorName",
+          "userId",
+          "userName",
+          "subjectId",
+          "subjectName",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer",
+            "description": "Grows with time.",
+            "format": "int64"
+          },
+          "at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "action": {
+            "description": "What.",
+            "$ref": "#/components/schemas/AuditAction"
+          },
+          "succeeded": {
+            "type": "boolean",
+            "description": "`false`: an attempt that was refused."
+          },
+          "local": {
+            "type": "boolean",
+            "description": "On the command line of the server."
+          },
+          "administratorId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Who; `null` for the command line and for strangers.",
+            "format": "uuid"
+          },
+          "administratorName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "`null` if there is no such administrator any more."
+          },
+          "userId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Whom it is about.",
+            "format": "uuid"
+          },
+          "userName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The login name; `null` if the user was deleted."
+          },
+          "subjectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The device, administrator or call that it is about.",
+            "format": "uuid"
+          },
+          "subjectName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "`null` if it does not exist any more."
+          },
+          "count": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many, for actions about many.",
+            "format": "int32"
+          }
+        },
+        "description": "One audit record with the names of today. The record itself has only IDs."
+      },
+      "CallState": {
+        "enum": [
+          "connecting",
+          "ringing",
+          "provisioning",
+          "ready",
+          "busy",
+          "unavailable",
+          "missed",
+          "declined",
+          "cancelled",
+          "failed",
+          "ended"
+        ],
+        "type": "string"
+      },
+      "CallStatus": {
+        "required": [
+          "current",
+          "currentCount",
+          "lastDay",
+          "lastWeek"
+        ],
+        "type": "object",
+        "properties": {
+          "current": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrentCall"
+            },
+            "description": "That are not over, the oldest first, at most 100."
+          },
+          "currentCount": {
+            "type": "integer",
+            "description": "How many there are.",
+            "format": "int32"
+          },
+          "lastDay": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutcomeCount"
+            },
+            "description": "Outcomes of the last 24 hours."
+          },
+          "lastWeek": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutcomeCount"
+            },
+            "description": "Outcomes of the last 7 days."
+          }
+        }
+      },
+      "CallType": {
+        "enum": [
+          "audio",
+          "video"
+        ],
+        "type": "string"
+      },
+      "ChangeUserRequest": {
+        "type": "object",
+        "properties": {
+          "loginName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Unique, in any case."
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What others see."
+          },
+          "disabled": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Disabling signs out all devices and ends the present call. Enabling brings no device back."
+          }
+        },
+        "description": "Only what is named changes."
+      },
+      "CodeAnswer": {
+        "required": [
+          "code",
+          "url",
+          "expiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Shown only in this answer."
+          },
+          "url": {
+            "type": "string",
+            "description": "Opens the communication client with the code filled in. Browsers do not send the part after # to servers."
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "Afterwards a new code is needed.",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateUserRequest": {
+        "required": [
+          "loginName"
+        ],
+        "type": "object",
+        "properties": {
+          "loginName": {
+            "type": "string",
+            "description": "Unique, in any case."
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What others see. Missing: the login name."
+          }
+        }
+      },
+      "CurrentCall": {
+        "required": [
+          "id",
+          "caller",
+          "recipient",
+          "type",
+          "state",
+          "startedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The beginning of the ID, as it is in the log."
+          },
+          "caller": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "recipient": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "type": {
+            "description": "Audio or video.",
+            "$ref": "#/components/schemas/CallType"
+          },
+          "state": {
+            "description": "The present one. `ready` means that there is a link, not that anybody is in the meeting.",
+            "$ref": "#/components/schemas/CallState"
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When the call was started.",
+            "format": "date-time"
+          }
+        }
+      },
+      "DatabaseStatus": {
+        "required": [
+          "answerMilliseconds",
+          "version",
+          "sizeBytes",
+          "connections",
+          "maxConnections",
+          "checkedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "answerMilliseconds": {
+            "type": "number",
+            "description": "How long a simple question took.",
+            "format": "double"
+          },
+          "version": {
+            "type": "string",
+            "description": "Of PostgreSQL."
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "description": "Of the database.",
+            "format": "int64"
+          },
+          "connections": {
+            "type": "integer",
+            "description": "That the PostgreSQL server has open, also for others.",
+            "format": "int32"
+          },
+          "maxConnections": {
+            "type": "integer",
+            "description": "That it allows.",
+            "format": "int32"
+          },
+          "checkedAt": {
+            "type": "string",
+            "description": "When Nexus asked.",
+            "format": "date-time"
+          }
+        }
+      },
+      "DeviceInfo": {
+        "required": [
+          "id",
+          "name",
+          "enrolledAt",
+          "lastContactAt",
+          "connected"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The device.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "Chosen by the user."
+          },
+          "enrolledAt": {
+            "type": "string",
+            "description": "When it signed in.",
+            "format": "date-time"
+          },
+          "lastContactAt": {
+            "type": "string",
+            "description": "Can be up to an hour older than the truth.",
+            "format": "date-time"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "It listens now and can be called."
+          }
+        }
+      },
+      "LastMeetingRequest": {
+        "required": [
+          "at",
+          "result"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When the answer came.",
+            "format": "date-time"
+          },
+          "result": {
+            "description": "What became of it.",
+            "$ref": "#/components/schemas/MeetingRequestResult"
+          }
+        }
+      },
+      "Leftovers": {
+        "required": [
+          "before",
+          "calls",
+          "meetingsReady",
+          "codes",
+          "sessions",
+          "requests"
+        ],
+        "type": "object",
+        "properties": {
+          "before": {
+            "type": "string",
+            "description": "The last start of the server. Only what nobody has used since counts.",
+            "format": "date-time"
+          },
+          "calls": {
+            "type": "integer",
+            "description": "That are not over.",
+            "format": "int32"
+          },
+          "meetingsReady": {
+            "type": "integer",
+            "description": "Those among them with a meeting. People may still be talking there.",
+            "format": "int32"
+          },
+          "codes": {
+            "type": "integer",
+            "description": "Unused one-time codes.",
+            "format": "int32"
+          },
+          "sessions": {
+            "type": "integer",
+            "description": "Of other administrators, or other sign-ins of the same one.",
+            "format": "int32"
+          },
+          "requests": {
+            "type": "integer",
+            "description": "Remembered starts of calls.",
+            "format": "int32"
+          }
+        },
+        "description": "Temporary data from before the last start, for example from a backup."
+      },
+      "MeetingRequestResult": {
+        "enum": [
+          "created",
+          "noFreeMeeting",
+          "unavailable"
+        ],
+        "type": "string"
+      },
+      "MeetyStatus": {
+        "required": [
+          "reachable",
+          "integrationApi",
+          "version",
+          "checkedAt",
+          "lastRequest"
+        ],
+        "type": "object",
+        "properties": {
+          "reachable": {
+            "type": "boolean",
+            "description": "It answered Nexus. That says nothing about sound and video."
+          },
+          "integrationApi": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Whether it accepts requests for meetings; `null` if unknown."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of Meety; `null` if unknown."
+          },
+          "checkedAt": {
+            "type": "string",
+            "description": "When Nexus asked.",
+            "format": "date-time"
+          },
+          "lastRequest": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Since the start of Nexus; `null` if there was none.",
+                "$ref": "#/components/schemas/LastMeetingRequest"
+              }
+            ]
+          }
+        }
+      },
+      "OutcomeCount": {
+        "required": [
+          "outcome",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "description": "How the calls ended.",
+            "$ref": "#/components/schemas/CallState"
+          },
+          "count": {
+            "type": "integer",
+            "description": "How many.",
+            "format": "int32"
+          }
+        }
+      },
+      "PasswordRequest": {
+        "required": [
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemDetails": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "detail": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instance": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "RemovedAnswer": {
+        "required": [
+          "removed"
+        ],
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "description": "How many devices there were.",
+            "format": "int32"
+          }
+        }
+      },
+      "RevokedSignIns": {
+        "required": [
+          "users",
+          "devices"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "integer",
+            "description": "How many had something to lose.",
+            "format": "int32"
+          },
+          "devices": {
+            "type": "integer",
+            "description": "How many were signed out.",
+            "format": "int32"
+          }
+        }
+      },
+      "ServerStatus": {
+        "required": [
+          "version",
+          "commit",
+          "startedAt",
+          "ready",
+          "processorPercent",
+          "memoryBytes",
+          "memoryLimitBytes",
+          "openStreams"
+        ],
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "Of Nexus."
+          },
+          "commit": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of the build; `null` if unknown."
+          },
+          "startedAt": {
+            "type": "string",
+            "description": "When the server started.",
+            "format": "date-time"
+          },
+          "ready": {
+            "type": "boolean",
+            "description": "Whether it can change the database, so that calls work."
+          },
+          "processorPercent": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "description": "Of all processors, since the last look.",
+            "format": "double"
+          },
+          "memoryBytes": {
+            "type": "integer",
+            "description": "In use.",
+            "format": "int64"
+          },
+          "memoryLimitBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Of the container; `null` if there is none.",
+            "format": "int64"
+          },
+          "openStreams": {
+            "type": "integer",
+            "description": "Event streams, one per open tab or program.",
+            "format": "int32"
+          }
+        }
+      },
+      "SessionAnswer": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Of the administrator."
+          }
+        }
+      },
+      "SetupRequest": {
+        "required": [
+          "code",
+          "password"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "From the setup link, the part after #."
+          },
+          "password": {
+            "type": "string",
+            "description": "12 to 128 characters."
+          }
+        }
+      },
+      "Status": {
+        "required": [
+          "server",
+          "database",
+          "accounts",
+          "calls",
+          "meety"
+        ],
+        "type": "object",
+        "properties": {
+          "server": {
+            "description": "The process itself.",
+            "$ref": "#/components/schemas/ServerStatus"
+          },
+          "database": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "PostgreSQL.",
+                "$ref": "#/components/schemas/DatabaseStatus"
+              }
+            ]
+          },
+          "accounts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Users and devices.",
+                "$ref": "#/components/schemas/AccountStatus"
+              }
+            ]
+          },
+          "calls": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Present and past ones.",
+                "$ref": "#/components/schemas/CallStatus"
+              }
+            ]
+          },
+          "meety": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "As far as Nexus knows. It does not know who is in a meeting.",
+                "$ref": "#/components/schemas/MeetyStatus"
+              }
+            ]
+          }
+        },
+        "description": "How the installation is doing. A part that cannot be determined is `null`, never zero, and does not hide the others."
+      },
+      "UserDevicesAnswer": {
+        "required": [
+          "devices"
+        ],
+        "type": "object",
+        "properties": {
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeviceInfo"
+            },
+            "description": "The newest first."
+          }
+        }
+      },
+      "UserInfo": {
+        "required": [
+          "id",
+          "loginName",
+          "displayName",
+          "disabled",
+          "createdAt",
+          "devices",
+          "connected",
+          "codeExpiresAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Never changes.",
+            "format": "uuid"
+          },
+          "loginName": {
+            "type": "string",
+            "description": "Unique."
+          },
+          "displayName": {
+            "type": "string",
+            "description": "What others see."
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Cannot sign in and cannot be found."
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "When the account was made.",
+            "format": "date-time"
+          },
+          "devices": {
+            "type": "integer",
+            "description": "How many are signed in.",
+            "format": "int32"
+          },
+          "connected": {
+            "type": "integer",
+            "description": "How many of them listen now.",
+            "format": "int32"
+          },
+          "codeExpiresAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of the unused one-time code; `null` if there is none.",
+            "format": "date-time"
+          }
+        },
+        "description": "A user as an operator sees them."
+      },
+      "UsersAnswer": {
+        "required": [
+          "users",
+          "more"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UserInfo"
+            },
+            "description": "By login name."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There are more. Ask again with the last login name as `after`."
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "Administrator": {
+        "type": "apiKey",
+        "description": "Set by signing in.",
+        "name": "__Host-nexus-admin",
+        "in": "cookie"
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "SessionEndpoints"
+    },
+    {
+      "name": "Meety.Nexus.IntegrationTests"
+    },
+    {
+      "name": "UserEndpoints"
+    },
+    {
+      "name": "OperationEndpoints"
+    }
+  ]
+}

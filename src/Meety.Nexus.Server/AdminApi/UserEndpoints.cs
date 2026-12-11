@@ -38,7 +38,8 @@ public static class UserEndpoints
     internal static void MapUserEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/users", ListAsync).WithName("Users").WithSummary("Users by login name, 50 at a time")
-            .WithDescription("`search`: a part of a name. `loginName`: exactly this one.");
+            .WithDescription("`search`: a part of a name. `loginName`: exactly this one.")
+            .Produces<UsersAnswer>().ProducesProblem(StatusCodes.Status400BadRequest);
         api.MapPost("/users", CreateAsync).WithName("CreateUser").WithSummary("Create a user")
             .Produces<UserInfo>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict);
@@ -49,8 +50,8 @@ public static class UserEndpoints
         user.MapPatch(string.Empty, ChangeAsync).WithName("ChangeUser").WithSummary("Rename, disable or enable a user")
             .Produces<UserInfo>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict);
         user.MapDelete(string.Empty, DeleteAsync).WithName("DeleteUser").WithSummary("Delete a user with everything that belongs to them")
-            .WithDescription("Ends the present call. The calls of other people stay in their history, without a name.")
-            .Produces(StatusCodes.Status204NoContent);
+            .WithDescription("Ends the present call. The calls of other people stay in their history, without a name. Needs a confirmation.")
+            .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status403Forbidden);
         user.MapPost("/code", CreateCodeAsync).WithName("CreateUserCode").WithSummary("Create a one-time code for a user")
             .WithDescription("An earlier code that was not used stops working.")
             .Produces<CodeAnswer>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status409Conflict);
@@ -83,7 +84,7 @@ public static class UserEndpoints
     private static async Task<IResult> FindAsync(Guid id, UserAdministration users, CancellationToken cancellationToken) =>
         await users.FindAsync(id, cancellationToken).ConfigureAwait(false) is { } user ? TypedResults.Ok(user) : Refused(AdministrationOutcome.UnknownUser);
 
-    private static async Task<IResult> CreateAsync(CreateUserRequest request, UserAdministration users, CancellationToken cancellationToken)
+    private static async Task<IResult> CreateAsync(CreateUserRequest request, UserAdministration users, HttpContext context, CancellationToken cancellationToken)
     {
         if (NameProblem(request.LoginName, request.DisplayName ?? request.LoginName) is { } problem)
         {
@@ -91,12 +92,13 @@ public static class UserEndpoints
         }
 
         string displayName = Names.Clean(request.DisplayName ?? request.LoginName)!;
-        return await users.CreateAsync(request.LoginName!, displayName, cancellationToken).ConfigureAwait(false) is { } user
+        return await users.CreateAsync(context.Actor(), request.LoginName!, displayName, cancellationToken).ConfigureAwait(false) is { } user
             ? TypedResults.Json(user, statusCode: StatusCodes.Status201Created)
             : Refused(AdministrationOutcome.LoginNameTaken);
     }
 
-    private static async Task<IResult> ChangeAsync(Guid id, ChangeUserRequest request, UserAdministration users, CancellationToken cancellationToken)
+    private static async Task<IResult> ChangeAsync(
+        Guid id, ChangeUserRequest request, UserAdministration users, HttpContext context, CancellationToken cancellationToken)
     {
         if (NameProblem(request.LoginName ?? "unchanged", request.DisplayName ?? "unchanged") is { } problem)
         {
@@ -104,39 +106,40 @@ public static class UserEndpoints
         }
 
         AdministrationOutcome outcome = await users.ChangeAsync(
-            id, new UserChange(request.LoginName, request.DisplayName is null ? null : Names.Clean(request.DisplayName), request.Disabled), cancellationToken).ConfigureAwait(false);
+            context.Actor(), id, new UserChange(request.LoginName, request.DisplayName is null ? null : Names.Clean(request.DisplayName), request.Disabled), cancellationToken).ConfigureAwait(false);
         return outcome is AdministrationOutcome.Done ? await FindAsync(id, users, cancellationToken).ConfigureAwait(false) : Refused(outcome);
     }
 
-    private static async Task<IResult> DeleteAsync(Guid id, UserAdministration users, CancellationToken cancellationToken) =>
-        NoContentOr(await users.DeleteAsync(id, cancellationToken).ConfigureAwait(false));
+    private static async Task<IResult> DeleteAsync(Guid id, UserAdministration users, HttpContext context, CancellationToken cancellationToken) =>
+        NoContentOr(await users.DeleteAsync(context.Actor(), id, cancellationToken).ConfigureAwait(false));
 
     private static async Task<IResult> CreateCodeAsync(
-        Guid id, UserAdministration users, IOptions<AccountOptions> options, PublicAddress address, CancellationToken cancellationToken)
+        Guid id, UserAdministration users, IOptions<AccountOptions> options, PublicAddress address, HttpContext context, CancellationToken cancellationToken)
     {
         (AdministrationOutcome outcome, NewCode? code) = await users
-            .CreateCodeAsync(id, TimeSpan.FromHours(options.Value.CodeHours), cancellationToken).ConfigureAwait(false);
+            .CreateCodeAsync(context.Actor(), id, TimeSpan.FromHours(options.Value.CodeHours), cancellationToken).ConfigureAwait(false);
         return code is null
             ? Refused(outcome)
             : TypedResults.Json(new CodeAnswer(code.Code, address.SignInLink(code.Code), code.ExpiresAt), statusCode: StatusCodes.Status201Created);
     }
 
-    private static async Task<IResult> WithdrawCodeAsync(Guid id, UserAdministration users, CancellationToken cancellationToken) =>
-        NoContentOr(await users.WithdrawCodeAsync(id, cancellationToken).ConfigureAwait(false));
+    private static async Task<IResult> WithdrawCodeAsync(Guid id, UserAdministration users, HttpContext context, CancellationToken cancellationToken) =>
+        NoContentOr(await users.WithdrawCodeAsync(context.Actor(), id, cancellationToken).ConfigureAwait(false));
 
     private static async Task<IResult> DevicesAsync(Guid id, UserAdministration users, DeviceService devices, CancellationToken cancellationToken) =>
         await users.FindAsync(id, cancellationToken).ConfigureAwait(false) is null
             ? Refused(AdministrationOutcome.UnknownUser)
             : TypedResults.Ok(new UserDevicesAnswer(await devices.ListAsync(id, cancellationToken).ConfigureAwait(false)));
 
-    private static async Task<IResult> RemoveAllDevicesAsync(Guid id, UserAdministration users, CancellationToken cancellationToken)
+    private static async Task<IResult> RemoveAllDevicesAsync(Guid id, UserAdministration users, HttpContext context, CancellationToken cancellationToken)
     {
-        (AdministrationOutcome outcome, int removed) = await users.RemoveDevicesAsync(id, null, cancellationToken).ConfigureAwait(false);
+        (AdministrationOutcome outcome, int removed) = await users.RemoveDevicesAsync(context.Actor(), id, null, cancellationToken).ConfigureAwait(false);
         return outcome is AdministrationOutcome.Done ? TypedResults.Ok(new RemovedAnswer(removed)) : Refused(outcome);
     }
 
-    private static async Task<IResult> RemoveDeviceAsync(Guid id, Guid deviceId, UserAdministration users, CancellationToken cancellationToken) =>
-        NoContentOr((await users.RemoveDevicesAsync(id, deviceId, cancellationToken).ConfigureAwait(false)).Outcome);
+    private static async Task<IResult> RemoveDeviceAsync(
+        Guid id, Guid deviceId, UserAdministration users, HttpContext context, CancellationToken cancellationToken) =>
+        NoContentOr((await users.RemoveDevicesAsync(context.Actor(), id, deviceId, cancellationToken).ConfigureAwait(false)).Outcome);
 
     private static IResult NoContentOr(AdministrationOutcome outcome) => outcome is AdministrationOutcome.Done ? TypedResults.NoContent() : Refused(outcome);
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Hosting;
@@ -26,9 +27,17 @@ public static class CommandLine
           device list <login name>
           device remove <login name> <device ID>
           device remove <login name> --all
+          admin create <name>
+          admin list
+          admin reset <name>
+          admin remove <name>
+          status
+          revoke-all --yes
+          cleanup [--yes]
+          keys renew --yes
         """;
 
-    public static bool Knows(string? command) => command is "user" or "code" or "device";
+    public static bool Knows(string? command) => command is "user" or "code" or "device" or "admin" or "status" or "revoke-all" or "cleanup" or "keys";
 
     /// <returns>0, or 1 with a message on <paramref name="error"/>.</returns>
     public static async Task<int> RunAsync(string[] args, string socketPath, TextWriter output, TextWriter error)
@@ -73,6 +82,17 @@ public static class CommandLine
         ["device", "list", string login] => ListDevicesAsync(server, login, output),
         ["device", "remove", string login, "--all"] => RemoveDevicesAsync(server, login, output),
         ["device", "remove", string login, string device] => RemoveDeviceAsync(server, login, device, output),
+        ["admin", "create", string name] => CreateAdministratorAsync(server, name, output),
+        ["admin", "list"] => ListAdministratorsAsync(server, output),
+        ["admin", "reset", string name] => ResetAdministratorAsync(server, name, output),
+        ["admin", "remove", string name] => RemoveAdministratorAsync(server, name, output),
+        ["status"] => ShowStatusAsync(server, output),
+        ["revoke-all"] => throw new CommandException("This signs out all devices of all users, withdraws all codes and ends all calls. Everybody needs a new code. Repeat it with --yes."),
+        ["revoke-all", "--yes"] => RevokeAllAsync(server, output),
+        ["cleanup"] => ShowLeftoversAsync(server, output),
+        ["cleanup", "--yes"] => CleanUpAsync(server, output),
+        ["keys", "renew"] => throw new CommandException("This makes new encryption keys and ends the present calls. Their meetings go on, and everybody stays signed in. Repeat it with --yes."),
+        ["keys", "renew", "--yes"] => RenewKeysAsync(server, output),
         _ => throw new CommandException(Usage),
     };
 
@@ -177,6 +197,77 @@ public static class CommandLine
         await output.WriteLineAsync($"Signed out the device of {user.LoginName}.").ConfigureAwait(false);
     }
 
+    private static async Task CreateAdministratorAsync(Server server, string name, TextWriter output) =>
+        await WriteLinkAsync(
+            await server.SendAsync<AdministratorEndpoints.SetupLinkAnswer>(HttpMethod.Post, "administrators", new AdministratorEndpoints.CreateAdministratorRequest(name)).ConfigureAwait(false),
+            output).ConfigureAwait(false);
+
+    private static async Task ListAdministratorsAsync(Server server, TextWriter output)
+    {
+        foreach (AdministratorInfo administrator in await server.AdministratorsAsync().ConfigureAwait(false))
+        {
+            string state = administrator.SetupExpiresAt is { } until ? $"setup link until {Text(until)}" : administrator.Ready ? "ready" : "no password, use admin reset";
+            await output.WriteLineAsync($"{administrator.Name,-32}  ({state})").ConfigureAwait(false);
+        }
+    }
+
+    private static async Task ResetAdministratorAsync(Server server, string name, TextWriter output)
+    {
+        AdministratorInfo administrator = await server.FindAdministratorAsync(name).ConfigureAwait(false);
+        await WriteLinkAsync(
+            await server.SendAsync<AdministratorEndpoints.SetupLinkAnswer>(HttpMethod.Post, $"administrators/{administrator.Id}/reset").ConfigureAwait(false), output).ConfigureAwait(false);
+    }
+
+    private static async Task RemoveAdministratorAsync(Server server, string name, TextWriter output)
+    {
+        AdministratorInfo administrator = await server.FindAdministratorAsync(name).ConfigureAwait(false);
+        await server.SendAsync(HttpMethod.Delete, $"administrators/{administrator.Id}").ConfigureAwait(false);
+        await output.WriteLineAsync($"Removed the administrator {administrator.Name}.").ConfigureAwait(false);
+    }
+
+    private static async Task ShowStatusAsync(Server server, TextWriter output)
+    {
+        const string Unknown = "not available";
+        Status status = await server.SendAsync<Status>(HttpMethod.Get, "status").ConfigureAwait(false);
+        string meety = status.Meety is not { } known ? Unknown
+            : !known.Reachable ? "does not answer"
+            : $"answers, version {known.Version ?? "unknown"}, integration API {known.IntegrationApi switch { true => "on", false => "off", _ => "unknown" }}";
+        await output.WriteLineAsync($"""
+            Nexus     {status.Server.Version} ({status.Server.Commit ?? "unknown commit"}), since {Text(status.Server.StartedAt)}, {(status.Server.Ready ? "ready" : "NOT READY")}
+            Database  {(status.Database is { } database ? $"PostgreSQL {database.Version}, {database.SizeBytes / 1_000_000} MB, {database.Connections} of {database.MaxConnections} connections" : Unknown)}
+            Accounts  {(status.Accounts is { } accounts ? $"{accounts.Users} users, {accounts.DisabledUsers} disabled, {accounts.Devices} devices, {accounts.ConnectedDevices} connected" : Unknown)}
+            Calls     {(status.Calls is { } calls ? $"{calls.CurrentCount} now, {calls.LastDay.Sum(outcome => outcome.Count)} in the last 24 hours" : Unknown)}
+            Meety     {meety}
+            """).ConfigureAwait(false);
+    }
+
+    private static async Task RevokeAllAsync(Server server, TextWriter output)
+    {
+        RevokedSignIns revoked = await server.SendAsync<RevokedSignIns>(HttpMethod.Post, "recovery/revoke-all").ConfigureAwait(false);
+        await output.WriteLineAsync($"Signed out {revoked.Devices} devices of {revoked.Users} users. For each user: code create <login name>").ConfigureAwait(false);
+    }
+
+    private static async Task ShowLeftoversAsync(Server server, TextWriter output) =>
+        await output.WriteLineAsync($"{Describe(await server.SendAsync<Leftovers>(HttpMethod.Get, "recovery/cleanup").ConfigureAwait(false))}\nTo remove it: cleanup --yes").ConfigureAwait(false);
+
+    private static async Task CleanUpAsync(Server server, TextWriter output) =>
+        await output.WriteLineAsync($"Removed. {Describe(await server.SendAsync<Leftovers>(HttpMethod.Post, "recovery/cleanup").ConfigureAwait(false))}").ConfigureAwait(false);
+
+    private static string Describe(Leftovers left) =>
+        $"From before {Text(left.Before)}: {left.Calls} calls ({left.MeetingsReady} with a meeting), {left.Codes} unused codes, "
+        + $"{left.Sessions} sessions of administrators, {left.Requests} remembered starts of calls.";
+
+    private static async Task RenewKeysAsync(Server server, TextWriter output)
+    {
+        OperationEndpoints.KeysAnswer renewed = await server.SendAsync<OperationEndpoints.KeysAnswer>(HttpMethod.Post, "keys").ConfigureAwait(false);
+        await output.WriteLineAsync($"New keys are in use. Ended {renewed.EndedCalls} calls.").ConfigureAwait(false);
+    }
+
+    private static Task WriteLinkAsync(AdministratorEndpoints.SetupLinkAnswer link, TextWriter output) => output.WriteLineAsync($"""
+        To set a password, open:  {link.Url}
+        Works once, until {Text(link.ExpiresAt)}.
+        """);
+
     private static string Text(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
 
     private static HttpClient Connect(string socketPath)
@@ -208,15 +299,24 @@ public static class CommandLine
     /// <summary>Requests to the Admin API. A refusal becomes a <see cref="CommandException"/>.</summary>
     private sealed class Server(HttpClient client)
     {
+        private static readonly JsonSerializerOptions AsServer = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) } };
+
         public async Task<UserInfo> FindAsync(string login) =>
             (await SendAsync<UserEndpoints.UsersAnswer>(HttpMethod.Get, $"users?loginName={Uri.EscapeDataString(login)}").ConfigureAwait(false)).Users is [UserInfo user]
                 ? user
                 : throw new CommandException("There is no such user.");
 
+        public async Task<IReadOnlyList<AdministratorInfo>> AdministratorsAsync() =>
+            (await SendAsync<AdministratorEndpoints.AdministratorsAnswer>(HttpMethod.Get, "administrators").ConfigureAwait(false)).Administrators;
+
+        public async Task<AdministratorInfo> FindAdministratorAsync(string name) =>
+            (await AdministratorsAsync().ConfigureAwait(false)).SingleOrDefault(administrator => administrator.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+                ?? throw new CommandException("There is no such administrator.");
+
         public async Task<T> SendAsync<T>(HttpMethod method, string path, object? content = null)
         {
             using HttpResponseMessage response = await GetResponseAsync(method, path, content).ConfigureAwait(false);
-            return (await response.Content.ReadFromJsonAsync<T>().ConfigureAwait(false))!;
+            return (await response.Content.ReadFromJsonAsync<T>(AsServer).ConfigureAwait(false))!;
         }
 
         public async Task SendAsync(HttpMethod method, string path, object? content = null) =>

@@ -2,6 +2,8 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Meety.Nexus.Server.Meetings;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace Meety.Nexus.IntegrationTests;
@@ -44,6 +46,16 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         Assert.Contains(
             "urn:meety:server-busy",
             create.GetProperty("responses").GetProperty("503").GetProperty("headers").GetProperty("Retry-After").GetRawText(), StringComparison.Ordinal);
+    }
+
+    /// <summary>The dashboard asks without the key, so it cannot use up the attempts that Meety allows.</summary>
+    [Fact]
+    public async Task Check_FindsVersionAndIntegrationApi()
+    {
+        await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync(), configure: builder => meety.Configure(builder));
+        MeetyState state = await server.Services.GetRequiredService<MeetyClient>().CheckAsync(Cancelled);
+        Assert.Equal((true, true), (state.Reachable, state.IntegrationApi));
+        Assert.Matches("^[0-9]+\\.[0-9]+\\.[0-9]+", state.Version);
     }
 
     private async Task<(string State, string? Failure, string? Link)> CallAsync(string? key = null, ConcurrentQueue<string>? logs = null)

@@ -14,11 +14,11 @@ public static class Codes
         EnrolmentCode? unused = await change.Database.Codes.SingleOrDefaultAsync(row => row.UserId == user, CancellationToken.None).ConfigureAwait(false);
         if (unused is null)
         {
-            change.Database.Codes.Add(new EnrolmentCode { UserId = user, CodeHash = hash, ExpiresAt = expires });
+            change.Database.Codes.Add(new EnrolmentCode { UserId = user, CodeHash = hash, CreatedAt = change.Now, ExpiresAt = expires });
         }
         else
         {
-            (unused.CodeHash, unused.ExpiresAt) = (hash, expires);
+            (unused.CodeHash, unused.CreatedAt, unused.ExpiresAt) = (hash, change.Now, expires);
         }
 
         return new NewCode(code, expires);

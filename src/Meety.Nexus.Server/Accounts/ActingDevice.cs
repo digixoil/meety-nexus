@@ -3,8 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Meety.Nexus.Server.Accounts;
 
-/// <summary>The device was removed, or its user disabled, after the request began.</summary>
-public sealed class SignedOutException() : Exception("The device is no longer signed in.");
+/// <summary>The sign-in has ended after the request began: the device was removed, its user disabled, or the
+/// session of the administrator is over.</summary>
+public sealed class SignedOutException() : Exception("The sign-in has ended.");
 
 public static class ActingDevice
 {

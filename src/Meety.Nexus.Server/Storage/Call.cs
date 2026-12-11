@@ -51,7 +51,8 @@ public sealed class Call
     public required CallType Type { get; init; }
 
     /// <summary><c>null</c> once this user has been removed. The other person keeps the call in the
-    /// history, without a name. Before that the call has to be over.</summary>
+    /// history, without a name. Before that the call has to be over. When nobody sees it any more, both are
+    /// <c>null</c>, and it only counts in the sums for the operator.</summary>
     public required Guid? CallerId { get; init; }
 
     /// <inheritdoc cref="CallerId"/>
@@ -63,6 +64,9 @@ public sealed class Call
     public required int Version { get; set; }
 
     public required DateTimeOffset CreatedAt { get; init; }
+
+    /// <summary>The last change of the state.</summary>
+    public required DateTimeOffset ChangedAt { get; set; }
 
     public DateTimeOffset? AcceptedAt { get; set; }
 
@@ -84,7 +88,7 @@ public sealed class Call
     public CallFailure? Failure { get; set; }
 
     /// <summary>The caller does not want to see it in the history any more. Once both have cleared
-    /// it, it is deleted.</summary>
+    /// it, nothing says any more whose call it was.</summary>
     public bool ClearedByCaller { get; init; }
 
     public bool ClearedByRecipient { get; init; }

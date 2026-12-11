@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics;
+using Meety.Nexus.Server.Diagnostics;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Npgsql;
@@ -14,6 +15,7 @@ public sealed class Change
     private readonly IReadOnlySet<Guid> _locked;
     private readonly Dictionary<Guid, long> _revisions = [];
     private readonly HashSet<Guid> _signedOut = [];
+    private readonly List<AuditRecord> _records = [];
 
     internal Change(NexusDbContext database, IReadOnlySet<Guid> locked, DateTimeOffset now)
     {
@@ -32,6 +34,16 @@ public sealed class Change
     internal IReadOnlyDictionary<Guid, long> Revisions => _revisions;
 
     internal IReadOnlyCollection<Guid> SignedOut => _signedOut;
+
+    internal IReadOnlyCollection<AuditRecord> Records => _records;
+
+    /// <summary>Saved together with the change, so there is no change without its record. After the commit
+    /// it also goes to the log.</summary>
+    public void Record(AuditRecord record)
+    {
+        Database.AuditRecords.Add(record);
+        _records.Add(record);
+    }
 
     /// <summary>Removes devices, and the unused code of their user: otherwise a removed device could come
     /// back with a code that it created before. After the commit their streams are closed.</summary>
@@ -201,9 +213,11 @@ public sealed partial class Changes(
                 if (involved.Count > 0)
                 {
                     Guid[] ids = [.. involved];
+                    long waiting = Stopwatch.GetTimestamp();
                     await database.Database
                         .ExecuteSqlAsync($"SELECT 1 FROM users WHERE id = ANY ({ids}) ORDER BY id FOR NO KEY UPDATE", CancellationToken.None)
                         .ConfigureAwait(false);
+                    Metrics.LockWaits.Record(Stopwatch.GetElapsedTime(waiting).TotalSeconds);
                 }
 
                 change = new Change(database, involved, time.GetUtcNow().ToStoredPrecision());
@@ -245,6 +259,14 @@ public sealed partial class Changes(
     /// <summary>Runs after the commit and whether or not the request still waits for its answer.</summary>
     private void Tell(Change change, bool uncertain = false)
     {
+        foreach (AuditRecord record in change.Records)
+        {
+            Metrics.AdministrativeActions.Add(1, new KeyValuePair<string, object?>("action", record.Action.ToString()));
+            Recorded(
+                logger, record.Action, record.Succeeded ? uncertain ? "uncertain" : "done" : "refused",
+                record.Local ? "the command line" : record.AdministratorId?.ToString() ?? "a stranger", record.UserId, record.SubjectId, record.Count);
+        }
+
         IReadOnlyDictionary<Guid, long> revisions = change.Revisions;
         if (revisions.Count == 0)
         {
@@ -361,6 +383,9 @@ public sealed partial class Changes(
 
     [LoggerMessage(EventId = 1102, Level = LogLevel.Error, Message = "The connection was lost during a commit, and the result is unknown")]
     private static partial void ResultUnknown(ILogger logger, Exception exception);
+
+    [LoggerMessage(EventId = 1104, Level = LogLevel.Information, Message = "Audit: {Action} {Result} by {Who} (user {UserId}, subject {SubjectId}, count {Count})")]
+    private static partial void Recorded(ILogger logger, AuditAction action, string result, string who, Guid? userId, Guid? subjectId, int? count);
 
     [LoggerMessage(EventId = 1103, Level = LogLevel.Error, Message = "A change was saved, but telling the clients has failed")]
     private static partial void CannotTell(ILogger logger, Exception exception);

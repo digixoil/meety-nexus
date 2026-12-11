@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
 using Microsoft.Extensions.Options;
 
@@ -8,6 +10,26 @@ namespace Meety.Nexus.Server.Meetings;
 
 /// <summary>What became of the request for a meeting: a link, or the reason why there is none.</summary>
 public sealed record MeetingAnswer(string? Link, CallFailure? Failure);
+
+/// <summary>What Nexus knows about Meety, and since when.</summary>
+/// <param name="Reachable">It answered.</param>
+/// <param name="IntegrationApi">Whether it accepts requests for meetings from other programs; <c>null</c> if unknown.</param>
+/// <param name="Version">Its version; <c>null</c> if unknown.</param>
+/// <param name="CheckedAt">When Nexus asked.</param>
+public sealed record MeetyState(bool Reachable, bool? IntegrationApi, string? Version, DateTimeOffset CheckedAt);
+
+public enum MeetingRequestResult
+{
+    Created,
+    NoFreeMeeting,
+
+    /// <summary>Meety was not reachable, busy for too long, or could not create it.</summary>
+    Unavailable,
+}
+
+/// <param name="At">When the answer came.</param>
+/// <param name="Result">What became of it.</param>
+public sealed record LastMeetingRequest(DateTimeOffset At, MeetingRequestResult Result);
 
 /// <summary>Asks Meety for meetings, with nothing but its published integration API.</summary>
 public sealed partial class MeetyClient : IDisposable
@@ -17,11 +39,13 @@ public sealed partial class MeetyClient : IDisposable
 
     /// <summary>Slightly longer than Meety itself waits for LiveKit.</summary>
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan CheckPatience = TimeSpan.FromSeconds(3);
     private static readonly TimeSpan BusyPause = TimeSpan.FromSeconds(2);
     private static readonly MeetingAnswer Unavailable = new(null, CallFailure.Unavailable);
 
     private readonly HttpClient _http;
     private readonly Uri _meety;
+    private readonly AuthenticationHeaderValue _key;
     private readonly TimeProvider _time;
     private readonly ILogger<MeetyClient> _logger;
 
@@ -45,8 +69,11 @@ public sealed partial class MeetyClient : IDisposable
             Timeout = Timeout.InfiniteTimeSpan, // Each request has its own limit.
             MaxResponseContentBufferSize = 64 * 1024,
         };
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", options.Value.ApiKey);
+        _key = new AuthenticationHeaderValue("Bearer", options.Value.ApiKey);
     }
+
+    /// <summary>Since the start of this server; <c>null</c> if there was none.</summary>
+    public LastMeetingRequest? LastRequest { get; private set; }
 
     /// <summary>Creates one meeting. Only an answer that says "not started" is repeated, once:
     /// otherwise a second meeting could stay behind.</summary>
@@ -54,6 +81,59 @@ public sealed partial class MeetyClient : IDisposable
     /// <param name="deadline">There is no waiting beyond it.</param>
     /// <param name="stopping">Ends the request and the waiting.</param>
     public async Task<MeetingAnswer> CreateAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
+    {
+        long began = Stopwatch.GetTimestamp();
+        MeetingAnswer answer = await AskPatientlyAsync(type, deadline, stopping).ConfigureAwait(false);
+        MeetingRequestResult result = answer.Failure switch
+        {
+            null => MeetingRequestResult.Created,
+            CallFailure.NoFreeMeeting => MeetingRequestResult.NoFreeMeeting,
+            _ => MeetingRequestResult.Unavailable,
+        };
+        LastRequest = new LastMeetingRequest(_time.GetUtcNow(), result);
+        Metrics.MeetingRequests.Record(Stopwatch.GetElapsedTime(began).TotalSeconds, new KeyValuePair<string, object?>("outcome", result.ToString()));
+        return answer;
+    }
+
+    /// <summary>Asks for nothing that Meety would have to create, and without using the key for it.</summary>
+    public async Task<MeetyState> CheckAsync(CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(CheckPatience);
+        (HttpStatusCode? status, string body) = await LookAsync("/system/component-identity", limit.Token).ConfigureAwait(false);
+        if (status is null)
+        {
+            return new MeetyState(false, null, null, _time.GetUtcNow());
+        }
+
+        // Meety describes the API exactly while it is switched on, also to somebody without a key.
+        (HttpStatusCode? integration, _) = await LookAsync("/integration/openapi/v1.json", limit.Token).ConfigureAwait(false);
+        bool? on = integration switch
+        {
+            HttpStatusCode.NotFound => false,
+            HttpStatusCode.OK => true,
+            _ => null,
+        };
+        return new MeetyState(true, on, status is HttpStatusCode.OK ? Text(body, "version") : null, _time.GetUtcNow());
+    }
+
+    public void Dispose() => _http.Dispose();
+
+    private async Task<(HttpStatusCode? Status, string Body)> LookAsync(string path, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using HttpRequestMessage request = new(HttpMethod.Get, new Uri(path, UriKind.Relative));
+            using HttpResponseMessage response = await _http.SendAsync(request, cancellationToken).ConfigureAwait(false);
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException or OperationCanceledException)
+        {
+            return (null, string.Empty);
+        }
+    }
+
+    private async Task<MeetingAnswer> AskPatientlyAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
     {
         for (bool first = true; ; first = false)
         {
@@ -73,8 +153,6 @@ public sealed partial class MeetyClient : IDisposable
         }
     }
 
-    public void Dispose() => _http.Dispose();
-
     /// <returns>No answer if Meety asks to come back after the pause.</returns>
     private async Task<(MeetingAnswer? Answer, TimeSpan Pause)> AskAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
     {
@@ -92,6 +170,7 @@ public sealed partial class MeetyClient : IDisposable
             {
                 Content = JsonContent.Create(new Opening(Camera: type is CallType.Video, Microphone: true, JoinDirectly: true)),
             };
+            request.Headers.Authorization = _key;
             using HttpResponseMessage response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
             string body = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Created)

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Meety.Nexus.Server.AdminApi;
 using Meety.Nexus.Server.ClientApi;
 using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
@@ -6,21 +7,23 @@ using Microsoft.OpenApi;
 
 namespace Meety.Nexus.IntegrationTests;
 
-public sealed class ClientApiDescriptionTests(PostgresServer postgres)
+public sealed class ApiDescriptionTests(PostgresServer postgres)
 {
-    /// <summary>Other programs rely on this file, and the types of the web client come from it. After
-    /// a wanted change, run the tests with NEXUS_UPDATE_DESCRIPTIONS=1 and look at the difference.</summary>
-    [Fact]
-    public async Task Description_IsThePublishedOne()
+    /// <summary>Other programs rely on these files, and the types of the web applications come from them.
+    /// After a wanted change, run the tests with NEXUS_UPDATE_DESCRIPTIONS=1 and look at the difference.</summary>
+    [Theory]
+    [InlineData(ClientApiDescription.Name, "client-openapi-v1.json")]
+    [InlineData(AdminApiDescription.Name, "admin-openapi-v1.json")]
+    public async Task Description_IsThePublishedOne(string name, string fileName)
     {
         await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync());
-        OpenApiDocument document = await server.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>(ClientApiDescription.Name)
+        OpenApiDocument document = await server.Services.GetRequiredKeyedService<IOpenApiDocumentProvider>(name)
             .GetOpenApiDocumentAsync(TestContext.Current.CancellationToken);
         await using StringWriter text = new(CultureInfo.InvariantCulture) { NewLine = "\n" };
         document.SerializeAsV31(new OpenApiJsonWriter(text));
         string description = text.ToString().ReplaceLineEndings("\n").TrimEnd() + "\n";
 
-        string file = Path.Combine(Root(), "doc", "api", "client-openapi-v1.json");
+        string file = Path.Combine(Root(), "doc", "api", fileName);
         if (Environment.GetEnvironmentVariable("NEXUS_UPDATE_DESCRIPTIONS") == "1")
         {
             await File.WriteAllTextAsync(file, description, TestContext.Current.CancellationToken);

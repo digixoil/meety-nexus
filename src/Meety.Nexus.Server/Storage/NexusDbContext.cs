@@ -30,6 +30,12 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<StartRequest> StartRequests => Set<StartRequest>();
 
+    public DbSet<Administrator> Administrators => Set<Administrator>();
+
+    public DbSet<AdminSession> AdminSessions => Set<AdminSession>();
+
+    public DbSet<AuditRecord> AuditRecords => Set<AuditRecord>();
+
     /// <summary>The framework keeps its keys here, so that a backup contains all that is needed.</summary>
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
 
@@ -136,6 +142,34 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             request.Property(row => row.Type).HasConversion(Word<CallType>()).HasMaxLength(MaxWordLength);
             request.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId).OnDelete(DeleteBehavior.Cascade);
             request.HasOne<Call>().WithMany().HasForeignKey(row => row.CallId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Administrator>(administrator =>
+        {
+            administrator.ToTable("administrators", table =>
+                table.HasCheckConstraint("ck_administrators_setup", "(setup_code_hash IS NULL) = (setup_expires_at IS NULL)"));
+            administrator.Property(row => row.Id).ValueGeneratedNever();
+            administrator.Property(row => row.Name).HasMaxLength(Administrator.MaxNameLength);
+            administrator.Property(row => row.NameKey).HasMaxLength(Administrator.MaxNameLength);
+            administrator.HasIndex(row => row.NameKey).IsUnique();
+            administrator.HasIndex(row => row.SetupCodeHash).IsUnique();
+        });
+
+        modelBuilder.Entity<AdminSession>(session =>
+        {
+            session.ToTable("admin_sessions");
+            session.Property(row => row.Id).ValueGeneratedNever();
+            session.HasIndex(row => row.TokenHash).IsUnique();
+            session.HasOne<Administrator>().WithMany().HasForeignKey(row => row.AdministratorId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // Without keys to other tables: a record outlives what it is about.
+        modelBuilder.Entity<AuditRecord>(record =>
+        {
+            record.ToTable("audit_records");
+            record.Property(row => row.Action).HasConversion(Word<AuditAction>()).HasMaxLength(32);
+            record.HasIndex(row => row.At);
+            record.HasIndex(row => row.UserId);
         });
 
         modelBuilder.Entity<DataProtectionKey>().ToTable("data_protection_keys");

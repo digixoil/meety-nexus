@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Meetings;
@@ -34,6 +35,9 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
     /// <summary>The address under which browsers would reach the client.</summary>
     public const string Origin = "https://nexus.test";
 
+    /// <summary>The address of Nexus Admin.</summary>
+    public const string AdminOrigin = "https://admin.test";
+
     private readonly WebApplication _app;
     private readonly HttpClient _client;
 
@@ -42,6 +46,7 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
         _app = app;
         SocketPath = socketPath;
         _client = new HttpClient { BaseAddress = new Uri(app.Urls.First(url => !url.Contains("unix:", StringComparison.Ordinal))) };
+        Admin = new HttpClient(new SocketsHttpHandler { UseCookies = false }) { BaseAddress = new Uri(app.Configuration["Nexus:Admin:ListenUrl"]!) };
     }
 
     public Changes Changes => _app.Services.GetRequiredService<Changes>();
@@ -51,6 +56,9 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
     public int ExitCode => _app.Services.GetRequiredService<ServerExit>().Code;
 
     public HttpClient Client => _client;
+
+    /// <summary>At the port for Nexus Admin.</summary>
+    public HttpClient Admin { get; }
 
     public string SocketPath { get; }
 
@@ -74,6 +82,8 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
                 ["Nexus:Meety:ApiUrl"] = "http://127.0.0.1:9", // Nobody answers there.
                 ["Nexus:Meety:ApiKey"] = FakeMeety.Key,
                 ["Nexus:Admin:SocketPath"] = socketPath,
+                ["Nexus:Admin:PublicBaseUrl"] = AdminOrigin,
+                ["Nexus:Admin:ListenUrl"] = $"http://127.0.0.1:{FreePort()}", // The server tells its entrances apart by the port.
             });
             builder.Services.AddSingleton(times ?? ShortTimes);
             configure?.Invoke(builder);
@@ -97,6 +107,13 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
         RunningServer server = await StartAsync(connectionString, times, arguments: arguments, configure: configure);
         await server.UntilAsync(() => server.Owner.Current is not null);
         return server;
+    }
+
+    private static int FreePort()
+    {
+        using Socket socket = new(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        return ((IPEndPoint)socket.LocalEndPoint!).Port;
     }
 
     /// <summary>For tests in which the server may do nothing by itself.</summary>
@@ -136,6 +153,7 @@ public sealed class RunningServer : ITestServer, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         _client.Dispose();
+        Admin.Dispose();
         await _app.StopAsync();
         await _app.DisposeAsync();
         if (Path.GetDirectoryName(SocketPath) is { } folder && Directory.Exists(folder))

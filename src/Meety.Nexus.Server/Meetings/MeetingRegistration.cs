@@ -9,7 +9,8 @@ public static class MeetingRegistration
     {
         // The sign-in adds it as well. What replaces parts of it has to come afterwards.
         services.AddDataProtection();
-        services.AddSingleton<IDataProtectionProvider, ProtectionKeys>();
+        services.AddSingleton<ProtectionKeys>();
+        services.AddSingleton<IDataProtectionProvider>(provider => provider.GetRequiredService<ProtectionKeys>());
 
         // While starting, the framework would create a key of its own in the home folder.
         foreach (ServiceDescriptor early in services

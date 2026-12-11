@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Hosting;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -25,7 +26,7 @@ public static class AccountEndpoints
     {
         RouteGroupBuilder api = app.MapGroup("/api/v1").At(Entrance.Client).RequireAuthorization();
         api.ProducesProblem(StatusCodes.Status503ServiceUnavailable);
-        api.MapPost("/devices", EnrolAsync).AllowAnonymous().RequireRateLimiting(RequestLimits.Enrolment)
+        api.MapPost("/devices", EnrolAsync).AllowAnonymous().RequireRateLimiting(ClientLimits.Enrolment)
             .WithName("SignIn").WithSummary("Sign in this device with a one-time code")
             .Produces<SignInAnswer>(StatusCodes.Status201Created)
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
@@ -33,7 +34,7 @@ public static class AccountEndpoints
         RouteGroupBuilder signedIn = api.MapGroup(string.Empty);
         signedIn.ProducesProblem(StatusCodes.Status401Unauthorized);
         signedIn.MapGet("/me", Me).WithName("Me").WithSummary("The own account and this device");
-        signedIn.MapGet("/users", SearchAsync).RequireRateLimiting(RequestLimits.Search)
+        signedIn.MapGet("/users", SearchAsync).RequireRateLimiting(ClientLimits.Search)
             .WithName("SearchUsers").WithSummary("Find other users by a part of their name")
             .Produces<UsersAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
         signedIn.MapDeviceEndpoints();
@@ -58,9 +59,11 @@ public static class AccountEndpoints
 
         if (await accounts.EnrolAsync(request.Code, name, context.RequestAborted).ConfigureAwait(false) is not { } enrolment)
         {
+            Metrics.SignIns.Add(1, new("who", "device"), new("outcome", "refused"));
             return Problems.Create(StatusCodes.Status400BadRequest, Problems.CodeNotValid, "The code is not valid. Ask for a new one.");
         }
 
+        Metrics.SignIns.Add(1, new("who", "device"), new("outcome", "done"));
         bool browser = context.Request.Headers.Origin.Count > 0;
         if (browser)
         {

@@ -119,6 +119,8 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:Meety:PublicUrl` | Address of Meety as people open it, without a path. Links to meetings must have it. Required. HTTPS, except on this machine |
 | `Nexus:Meety:ApiUrl` | Address for requests of the server, for example in a container network. Default: the public one |
 | `Nexus:Meety:ApiKey` | Key of Meety's integration API. Required |
+| `Nexus:Admin:PublicBaseUrl` | Address of Nexus Admin as browsers use it, without a path. Not the one of the web client. HTTPS, except on this machine. Empty by default: there is no Nexus Admin and its port is closed |
+| `Nexus:Admin:ListenUrl` | Where the server listens for Nexus Admin. Default `http://127.0.0.1:8091` |
 | `Nexus:Admin:SocketPath` | Socket for the commands below. Its folder must be open to the server's user only; the server creates it like that. Default: `meety-nexus/admin.sock` in the user's folder for application data |
 | `Nexus:Accounts:CodeHours` | How long a code from the operator is valid. Default 24 |
 | `Nexus:Accounts:OwnCodeMinutes` | How long a code from an own device is valid. Default 10 |
@@ -126,6 +128,7 @@ client at `http://127.0.0.1:5183`; it passes requests on to the server.
 | `Nexus:Accounts:EnrolmentsPerMinute` | Attempts to sign in a device, per address. Default 10 |
 | `Nexus:Accounts:SearchesPerMinute` | Searches per user. Default 60 |
 | `Nexus:Devices:RemoveAfterUnusedDays` | Signs out devices that had no contact for so many days. Empty by default: devices stay until somebody removes them |
+| `Nexus:Audit:KeepDays` | How long audit records stay. Default 365 |
 | `Nexus:Calls:ConnectingSeconds` | Time for a device to report that it rings. Default 20 |
 | `Nexus:Calls:RingingSeconds` | Time to answer. Default 45 |
 | `Nexus:Calls:ProvisioningSeconds` | Time to create the meeting. Default 30 |
@@ -160,9 +163,17 @@ requests.
 | `code withdraw <login name>` | The unused code stops working |
 | `device list <login name>` | Devices with their IDs and last contact |
 | `device remove <login name> <device ID>` or `--all` | Signs out one device or all, and withdraws the unused code |
+| `admin create <name>` | Creates an administrator and shows a link to set the password. It is valid for 30 minutes |
+| `admin list` | Administrators |
+| `admin reset <name>` | Ends the sessions and the password, and shows a new link |
+| `admin remove <name>` | Removes an administrator |
+| `status` | State of the server, the database, calls and Meety |
+| `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and ends all calls |
+| `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
+| `keys renew --yes` | New encryption keys. Ends the present calls |
 
-The last two ask the running server through its socket. They end with 0, or
-with 1 and a message.
+All but the first two ask the running server through its socket. They end with
+0, or with 1 and a message.
 
 ## Exit codes of the server
 
@@ -208,14 +219,15 @@ again. Run it after changing the stack or an image version. It needs a browser:
 run `npx playwright install chromium` in `src/Meety.Nexus.E2E` once, or set
 `NEXUS_CHECK_BROWSER=container` to use the one in Playwright's image.
 
-## Change the Client API
+## Change an API
 
-Other programs rely on it. After a change, write the description and the types
-of the web client again, and look at the difference:
+Other programs rely on the Client API. After a change, write the descriptions and the types
+of the web applications again, and look at the difference:
 
 ```bash
 NEXUS_UPDATE_DESCRIPTIONS=1 dotnet test --project src/Meety.Nexus.IntegrationTests
-cd src/Meety.Nexus.Web && npm run api-types
+(cd src/Meety.Nexus.Web && npm run api-types)
+(cd src/Meety.Nexus.Admin && npm run api-types)
 ```
 
 Adding a field or a problem type is fine. Removing or renaming one, or giving

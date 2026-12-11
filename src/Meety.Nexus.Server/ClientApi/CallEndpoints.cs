@@ -88,7 +88,7 @@ public static class CallEndpoints
 
     internal static void MapCallEndpoints(this RouteGroupBuilder api)
     {
-        Change(api.MapPost("/calls", StartAsync).RequireRateLimiting(RequestLimits.Calls))
+        Change(api.MapPost("/calls", StartAsync).RequireRateLimiting(ClientLimits.Calls))
             .WithName("StartCall").WithSummary("Call another user")
             .ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
         api.MapGet("/calls", HistoryAsync).WithName("CallHistory").WithSummary("The own calls that are over")

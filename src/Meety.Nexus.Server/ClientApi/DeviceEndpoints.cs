@@ -38,7 +38,7 @@ public static class DeviceEndpoints
         api.MapDelete("/devices/current", SignOutAsync).WithName("SignOut").WithSummary("Sign out this device")
             .WithDescription("An unused code of the user stops working. If this is the last device, only the operator can let the user back in.")
             .Produces(StatusCodes.Status204NoContent);
-        api.MapPost("/devices/codes", CreateCodeAsync).RequireRateLimiting(RequestLimits.Codes)
+        api.MapPost("/devices/codes", CreateCodeAsync).RequireRateLimiting(ClientLimits.Codes)
             .WithName("CreateCode").WithSummary("Create a one-time code for another device of the own user")
             .WithDescription("An earlier code that was not used stops working.")
             .Produces<OwnCodeAnswer>(StatusCodes.Status201Created).ProducesProblem(StatusCodes.Status429TooManyRequests);

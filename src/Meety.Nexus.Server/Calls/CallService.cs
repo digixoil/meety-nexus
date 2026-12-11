@@ -1,4 +1,6 @@
+using System.Diagnostics;
 using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -48,6 +50,9 @@ public sealed partial class CallService(
 {
     /// <summary>A start that is repeated later than this after the end of its call is a new one.</summary>
     private static readonly TimeSpan RequestIdLifetime = TimeSpan.FromMinutes(10);
+
+    /// <summary>So long a call that is over counts in the sums for the operator, also if nobody sees it any more.</summary>
+    private static readonly TimeSpan Counted = TimeSpan.FromDays(7);
 
     public Task<CallResult> StartAsync(SignedInDevice device, StartOrder order, CancellationToken cancellationToken)
     {
@@ -153,17 +158,26 @@ public sealed partial class CallService(
         ChangeHistoryAsync(device, seen, (calls, me) => calls.MissedBy(me).Where(call => !call.SeenByRecipient)
             .ExecuteUpdateAsync(set => set.SetProperty(call => call.SeenByRecipient, true), CancellationToken.None), cancellationToken);
 
-    /// <summary>Deletes calls that are too old, and those that nobody sees any more because both people
-    /// have cleared them or were removed. The latter stay as long as a repeated start still has to find them.</summary>
+    /// <summary>Forgets whose calls those were that are too old, or that nobody sees any more because both people
+    /// have cleared them or were removed. The latter stay as long as a repeated start still has to find them.
+    /// Without people a call only counts in the sums for the operator, and is deleted when it is too old for them.</summary>
     internal Task<int> DeleteOldAsync(CancellationToken cancellationToken) =>
-        RunAsync([], work =>
+        RunAsync([], async work =>
         {
             DateTimeOffset old = work.Change.Now.AddDays(-options.Value.HistoryDays);
             DateTimeOffset settled = work.Change.Now - RequestIdLifetime;
-            return work.Change.Database.Calls
-                .Where(call => call.EndedAt < old || (call.EndedAt < settled
-                    && (call.ClearedByCaller || call.CallerId == null) && (call.ClearedByRecipient || call.RecipientId == null)))
-                .ExecuteDeleteAsync(CancellationToken.None);
+            DateTimeOffset uncounted = work.Change.Now - Counted;
+            NexusDbContext database = work.Change.Database;
+            int forgotten = await database.Calls
+                .Where(call => (call.CallerId != null || call.RecipientId != null) && (call.EndedAt < old || (call.EndedAt < settled
+                    && (call.ClearedByCaller || call.CallerId == null) && (call.ClearedByRecipient || call.RecipientId == null))))
+                .ExecuteUpdateAsync(set => set.SetProperty(call => call.CallerId, (Guid?)null).SetProperty(call => call.RecipientId, (Guid?)null), CancellationToken.None)
+                .ConfigureAwait(false);
+            IQueryable<Call> nobodys = database.Calls.Where(call => call.CallerId == null && call.RecipientId == null);
+            await database.StartRequests.Where(request => nobodys.Any(call => call.Id == request.CallId))
+                .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await nobodys.Where(call => call.EndedAt < uncounted).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            return forgotten;
         }, cancellationToken);
 
     /// <summary>Calls whose time is over, oldest first.</summary>
@@ -214,20 +228,30 @@ public sealed partial class CallService(
         {
             if (await CurrentAsync(work, user).ConfigureAwait(false) is { } call)
             {
-                CallRole role = call.CallerId == user ? CallRole.Caller : CallRole.Recipient;
-                CallAction action = (role, call.State) switch
-                {
-                    (_, CallState.Ready) or (CallRole.Recipient, CallState.Provisioning) => CallAction.HangUp,
-                    (CallRole.Caller, _) => CallAction.Cancel,
-                    _ => CallAction.Decline,
-                };
-                (CallProgress ended, _) = CallRules.Apply(Progress(call), action, role, Guid.Empty, work.Change.Now, options.Value);
-                await SaveAsync(work, call, ended).ConfigureAwait(false);
+                await EndAsync(work, call, call.CallerId == user ? CallRole.Caller : CallRole.Recipient).ConfigureAwait(false);
             }
 
             await work.Change.Database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
             return await rest(work.Change).ConfigureAwait(false);
         }, cancellationToken);
+
+    /// <summary>Ends a call that a backup has brought back, as if the caller had done it.</summary>
+    /// <param name="ownership">Nothing happens under another one.</param>
+    /// <param name="callId">The call.</param>
+    /// <param name="record">Runs in the same change, if the call is ended.</param>
+    /// <returns><c>false</c> if it is over already, or somebody has used it since the start of the ownership.</returns>
+    internal Task<bool> EndRestoredAsync(Ownership ownership, Guid callId, Func<Change, Task> record) =>
+        RunAsync([], async work =>
+        {
+            if (await LoadAsync(work, callId).ConfigureAwait(false) is not { } call || CallRules.IsFinal(call.State) || call.ChangedAt >= ownership.Since)
+            {
+                return false;
+            }
+
+            await EndAsync(work, call, CallRole.Caller).ConfigureAwait(false);
+            await record(work.Change).ConfigureAwait(false);
+            return true;
+        }, CancellationToken.None, ownership);
 
     /// <summary>Accepted calls for which nobody has asked Meety yet, oldest first.</summary>
     internal Task<List<Guid>> WithoutMeetingAsync(Guid[] except, int limit, CancellationToken cancellationToken) =>
@@ -373,7 +397,7 @@ public sealed partial class CallService(
 
         bool busy = await CurrentAsync(work, order.Recipient).ConfigureAwait(false) is not null;
         CallProgress progress = busy ? CallRules.NewBusy(work.Change.Now) : CallRules.New(work.Change.Now, options.Value);
-        database.Calls.Add(new Call
+        Call call = new()
         {
             Id = id,
             Type = order.Type,
@@ -382,10 +406,12 @@ public sealed partial class CallService(
             State = progress.State,
             Version = progress.Version,
             CreatedAt = work.Change.Now,
+            ChangedAt = work.Change.Now,
             Deadline = progress.Deadline,
             EndedAt = progress.EndedAt,
             CallingDeviceId = busy ? null : device.DeviceId,
-        });
+        };
+        database.Calls.Add(call);
         if (!busy)
         {
             database.ActiveCalls.Add(new ActiveCall { UserId = me, CallId = id });
@@ -393,7 +419,7 @@ public sealed partial class CallService(
         }
 
         Remember(id);
-        await work.ChangedAsync(id, progress.State, me, order.Recipient).ConfigureAwait(false);
+        await work.ChangedAsync(call, me, order.Recipient).ConfigureAwait(false);
         return (CallOutcome.Done, id);
 
         void Remember(Guid call) => database.StartRequests.Add(new StartRequest
@@ -482,8 +508,25 @@ public sealed partial class CallService(
         Failure = call.Failure,
     };
 
+    private Task EndAsync(Work work, Call call, CallRole role)
+    {
+        CallAction action = (role, call.State) switch
+        {
+            (_, CallState.Ready) or (CallRole.Recipient, CallState.Provisioning) => CallAction.HangUp,
+            (CallRole.Caller, _) => CallAction.Cancel,
+            _ => CallAction.Decline,
+        };
+        (CallProgress ended, _) = CallRules.Apply(Progress(call), action, role, Guid.Empty, work.Change.Now, options.Value);
+        return SaveAsync(work, call, ended);
+    }
+
     private static async Task SaveAsync(Work work, Call call, CallProgress next)
     {
+        if (call.State != next.State)
+        {
+            call.ChangedAt = work.Change.Now;
+        }
+
         (call.State, call.Version, call.Deadline) = (next.State, next.Version, next.Deadline);
         (call.AcceptingDeviceId, call.AcceptedAt, call.EndedAt) = (next.AcceptingDevice, next.AcceptedAt, next.EndedAt);
         call.Failure = next.Failure;
@@ -496,7 +539,7 @@ public sealed partial class CallService(
             await database.RingingReports.Where(report => report.CallId == call.Id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
-        await work.ChangedAsync(call.Id, next.State, People(call)).ConfigureAwait(false);
+        await work.ChangedAsync(call, People(call)).ConfigureAwait(false);
     }
 
     private static async Task<CallResult> ResultAsync(Work work, SignedInDevice device, CallOutcome outcome, Guid? call)
@@ -524,12 +567,35 @@ public sealed partial class CallService(
     {
         Work? done = null;
         T result = await changes.RunAsync(users, change => work(done = new Work(change)), cancellationToken, during).ConfigureAwait(false);
-        foreach ((Guid call, CallState state) in done!.Changed)
+        foreach (CallNews news in done!.Changed)
         {
-            CallChanged(logger, call, state);
+            CallChanged(logger, news.Id, news.State);
+            news.Measure();
         }
 
         return result;
+    }
+
+    /// <summary>A change of a call that was saved.</summary>
+    /// <param name="Id">Of the call.</param>
+    /// <param name="Type">Of the call.</param>
+    /// <param name="State">The new one.</param>
+    /// <param name="Age">Since the call was started.</param>
+    private sealed record CallNews(Guid Id, CallType Type, CallState State, TimeSpan Age)
+    {
+        public void Measure()
+        {
+            Activity.Current?.SetTag(Traces.CallId, Id);
+            Activity.Current?.SetTag(Traces.CallState, State.ToString());
+            if (State is CallState.Ringing)
+            {
+                Metrics.TimeToRinging.Record(Age.TotalSeconds);
+            }
+            else if (CallRules.IsFinal(State))
+            {
+                Metrics.CallsEnded.Add(1, new("type", Type.ToString()), new("outcome", State.ToString()));
+            }
+        }
     }
 
     /// <summary>One run of a change, with what it has changed so far.</summary>
@@ -537,12 +603,12 @@ public sealed partial class CallService(
     {
         public Change Change { get; } = change;
 
-        public List<(Guid Call, CallState State)> Changed { get; } = [];
+        public List<CallNews> Changed { get; } = [];
 
         /// <summary>Both people get a new revision, so that their clients know to look again.</summary>
-        public async Task ChangedAsync(Guid call, CallState state, params Guid[] people)
+        public async Task ChangedAsync(Call call, params Guid[] people)
         {
-            Changed.Add((call, state));
+            Changed.Add(new CallNews(call.Id, call.Type, call.State, Change.Now - call.CreatedAt));
             await Change.RaiseRevisionsAsync(people).ConfigureAwait(false);
         }
     }

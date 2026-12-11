@@ -191,7 +191,7 @@ public sealed class HistoryTests(PostgresServer postgres)
         await ClearAsync(scene.Alice);
         scene.Clock.Forward(TimeSpan.FromMinutes(11));
         Assert.Equal(1, await scene.Server.Services.GetRequiredService<CallService>().DeleteOldAsync(TestContext.Current.CancellationToken));
-        Assert.Equal(withCarol, await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM calls"));
+        Assert.Equal(withCarol, await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM calls WHERE caller_id IS NOT NULL"));
     }
 
     [Fact]
@@ -225,7 +225,14 @@ public sealed class HistoryTests(PostgresServer postgres)
         Assert.Equal(1, await calls.DeleteOldAsync(TestContext.Current.CancellationToken));
         Assert.Equal([one], Ids(await HistoryAsync(scene.Bob)));
 
-        scene.Clock.Forward(TimeSpan.FromDays(29.9));
+        // It still counts for a week, but nobody can see any more who talked to whom.
+        Assert.Equal((2L, 1L), (await scene.CountAsync("calls"), await scene.CountAsync("start_requests")));
+        Assert.Equal(both, await PostgresServer.ReadAsync<Guid>(scene.Connection, "SELECT id FROM calls WHERE caller_id IS NULL AND recipient_id IS NULL"));
+        scene.Clock.Forward(TimeSpan.FromDays(7));
+        Assert.Equal(0, await calls.DeleteOldAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(1L, await scene.CountAsync("calls"));
+
+        scene.Clock.Forward(TimeSpan.FromDays(22.9));
         Guid going = await CallAsync(scene);
         Assert.Equal(0, await calls.DeleteOldAsync(TestContext.Current.CancellationToken));
         scene.Clock.Forward(TimeSpan.FromDays(0.1));

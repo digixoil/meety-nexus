@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Threading.Channels;
+using Meety.Nexus.Server.Diagnostics;
 
 namespace Meety.Nexus.Server.Events;
 
@@ -11,15 +12,20 @@ public sealed class Subscription : IDisposable
     private readonly EventTimes _times;
     private readonly CancellationTokenSource _ended;
     private readonly CancellationToken _end;
+    private readonly CancellationToken _clientGone;
     private readonly Action<Subscription> _forget;
     private readonly Lock _lock = new();
     private readonly Channel<long> _news = Channel.CreateBounded<long>(
         new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
     private long _newest;
+    private string? _reason;
 
-    internal Subscription(Guid device, Guid? id, EventTimes times, CancellationTokenSource ended, Action<Subscription> forget)
+    internal Subscription(
+        Guid device, Guid? id, EventTimes times, CancellationTokenSource ended, Action<Subscription> forget, CancellationToken clientGone)
     {
+        Metrics.StreamsOpen.Add(1);
+        _clientGone = clientGone;
         Device = device;
         Id = id;
         _times = times;
@@ -62,7 +68,13 @@ public sealed class Subscription : IDisposable
         }
         catch (OperationCanceledException)
         {
-            return _end.IsCancellationRequested;
+            if (_end.IsCancellationRequested)
+            {
+                return true;
+            }
+
+            _reason ??= "slow";
+            return false;
         }
         catch (IOException)
         {
@@ -75,6 +87,9 @@ public sealed class Subscription : IDisposable
         _forget(this);
         lock (_lock)
         {
+            string reason = _reason ?? (_clientGone.IsCancellationRequested ? "client" : "server");
+            Metrics.StreamsOpen.Add(-1);
+            Metrics.StreamsClosed.Add(1, new KeyValuePair<string, object?>("reason", reason));
             _ended.Dispose();
         }
     }
@@ -93,10 +108,12 @@ public sealed class Subscription : IDisposable
 
     /// <summary>It writes nothing more, also no heartbeat. So a client notices even if the connection
     /// itself stays open.</summary>
-    internal void Close()
+    /// <param name="reason">For the metrics: one of a few words.</param>
+    internal void Close(string reason)
     {
         lock (_lock)
         {
+            _reason ??= reason;
             if (!_end.IsCancellationRequested)
             {
                 try

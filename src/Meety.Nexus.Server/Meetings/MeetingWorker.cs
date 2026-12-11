@@ -109,7 +109,7 @@ public sealed partial class MeetingWorker(
         await Task.Yield();
         using CancellationTokenSource ending = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, ownership.Lost);
         using Activity? trace = Traces.Source.StartActivity("nexus.meeting.create");
-        trace?.SetTag("nexus.call.id", call);
+        trace?.SetTag(Traces.CallId, call);
 #pragma warning disable CA1031 // One call must not end the worker. Its deadline ends the call.
         try
         {

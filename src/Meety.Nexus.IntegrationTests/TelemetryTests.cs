@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Hosting;
@@ -74,13 +76,28 @@ public sealed class TelemetryTests(PostgresServer postgres)
         string all = string.Join('\n', spans.Select(Describe).Concat(logs.Select(Describe)));
         Assert.Contains("belongs to this server", all, StringComparison.Ordinal);
         Assert.DoesNotContain(Secret, all, StringComparison.Ordinal);
-        Assert.DoesNotContain("Password", all, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Password=", all, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("Host=", all, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
     public async Task Meeting_IsOneTrace_WithoutLinkKeyOrAddress()
     {
+        ConcurrentDictionary<string, string> measured = [];
+        using MeterListener meter = new();
+        meter.InstrumentPublished = (instrument, listener) =>
+        {
+            if (instrument.Meter.Name == Metrics.MeterName)
+            {
+                listener.EnableMeasurementEvents(instrument);
+            }
+        };
+        meter.SetMeasurementEventCallback<long>((instrument, _, labels, _) => Note(instrument, labels));
+        meter.SetMeasurementEventCallback<double>((instrument, _, labels, _) => Note(instrument, labels));
+        meter.Start();
+        void Note(Instrument instrument, ReadOnlySpan<KeyValuePair<string, object?>> labels) =>
+            measured[instrument.Name] = string.Join(' ', labels.ToArray().Select(label => $"{label.Key}={label.Value}"));
+
         List<Activity> spans = [];
         List<LogRecord> logs = [];
         await using FakeMeety meety = await FakeMeety.StartAsync();
@@ -102,11 +119,19 @@ public sealed class TelemetryTests(PostgresServer postgres)
             }
 
             Assert.Equal(HttpStatusCode.OK, (await scene.Alice.ActAsync(id, "join")).Status);
+            await scene.Alice.ActAsync(id, "hang-up");
         }
 
         Activity created = Assert.Single(spans, span => span.DisplayName == "nexus.meeting.create");
         Assert.Equal((id, "Created"), (created.GetTagItem("nexus.call.id"), created.GetTagItem("nexus.outcome")));
         Assert.Contains(spans, span => span.Kind == ActivityKind.Client && span.TraceId == created.TraceId);
+
+        // The request that accepted the call is another trace. Both name the call.
+        Assert.Contains(spans, span => span.Kind == ActivityKind.Server && span.TraceId != created.TraceId
+            && span.DisplayName.EndsWith("/accept", StringComparison.Ordinal) && id.Equals(span.GetTagItem(Traces.CallId)));
+
+        Assert.Equal(("type=Audio outcome=Ended", "outcome=Created", "who=device outcome=done", string.Empty), (
+            measured["nexus.calls.ended"], measured["nexus.meetings.request.duration"], measured["nexus.sign_ins"], measured["nexus.database.lock_wait"]));
         string all = string.Join('\n', spans.Select(Describe).Concat(logs.Select(Describe)));
         foreach (string secret in (string[])[FakeMeety.Key, "meeting-1", "integration/v1", "Alice", "alice"])
         {

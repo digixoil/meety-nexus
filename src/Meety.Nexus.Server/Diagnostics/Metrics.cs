@@ -1,0 +1,36 @@
+using System.Diagnostics.Metrics;
+
+namespace Meety.Nexus.Server.Diagnostics;
+
+/// <summary>What Nexus counts and measures itself. The values of labels come from short, fixed lists, so there is
+/// never a name, an ID or a text of a person among them.</summary>
+public static class Metrics
+{
+    public const string MeterName = Traces.SourceName;
+
+    private static readonly Meter Nexus = new(MeterName, ComponentIdentity.Current.Version);
+
+    /// <summary>Labels: <c>type</c>, <c>outcome</c>.</summary>
+    public static Counter<long> CallsEnded { get; } = Nexus.CreateCounter<long>("nexus.calls.ended", "{call}", "Calls that are over, by type and outcome");
+
+    public static Histogram<double> TimeToRinging { get; } =
+        Nexus.CreateHistogram<double>("nexus.calls.time_to_ringing", "s", "From the start of a call to the first device that reports ringing");
+
+    /// <summary>Label: <c>outcome</c>.</summary>
+    public static Histogram<double> MeetingRequests { get; } =
+        Nexus.CreateHistogram<double>("nexus.meetings.request.duration", "s", "How long Meety took to create a meeting, or not to");
+
+    public static UpDownCounter<long> StreamsOpen { get; } = Nexus.CreateUpDownCounter<long>("nexus.streams.open", "{stream}", "Event streams that are open now");
+
+    /// <summary>Label: <c>reason</c>.</summary>
+    public static Counter<long> StreamsClosed { get; } = Nexus.CreateCounter<long>("nexus.streams.closed", "{stream}", "Event streams that were closed, by reason");
+
+    /// <summary>Labels: <c>who</c> (device, administrator), <c>outcome</c>.</summary>
+    public static Counter<long> SignIns { get; } = Nexus.CreateCounter<long>("nexus.sign_ins", "{attempt}", "Attempts to sign in, by outcome");
+
+    /// <summary>Label: <c>action</c>.</summary>
+    public static Counter<long> AdministrativeActions { get; } = Nexus.CreateCounter<long>("nexus.admin.actions", "{action}", "Administrative actions, by kind");
+
+    public static Histogram<double> LockWaits { get; } =
+        Nexus.CreateHistogram<double>("nexus.database.lock_wait", "s", "How long a change waited for the users involved");
+}

@@ -12,11 +12,16 @@ namespace Meety.Nexus.IntegrationTests;
 /// <summary>Which endpoints exist where, and who may use them.</summary>
 public sealed class EntranceTests(PostgresServer postgres)
 {
+    /// <summary>The framework's answer for a path that does not exist.</summary>
+    private const string Unknown = "https://tools.ietf.org/html/rfc9110#section-15.5.5";
+
     /// <summary>Everything that works without signing in. Adding to this list is a decision about
     /// security.</summary>
     private static readonly string[] OpenEndpoints =
     [
         "GET /version",
+        "POST /admin/v1/session",
+        "POST /admin/v1/setup",
         "POST /api/v1/devices",
         "any /health/live",
         "any /health/ready",
@@ -35,40 +40,60 @@ public sealed class EntranceTests(PostgresServer postgres)
     }
 
     [Fact]
-    public async Task EveryOtherEndpoint_RefusesWithoutSignIn_AndExistsOnlyAtItsEntrance()
+    public async Task EveryOtherEndpoint_RefusesWithoutItsOwnSignIn_AndExistsOnlyAtItsEntrances()
     {
         await using RunningServer server = await StartAsync();
         using HttpClient local = server.LocalClient();
-        string token = await server.SignInAsync("alice");
+        string device = await server.SignInAsync("alice");
+        AdminPage administrator = await AdminPage.SignInAsync(server);
         RouteEndpoint[] closed = [.. Endpoints(server).Where(endpoint => !IsOpen(endpoint))];
         Assert.NotEmpty(closed);
 
         foreach (RouteEndpoint endpoint in closed)
         {
             HttpMethod method = new(endpoint.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods[0]);
-            string path = endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-                .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain('{', path);
-            if (endpoint.Metadata.GetRequiredMetadata<EntranceMetadata>().Entrance == Entrance.Client)
-            {
-                foreach (string? wrong in (string?[])[null, "wrong", new string('A', 43)])
-                {
-                    Accounts.Answer refused = await server.SendAsync(method, path, token: wrong);
-                    Assert.Equal((HttpStatusCode.Unauthorized, Problems.SignInRequired), (refused.Status, refused.Type));
-                    Assert.True(refused.Headers.CacheControl?.NoStore);
-                }
+            string path = Path(endpoint);
+            Entrance where = endpoint.Metadata.GetRequiredMetadata<EntranceMetadata>().Entrance;
+            Assert.Equal(path.StartsWith("/admin/", StringComparison.Ordinal), !where.HasFlag(Entrance.Client));
 
-                Assert.Equal(HttpStatusCode.NotFound, (await server.SendAsync(method, path, token: token, through: local)).Status);
-            }
-            else
+            // At the client entrance. The cookie of an administrator means nothing there.
+            foreach ((string? token, string? cookie) in ((string?, string?)[])[(null, null), ("wrong", null), (new string('A', 43), null), (null, administrator.Cookie)])
             {
-                // Also somebody who is signed in does not learn that administration exists.
-                Accounts.Answer hidden = await server.SendAsync(method, path, token: token);
-                Accounts.Answer unknown = await server.SendAsync(method, "/admin/v1/nothing", token: token);
-                Assert.Equal((HttpStatusCode.NotFound, unknown.Type), (hidden.Status, hidden.Type));
-                Assert.NotEqual(HttpStatusCode.NotFound, (await server.SendAsync(method, "/admin/v1/users?loginName=x", method == HttpMethod.Post ? new { } : null, through: local)).Status);
+                Accounts.Answer answer = await server.SendAsync(method, path, token: token, cookie: cookie, origin: RunningServer.Origin);
+                Expect(where.HasFlag(Entrance.Client), answer);
+                Assert.True(answer.Headers.CacheControl?.NoStore);
+            }
+
+            // At the entrance for Nexus Admin. A device means nothing there, whatever address the request claims.
+            foreach ((string? token, string? cookie) in ((string?, string?)[])[(null, null), (device, null), (null, $"__Host-nexus-device={device}"), (null, $"__Host-nexus-admin={device}")])
+            {
+                Expect(where.HasFlag(Entrance.Admin), await server.SendAsync(method, path, token: token, cookie: cookie, origin: RunningServer.AdminOrigin, through: server.Admin));
+            }
+
+            if (!where.HasFlag(Entrance.Local))
+            {
+                Expect(false, await server.SendAsync(method, path, token: device, cookie: administrator.Cookie, through: local));
             }
         }
+
+        static void Expect(bool exists, Accounts.Answer answer) =>
+            Assert.Equal(exists ? (HttpStatusCode.Unauthorized, Problems.SignInRequired) : (HttpStatusCode.NotFound, Unknown), (answer.Status, answer.Type));
+    }
+
+    [Fact]
+    public async Task WhereAConnectionCameIn_CannotBeClaimed()
+    {
+        await using RunningServer server = await StartAsync();
+        AdminPage page = await AdminPage.SignInAsync(server);
+        Uri client = server.Client.BaseAddress!;
+        Uri admin = server.Admin.BaseAddress!;
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri(client, "/admin/v1/session"));
+        request.Headers.Host = admin.Authority;
+        request.Headers.Add("X-Forwarded-Host", "admin.test");
+        request.Headers.Add("X-Forwarded-Port", $"{admin.Port}");
+        request.Headers.Add("Cookie", page.Cookie);
+        Assert.Equal(HttpStatusCode.NotFound, (await server.Client.SendAsync(request, TestContext.Current.CancellationToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await page.GetAsync("session")).Status);
     }
 
     [Fact]
@@ -119,6 +144,14 @@ public sealed class EntranceTests(PostgresServer postgres)
             Assert.True(answer.Headers.CacheControl?.NoStore, $"{method} {path} may be stored.");
             Assert.DoesNotContain("secret", answer.Body.ToString(), StringComparison.Ordinal);
         }
+    }
+
+    private static string Path(RouteEndpoint endpoint)
+    {
+        string path = endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain('{', path);
+        return path;
     }
 
     private static bool IsOpen(Endpoint endpoint) => endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
