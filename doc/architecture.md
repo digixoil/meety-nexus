@@ -367,6 +367,7 @@ and the change has to begin again.
 | Situation | Result |
 |---|---|
 | Waiting for a lock for more than 3 seconds | Refused, nothing changed |
+| Another user turns out to be involved, for example the partner of a call | Begins again with all of them locked, for up to 3 seconds |
 | Two changes in conflict, or connection lost before the commit | Repeated, three attempts in total |
 | Connection lost during the commit | The server asks PostgreSQL whether the transaction was saved. Saved: continue normally. Not saved: repeat |
 | PostgreSQL does not answer that question for 5 seconds | The result is reported as unknown. The change is not repeated |

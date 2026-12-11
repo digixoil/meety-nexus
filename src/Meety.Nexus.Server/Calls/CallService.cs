@@ -244,12 +244,15 @@ public sealed partial class CallService(
     internal Task MeetingFailedAsync(Ownership ownership, Guid callId, CallFailure failure, CancellationToken cancellationToken) =>
         ChangeAsync(callId, (_, progress, now) => CallRules.MeetingAnswered(progress, failure, now, options.Value), cancellationToken, ownership);
 
-    /// <summary>Ends accepted calls from before this server took over.</summary>
+    /// <summary>Ends accepted calls from before this server took over. Call it before anything else asks for
+    /// meetings under this ownership: then whoever has asked did so before, also if the clock was set back
+    /// since.</summary>
     internal async Task FailInterruptedAsync(Ownership ownership, CancellationToken cancellationToken)
     {
         DateTimeOffset start = ownership.Since;
         foreach (Guid interrupted in await ReadAsync(
-            database => database.Calls.Where(call => call.State == CallState.Provisioning && call.Deadline != null && call.AcceptedAt < start)
+            database => database.Calls.Where(call => call.State == CallState.Provisioning && call.Deadline != null
+                    && (call.MeetingRequestedAt != null || call.AcceptedAt < start))
                 .Select(call => call.Id).ToListAsync(cancellationToken), cancellationToken).ConfigureAwait(false))
         {
             await MeetingFailedAsync(ownership, interrupted, CallFailure.Unavailable, cancellationToken).ConfigureAwait(false);

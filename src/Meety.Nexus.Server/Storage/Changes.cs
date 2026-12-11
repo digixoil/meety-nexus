@@ -84,7 +84,11 @@ public sealed partial class Changes(
     ILogger<Changes> logger)
 {
     private const int MaxAttempts = 3;
-    private const int MaxWidenings = 3;
+
+    /// <summary>How long a change may begin again because more users turn out to be involved. Where many
+    /// people call each other at once, this can happen several times in a row. It comes to an end, because
+    /// the users from before stay locked.</summary>
+    private static readonly TimeSpan Widening = TimeSpan.FromSeconds(3);
 
     /// <param name="users">The users involved as far as they are known; see <see cref="Change.RequireLocked"/>.</param>
     /// <param name="work">Decides and changes. Saving and committing happen afterwards.</param>
@@ -100,16 +104,15 @@ public sealed partial class Changes(
         ArgumentNullException.ThrowIfNull(work);
         HashSet<Guid> involved = [.. users];
         int attempt = 1;
-        int widenings = 0;
+        long began = Stopwatch.GetTimestamp();
         while (true)
         {
             try
             {
                 return await RunOnceAsync(involved, work, during, cancellationToken).ConfigureAwait(false);
             }
-            catch (MoreUsersInvolvedException more) when (widenings < MaxWidenings)
+            catch (MoreUsersInvolvedException more) when (Stopwatch.GetElapsedTime(began) < Widening)
             {
-                widenings++;
                 involved.UnionWith(more.Users);
                 cancellationToken = CancellationToken.None; // It has begun.
             }

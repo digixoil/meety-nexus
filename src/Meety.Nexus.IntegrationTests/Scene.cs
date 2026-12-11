@@ -36,11 +36,12 @@ internal sealed record Scene(string Connection, RunningServer Server, Adjustable
     public async Task MakeReadyAsync(Guid call) => Assert.Equal(1, await PostgresServer.ExecuteAsync(
         Connection, $"UPDATE calls SET state = 'ready', meeting_link = 'none', version = version + 1, deadline = deadline + interval '2 hours' WHERE id = '{call}' AND state = 'provisioning'"));
 
-    public async Task UntilSomebodyWaitsAsync()
+    /// <summary>Until so many requests wait for a lock in the database.</summary>
+    public async Task UntilSomebodyWaitsAsync(int requests = 1)
     {
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
         while (await PostgresServer.ReadAsync<long>(
-            Connection, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 0)
+            Connection, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") < requests)
         {
             await Task.Delay(20, limit.Token);
         }

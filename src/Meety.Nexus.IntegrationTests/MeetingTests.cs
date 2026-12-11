@@ -291,7 +291,13 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         }
 
         _meety.Answer = null;
-        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: _meety.Configure);
+        AdjustableClock setBack = new();
+        setBack.Forward(TimeSpan.FromSeconds(-10));
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: builder =>
+        {
+            _meety.Configure(builder);
+            builder.Services.AddSingleton<TimeProvider>(setBack);
+        });
         Device again = alice with { Server = server };
         using CancellationTokenSource limit = new(TimeSpan.FromSeconds(20));
         while (await again.StateAsync(id) != "failed")
@@ -301,6 +307,21 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
 
         Assert.Single(_meety.Requests);
         release.SetResult();
+    }
+
+    [Fact]
+    public async Task TwoDevicesAcceptAtTheSameMoment_OneMeetingIsCreated_ForOneOfThem()
+    {
+        await using Scene scene = await SceneAsync();
+        Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
+        Guid id = await CallAsync(scene);
+        Accounts.Answer[] both = await Task.WhenAll(scene.Bob.ActAsync(id, "accept"), phone.ActAsync(id, "accept"));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], both.Select(answer => answer.Status).Order());
+        await UntilAsync(scene, id, "ready");
+        Accounts.Answer[] joined = [await scene.Bob.ActAsync(id, "join"), await phone.ActAsync(id, "join")];
+        Assert.Equal(both.Select(answer => answer.Status), joined.Select(answer => answer.Status)); // Whoever accepted.
+        await Task.Delay(1200, Cancelled);
+        Assert.Single(_meety.Requests);
     }
 
     /// <summary>Another server could own the database by now, so nothing may go on.</summary>
