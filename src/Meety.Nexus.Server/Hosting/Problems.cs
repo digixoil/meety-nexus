@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Meety.Nexus.Server.Accounts;
@@ -5,6 +6,8 @@ using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.Extensions.Options;
 using Npgsql;
 
 namespace Meety.Nexus.Server.Hosting;
@@ -56,6 +59,7 @@ public static class Problems
                 (context.ProblemDetails.Type, context.ProblemDetails.Title) = (SignInRequired, "Sign in first.");
             }
         });
+        services.AddSingleton<IProblemDetailsWriter, AlwaysInTheApi>(); // After the ordinary one, so only if that does not write.
         services.AddExceptionHandler<StorageProblems>();
 
         // The same answer in every environment; otherwise development reports bad input as a crash.
@@ -65,6 +69,25 @@ public static class Problems
             options.SerializerOptions.Converters.Add(new JsonStringEnumConverter(JsonNamingPolicy.CamelCase, allowIntegerValues: false));
             options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict;
         });
+    }
+
+    /// <summary>The ordinary writer is silent if the request asks for something else, such as an event stream. But
+    /// clients decide by the <c>type</c>: without it they cannot tell our refusal from one of a proxy.</summary>
+    private sealed class AlwaysInTheApi(IOptions<ProblemDetailsOptions> options) : IProblemDetailsWriter
+    {
+        public bool CanWrite(ProblemDetailsContext context) =>
+            context.HttpContext.Request.Path.StartsWithSegments("/api", StringComparison.Ordinal)
+            || context.HttpContext.Request.Path.StartsWithSegments("/admin", StringComparison.Ordinal);
+
+        public ValueTask WriteAsync(ProblemDetailsContext context)
+        {
+            int status = context.ProblemDetails.Status ??= context.HttpContext.Response.StatusCode;
+            context.ProblemDetails.Title ??= ReasonPhrases.GetReasonPhrase(status);
+            context.ProblemDetails.Extensions.TryAdd("traceId", Activity.Current?.Id ?? context.HttpContext.TraceIdentifier);
+            options.Value.CustomizeProblemDetails?.Invoke(context);
+            return new(context.HttpContext.Response.WriteAsJsonAsync(
+                context.ProblemDetails, options: null, "application/problem+json", context.HttpContext.RequestAborted));
+        }
     }
 
     /// <summary>A database that is busy or away is no mistake of the server, and neither is a device

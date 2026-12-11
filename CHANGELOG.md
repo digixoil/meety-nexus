@@ -66,5 +66,7 @@ All notable changes are recorded here. The format follows
   call, `backup.sh` saves the database, and `nexus` runs commands.
 - Only networks that are named as proxies may say where a request comes from
   (`Nexus:Proxy:TrustedNetworks`).
+- Refusals of both APIs always say their type, also to requests that accept only an
+  event stream.
 - Documentation: guides for users, administrators and operators, for both APIs,
   and about security and privacy, with pictures, and an example client in Python.

@@ -14,6 +14,7 @@ API and nothing else.
 - [All requests](#all-requests)
 - [Settings of a user](#settings-of-a-user)
 - [Problems](#problems)
+- [Apps for phones](#apps-for-phones)
 - [What may change](#what-may-change)
 - [Checklist for a client](#checklist-for-a-client)
 
@@ -159,8 +160,11 @@ sequenceDiagram
   and let the person agree before you sign in.
 - Store the token where the system keeps secrets, for example in the Keystore
   of Android or the keychain of macOS. Never write it to a log.
-- The token does not expire. After `401` it is of no use any more: delete it and
-  ask for a new code.
+- The token does not expire. After `401` **with the type `sign-in-required`** it is of no use
+  any more: delete it and ask for a new code. A `401` without this type comes from something between you
+  and Nexus, such as a proxy. Keep the token and try again later.
+- If the answer to `POST /devices` gets lost, the code may be used up, and nobody has the
+  token. Ask for a new code. The user can remove the device that was left behind.
 - A device that is signed in already cannot sign in again
   (`409 already-signed-in`). Sign out first: `DELETE /devices/current`.
 
@@ -172,7 +176,8 @@ build a web client of your own, serve it and the API at the same address.
 ### Repeating requests
 
 Networks fail at the worst moment, and then a client does not know whether a
-request was carried out. **Every request of this API may be repeated:**
+request was carried out. **Every request of this API may be repeated,**
+except [signing in](#signing-in) with a code:
 
 - An action that was done already succeeds again and changes nothing.
 - A start of a call carries a `requestId` that the client chooses. The same ID
@@ -184,7 +189,7 @@ request was carried out. **Every request of this API may be repeated:**
 | None, or `502`, `503`, `504` | Repeat the same request, after 1, 2, 4, … seconds. Respect `Retry-After` |
 | `429` | Wait as long as `Retry-After` says |
 | `409` | Do not repeat. The answer says [what is true now](#problems) |
-| `401` | Stop. The device is signed out |
+| `401` | With the type `sign-in-required`: stop, the device is signed out. Otherwise as without an answer |
 | Other `4xx` | Do not repeat. Something is wrong with the request |
 
 ## A call from beginning to end
@@ -340,15 +345,14 @@ flowchart TD
 3. Replace the shown state only with a higher revision. `call` in the answer to an action, and an answer about one call, say something about that call only.
 4. If the shown call is no longer the current one, fetch it once by its ID to see how it ended.
 5. Close a stream that was silent for 12 seconds, or that sends no `sync` within 5 seconds, and open a new one. Wait up to 1 second before the first attempt, then about 1, 2, 4, 8 and 10 seconds, with some chance in it, so that not all clients come back at the same moment. Begin anew after a stream has sent `sync` and a heartbeat.
-6. Respect `Retry-After`. After `401`, stop and ask for a new sign-in.
+6. Respect `Retry-After`. After `401` with the type `sign-in-required`, stop and ask for a new sign-in.
 7. Count `secondsLeft` from the moment of sending the request.
 8. When that time is over, or the computer has slept, stop presenting the call until the server has said what is true. Without a connection nobody else tells you.
 9. Choose a random ID and send it with every attempt, `/events?stream=<id>`. A new stream then closes the earlier one with the same ID. A server may not notice for many minutes that a connection is broken; without the ID, broken streams count towards the limit of 10 for each device.
 
 These times are part of the protocol, not settings of the server.
 
-**Phones** close connections of apps in the background. Nexus has no push
-messages yet: a phone can be called only while the app holds its stream.
+**Phones** close connections of apps in the background: see [Apps for phones](#apps-for-phones).
 
 ## The meeting
 
@@ -588,6 +592,38 @@ of Nexus, and malformed JSON gets a plain `400`.
 | Calls started | 10 a minute | User |
 | Event streams | 10 at the same time | Device |
 
+## Apps for phones
+
+**Nexus has no push messages yet.** A phone can be called only while the app holds
+its event stream. The system ends it soon after the app has left the screen.
+
+```mermaid
+stateDiagram-v2
+    [*] --> screen
+    screen: On the screen. Stream open, can be called
+    background: In the background. Stream closed, cannot be called
+    meeting: In the meeting
+    screen --> background: close the stream
+    background --> screen: open the stream, fetch after sync
+    screen --> meeting: open the link
+    meeting --> screen: the person comes back, or the call is over
+```
+
+| Subject | What to do |
+|---|---|
+| The token | Keep it where the system keeps secrets, readable also while the phone is locked, and **not in backups**: two phones with the same token are one device for Nexus, and signing out one signs out both |
+| Several servers | Every organisation has a Nexus of its own. Keep address, token and user ID together, and open one stream for each server |
+| Signing in | Scan the QR code inside the app. The camera of the system opens the browser and signs in the browser |
+| Missed calls | After coming back, `GET /calls` says what is new in `newMissed` |
+| The meeting | Open the link in the browser of the system, or in a web view that may use microphone and camera. In a web view you notice through the stream when the call is over, and can close it |
+| Apps made of web pages | A web view sends an `Origin` of its own, and Nexus answers changes with `403 foreign-origin`. Send the requests with native code |
+| A changing network | Open a new stream with the same stream ID at once, instead of waiting for 12 seconds of silence |
+
+**An app is often newer or older than the server,** because every organisation
+updates when it wants. `GET /version` names the version of the server. A `404`
+without a type of Nexus means that the server does not know this request: hide
+the function and go on.
+
 ## What may change
 
 `/api/v1` keeps its meaning. These things can be added at any time, so a client
@@ -596,14 +632,18 @@ must live with them:
 - fields that it does not know: ignore them
 - new types of problems: go by the status
 - new states of a call or reasons for a failure: show them in a neutral way
+- new types of calls: treat an unknown one like `audio`
 - new events: ignore them
+
+Code that is generated from the description often stops at a value that is not
+in a list. Set the generator so that it accepts unknown values and fields.
 
 Removing or renaming something, or giving it another meaning, needs a new version
 beside the old one. The [changelog](../CHANGELOG.md) names every change.
 
 ## Checklist for a client
 
-- [ ] The token is stored safely, and deleted after `401`.
+- [ ] The token is stored safely, and deleted only after `401` with `sign-in-required`.
 - [ ] Nothing secret is in a log: code, token, link.
 - [ ] One `requestId` for each press of the button, the same when repeating.
 - [ ] The stream is opened again after 12 seconds of silence, with the same stream ID.
@@ -612,6 +652,6 @@ beside the old one. The [changelog](../CHANGELOG.md) names every change.
 - [ ] `ringing` is sent only when somebody can notice the call.
 - [ ] `409` shows what is true now, and no error.
 - [ ] `Retry-After` is respected.
-- [ ] Unknown fields, states and events do no harm.
+- [ ] Unknown fields, states, types of calls and events do no harm.
 - [ ] `ring.sound` is respected.
 - [ ] Before signing out the last device, the person is told.

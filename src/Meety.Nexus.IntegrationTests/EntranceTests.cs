@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json;
 using Meety.Nexus.Server.Hosting;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -78,6 +80,27 @@ public sealed class EntranceTests(PostgresServer postgres)
 
         static void Expect(bool exists, Accounts.Answer answer) =>
             Assert.Equal(exists ? (HttpStatusCode.Unauthorized, Problems.SignInRequired) : (HttpStatusCode.NotFound, Unknown), (answer.Status, answer.Type));
+    }
+
+    /// <summary>Usual libraries for event streams ask for nothing but a stream. Without the type, a program cannot
+    /// know whether Nexus has signed it out or a proxy refuses it, and would throw away its token.</summary>
+    [Theory]
+    [InlineData("text/event-stream")]
+    [InlineData("text/html")]
+    [InlineData("application/json, text/event-stream")]
+    [InlineData("*/*")]
+    public async Task Refusal_SaysItsType_WhateverTheRequestAccepts(string accept)
+    {
+        await using RunningServer server = await StartAsync();
+        using HttpRequestMessage request = new(HttpMethod.Get, new Uri("/api/v1/events", UriKind.Relative));
+        request.Headers.TryAddWithoutValidation("Accept", accept);
+        using HttpResponseMessage answer = await server.Client.SendAsync(request, TestContext.Current.CancellationToken);
+        Assert.Equal((HttpStatusCode.Unauthorized, "application/problem+json"), (answer.StatusCode, answer.Content.Headers.ContentType?.MediaType));
+        JsonElement problem = await answer.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
+        Assert.Equal(
+            (Problems.SignInRequired, "Sign in first.", 401),
+            (problem.GetProperty("type").GetString(), problem.GetProperty("title").GetString(), problem.GetProperty("status").GetInt32()));
+        Assert.NotEmpty(problem.GetProperty("traceId").GetString()!);
     }
 
     [Fact]
