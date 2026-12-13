@@ -254,7 +254,7 @@ Worth a warning: `/health/ready` fails for more than a minute; many
 | 0 | Stopped normally | |
 | 1 | Unexpected error | The log has the details. Please report it |
 | 2 | A setting is missing or wrong | The log names it |
-| 3 | The database could not be reached or used at the start | Does it run? Address, password, certificate? Docker starts Nexus again by itself |
+| 3 | The database could not be reached or used at the start: after a minute of trying, or at once if its certificate is refused | Does it run? Address, password, certificate (name, issuer, validity)? Docker starts Nexus again by itself |
 | 4 | Another server uses the same database | Stop one. Nexus can have only one server for each database |
 | 5 | The tables do not fit this version | They are newer: use the newer version, or the backup. Or they are older, and `NEXUS_MIGRATE_AT_START` is `false` |
 

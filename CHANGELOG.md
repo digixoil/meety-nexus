@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- If the database's certificate is refused at the start (another name, an unknown issuer,
+  expired), Nexus stops at once with exit code 3, instead of trying again for a minute.
+
 ## [0.4.0] - 2026-12-11
 
 Clients can show the conversation themselves, and Nexus can run on Kubernetes.
