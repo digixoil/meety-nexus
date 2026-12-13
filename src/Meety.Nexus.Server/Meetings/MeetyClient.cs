@@ -302,7 +302,7 @@ public sealed partial class MeetyClient : IDisposable
         {
             using HttpRequestMessage request = new(HttpMethod.Post, new Uri("/integration/v1/meetings", UriKind.Relative))
             {
-                Content = JsonContent.Create(new Opening(Camera: type is CallType.Video, Microphone: true, JoinDirectly: true)),
+                Content = JsonContent.Create(new Opening(Camera: type is CallType.Video, Microphone: true, JoinDirectly: true, CloseOnLeave: true)),
             };
             request.Headers.Authorization = _key;
             using HttpResponseMessage response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
@@ -364,8 +364,9 @@ public sealed partial class MeetyClient : IDisposable
         }
     }
 
-    /// <summary>How the link opens: in the conversation, without Meety's page for choosing devices.</summary>
-    private sealed record Opening(bool Camera, bool Microphone, bool JoinDirectly);
+    /// <summary>How the link opens: in the conversation, without Meety's page for choosing devices; leaving
+    /// closes the meeting's tab (Meety before 0.4.2 ignores that and shows its own page).</summary>
+    private sealed record Opening(bool Camera, bool Microphone, bool JoinDirectly, bool CloseOnLeave);
 
     private sealed record Entrant(string DisplayName, string Participant);
 

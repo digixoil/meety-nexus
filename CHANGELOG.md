@@ -14,6 +14,8 @@ All notable changes are recorded here. The format follows
 - Each release on GitHub carries the client package and its SHA-256.
 - A program that shows the client can add its own settings to the Settings
   page and decide what a click on a notification does.
+- With Meety 0.4.2 or later, leaving a call's meeting closes its tab (or
+  says it can be closed). Older Meety servers keep their own page.
 
 ### Fixed
 

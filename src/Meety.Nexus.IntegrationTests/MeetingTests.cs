@@ -51,7 +51,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
 
         // One request with the key. Nobody's camera goes on in an audio call.
         Assert.Equal(
-            $$"""POST /integration/v1/meetings Bearer {{FakeMeety.Key}} [{"camera":false,"microphone":true,"joinDirectly":true}]""",
+            $$"""POST /integration/v1/meetings Bearer {{FakeMeety.Key}} [{"camera":false,"microphone":true,"joinDirectly":true,"closeOnLeave":true}]""",
             Assert.Single(_meety.Requests));
 
         string stored = await StoredLinkAsync(scene, id);
@@ -97,7 +97,7 @@ public sealed class MeetingTests(PostgresServer postgres) : IAsyncLifetime
         Guid id = (await scene.Alice.CallAsync(scene.Bob, type: "video")).Body.GetProperty("call").GetProperty("id").GetGuid();
         await scene.Bob.ActAsync(id, "accept");
         await UntilAsync(scene, id, "ready");
-        Assert.EndsWith("""[{"camera":true,"microphone":true,"joinDirectly":true}]""", Assert.Single(_meety.Requests), StringComparison.Ordinal);
+        Assert.EndsWith("""[{"camera":true,"microphone":true,"joinDirectly":true,"closeOnLeave":true}]""", Assert.Single(_meety.Requests), StringComparison.Ordinal);
     }
 
     [Fact]
