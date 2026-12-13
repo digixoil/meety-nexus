@@ -146,7 +146,11 @@ start
 ./verify.sh | tail -1
 expect "encrypted connections" t "$(docker compose exec -T elsewhere psql -At -U nexus -c "SELECT bool_and(ssl) AND count(*) > 0 FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) WHERE application_name LIKE 'meety-nexus%'")"
 code=0; docker compose stop nexus >/dev/null 2>&1
-timeout 100 docker compose run --rm --no-deps -T -e "Nexus__Database__ConnectionString=${connection/database.example/wrong-name.example}" nexus >/dev/null 2>&1 || code=$?
+# At its start the server tries the database for a minute, also when the certificate is refused;
+# starting the container comes on top.
+began=$SECONDS
+timeout 180 docker compose run --rm --no-deps -T -e "Nexus__Database__ConnectionString=${connection/database.example/wrong-name.example}" nexus >/dev/null 2>&1 || code=$?
+echo "      stopped after $((SECONDS - began)) s"
 expect "a certificate for another name is refused, exit code" 3 "$code"
 
 [ "$status" = 0 ] && printf '\n==== everything passed\n'
