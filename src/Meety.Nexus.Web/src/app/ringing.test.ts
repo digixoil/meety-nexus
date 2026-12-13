@@ -151,6 +151,20 @@ describe('the notifier', () => {
     expect(notifications.shown).toEqual([]);
   });
 
+  test('shown only after the call has ended: not reported as noticed', async () => {
+    const { notifications, noticed, notifier } = page();
+    let shown!: (value: boolean) => void;
+    vi.spyOn(notifications, 'show').mockReturnValue(new Promise((resolve) => (shown = resolve)));
+    const told = vi.fn();
+    void noticed.until('1', new AbortController().signal).then(told);
+    notifier.follow(at('ringing'), on, null);
+    await settle();
+    notifier.follow(at('missed'), on, null);
+    shown(true);
+    await settle();
+    expect(told).not.toHaveBeenCalled();
+  });
+
   test('not for the own call, a call that the user knows of, or a page that becomes the meeting', async () => {
     const { notifications, notifier } = page();
     notifier.follow(at('ringing', 'caller'), on, null);

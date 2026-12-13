@@ -292,10 +292,26 @@ export class Client {
       this.silence(id); // At once, not only when the server has answered.
     }
     const work = async () => {
-      await this.#session?.act(id, action);
+      await this.#inSession((session) => session.act(id, action));
     };
     return action === 'accept' ? this.#withMeetingPage(work) : work();
   };
+
+  /** Work of the present session. If the session ends meanwhile (signed out, another account),
+   * its requests are cancelled and their outcome no longer concerns the user. */
+  async #inSession(work: (session: Session) => Promise<unknown>) {
+    const session = this.#session;
+    if (!session) {
+      return;
+    }
+    try {
+      await work(session);
+    } catch (error) {
+      if (!session.signal.aborted) {
+        throw error;
+      }
+    }
+  }
 
   async #withMeetingPage(work: () => Promise<void>) {
     const close = this.#platform.openMeetingPage();
@@ -307,20 +323,23 @@ export class Client {
     }
   }
 
-  /** Repeated with the same ID if no answer comes, so there is never a second call. */
-  async #call(userId: string, type: CallType) {
-    const order = { requestId: crypto.randomUUID(), userId, type };
-    for (let attempt = 1; ; attempt++) {
-      try {
-        await this.#session?.call(order);
-        return;
-      } catch (error) {
-        if (!(error instanceof ApiError && error.status === 0) || attempt === startAttempts) {
-          throw error;
+  /** Repeated with the same ID if no answer comes, so there is never a second call; only in the
+   * session that began it, so never for another account. */
+  #call(userId: string, type: CallType) {
+    return this.#inSession(async (session) => {
+      const order = { requestId: crypto.randomUUID(), userId, type };
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await session.call(order);
+          return;
+        } catch (error) {
+          if (!(error instanceof ApiError && error.status === 0) || attempt === startAttempts) {
+            throw error;
+          }
+          await pause(waitAfter(attempt, this.#random), session.signal);
         }
-        await pause(waitAfter(attempt, this.#random), this.#life.signal);
       }
-    }
+    });
   }
 
   /** Removes a call that is over from the screen. */

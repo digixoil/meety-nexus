@@ -31,6 +31,7 @@ export class Session {
     settingsVersion: null,
   };
   #round: Round | null = null;
+  readonly #end = new AbortController();
 
   constructor(api: Api, random: () => number = Math.random) {
     this.#api = api;
@@ -66,8 +67,14 @@ export class Session {
 
   start = () => this.#connection.start();
 
+  /** Ends with `stop`: requests of this session are cancelled, and nothing is sent any more. */
+  get signal() {
+    return this.#end.signal;
+  }
+
   /** Final for this object. */
   stop = () => {
+    this.#end.abort();
     this.#connection.stop();
     this.#round?.end();
   };
@@ -87,13 +94,13 @@ export class Session {
 
   call = (order: StartOrder) =>
     this.#act(
-      () => this.#api.start(order),
+      () => this.#api.start(order, this.signal),
       (result) => this.#screen.started(result),
     );
 
   act = (id: string, action: CallAction) =>
     this.#act(
-      () => this.#api.act(id, action),
+      () => this.#api.act(id, action, this.signal),
       (result) => this.#screen.action(result),
     );
 
@@ -105,6 +112,7 @@ export class Session {
   /** The answer changes the screen only if no new stream has begun since the request. The caller
    * gets it in any case. */
   async #act(send: () => Promise<ActionResult>, apply: (result: ActionResult) => void) {
+    this.signal.throwIfAborted();
     const round = this.#round;
     try {
       const result = await send();

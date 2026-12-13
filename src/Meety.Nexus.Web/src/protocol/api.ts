@@ -1,12 +1,11 @@
+import { isAction, isCall, isIdentity, isObject, isSettings, isSituation } from './contract';
 import type {
   DevicesAnswer,
   DirectoryAnswer,
   EnrolRequest,
   JoinAnswer,
-  OneCallAnswer,
   RenameDeviceRequest,
   SettingsRequest,
-  SituationAnswer,
   UsersAnswer,
 } from './generated';
 import type {
@@ -69,7 +68,7 @@ export class Api {
   /** A browser keeps the token in a cookie that this code cannot read. */
   async signIn(code: string, deviceName: string, signal?: AbortSignal): Promise<SignInAnswer> {
     const content: EnrolRequest = { code, deviceName };
-    return (await this.#json('POST', '/devices', { content, signal })).body as SignInAnswer;
+    return valid((await this.#json('POST', '/devices', { content, signal })).body, isIdentity);
   }
 
   /** The version of the server, which also hands out this client. */
@@ -85,7 +84,7 @@ export class Api {
   }
 
   async me(signal?: AbortSignal): Promise<SignInAnswer> {
-    return (await this.#json('GET', '/me', { signal })).body as SignInAnswer;
+    return valid((await this.#json('GET', '/me', { signal })).body, isIdentity);
   }
 
   /** The devices of the own user, the newest first. */
@@ -133,7 +132,7 @@ export class Api {
 
   /** Keys and values that clients keep for the user. Ignore those you do not know. */
   async settings(signal?: AbortSignal): Promise<SettingsAnswer> {
-    return (await this.#json('GET', '/settings', { signal })).body as SettingsAnswer;
+    return valid((await this.#json('GET', '/settings', { signal })).body, isSettings);
   }
 
   /** Changes only the named ones; `null` removes one. */
@@ -142,12 +141,12 @@ export class Api {
     signal?: AbortSignal,
   ): Promise<SettingsAnswer> {
     const content: SettingsRequest = { settings };
-    return (await this.#json('PATCH', '/settings', { content, signal })).body as SettingsAnswer;
+    return valid((await this.#json('PATCH', '/settings', { content, signal })).body, isSettings);
   }
 
   async current(signal?: AbortSignal): Promise<Situation> {
     const { body, sentAt } = await this.#json('GET', '/calls/current', { signal });
-    const { revision, settingsVersion, current } = body as SituationAnswer;
+    const { revision, settingsVersion, current } = valid(body, isSituation);
     return { revision, settingsVersion, current: withDeadline(current, sentAt) };
   }
 
@@ -155,7 +154,11 @@ export class Api {
     const { body, sentAt } = await this.#json('GET', `/calls/${encodeURIComponent(id)}`, {
       signal,
     });
-    return withDeadline((body as OneCallAnswer).call, sentAt);
+    const call = valid(isObject(body) ? body.call : undefined, isCall);
+    if (call.id !== id) {
+      throw invalidAnswer();
+    }
+    return withDeadline(call, sentAt);
   }
 
   /** Calls that are over, newest first.
@@ -234,7 +237,7 @@ export class Api {
       const sentAt = performance.now();
       const response = await this.#send(method, path, { ...request, signal: limit.signal });
       if (response.ok) {
-        const body = response.status === 204 ? null : ((await response.json()) as unknown);
+        const body = response.status === 204 ? null : parse(await response.text());
         return { body, sentAt, refused: null };
       }
       // A refusal of an action also says what is true now.
@@ -277,12 +280,7 @@ export class Api {
 }
 
 function toResult(answer: { body: unknown; sentAt: number; refused: string | null }): ActionResult {
-  const { revision, settingsVersion, current, call } = answer.body as {
-    revision: number;
-    settingsVersion: number;
-    current: CallData | null;
-    call: CallData | null;
-  };
+  const { revision, settingsVersion, current, call } = valid(answer.body, isAction);
   return {
     revision,
     settingsVersion,
@@ -290,6 +288,27 @@ function toResult(answer: { body: unknown; sentAt: number; refused: string | nul
     call: withDeadline(call, answer.sentAt),
     refused: answer.refused,
   };
+}
+
+/** In milliseconds, the longest that `setTimeout` waits. */
+const longestTimer = 2_147_483_647;
+
+const invalidAnswer = () => new ApiError(502, 'urn:meety-nexus:invalid-response');
+
+/** The answer has the shape of the description, or it counts as a bad answer of the server. */
+function valid<T>(body: unknown, fits: (value: unknown) => value is T): T {
+  if (!fits(body)) {
+    throw invalidAnswer();
+  }
+  return body;
+}
+
+function parse(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw invalidAnswer();
+  }
 }
 
 async function problem(response: Response) {
@@ -302,7 +321,8 @@ function errorFrom(response: Response, type = 'unknown') {
   return new ApiError(
     response.status,
     type,
-    Number.isFinite(seconds) ? Math.max(0, seconds) * 1000 : 0,
+    // A longer wait would make the timer fire at once, and the client ask again and again.
+    Number.isFinite(seconds) ? Math.min(Math.max(0, seconds) * 1000, longestTimer) : 0,
   );
 }
 

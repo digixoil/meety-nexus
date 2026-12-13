@@ -211,6 +211,35 @@ test('a start without an answer is repeated with the same ID', async () => {
   expect(server.requests).toHaveLength(0);
 });
 
+test('a start without an answer is not repeated for the next account, and signing out cancels it', async () => {
+  await connect();
+  const done = client.call('b', 'video');
+  const start = server.requests.shift();
+  start?.fail();
+  const out = client.signOut();
+  expect(await server.answer(null, 204)).toBe('/devices/current');
+  await out;
+  const back = client.signIn('CODE-1234', 'Test');
+  expect(await server.answer({ ...signedIn, user: { ...alice, id: 'c' } })).toBe('/devices');
+  await back;
+  await server.event('sync');
+  await server.answer({ revision: 1, current: null });
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(server.requests.map(({ path }) => path)).not.toContain('/calls');
+  await expect(done).resolves.toBeUndefined();
+
+  // A start that is under way when the device signs out.
+  const second = client.call('b', 'audio');
+  const outAgain = client.signOut();
+  const [pending, signingOut] = server.requests.splice(0);
+  expect([pending?.path, signingOut?.path]).toEqual(['/calls', '/devices/current']);
+  signingOut?.answer(204, null);
+  await settle();
+  await outAgain;
+  expect(pending?.signal?.aborted).toBe(true);
+  await expect(second).resolves.toBeUndefined();
+});
+
 test('fetches the link on the device that has the call, until it has it, and forgets it', async () => {
   await connect({ ...call('1', 'provisioning', 3), onThisDevice: true });
   await news(2, { ...call('1', 'ready', 4), onThisDevice: true });

@@ -22,8 +22,13 @@ export async function repeat(
   }
 }
 
+/** Resolves after `time`, or at once when `signal` ends the waiting, also if it has already. */
 export const pause = (time: number, signal: AbortSignal) =>
   new Promise<void>((resolve) => {
+    if (signal.aborted) {
+      resolve();
+      return;
+    }
     const done = () => {
       clearTimeout(timer);
       signal.removeEventListener('abort', done);

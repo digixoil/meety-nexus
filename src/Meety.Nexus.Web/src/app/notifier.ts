@@ -56,7 +56,8 @@ export class Notifier {
       // The sound of the system stands in for the own one where a page may not play.
       const silent = sound.ready || !this.#ringing?.sound;
       const shown = { call: id, name: otherUser.displayName, type, silent };
-      if (!signal.aborted && (await notifications.show(shown, signal))) {
+      // Shown late, when the call had already changed: nobody noticed this call through it.
+      if (!signal.aborted && (await notifications.show(shown, signal)) && !signal.aborted) {
         this.#noticed.tell(id);
         await until(signal, () => false);
       }

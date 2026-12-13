@@ -38,7 +38,13 @@ test('joining gives the link, or what is true now', async () => {
   await expect(answer(200, { url: 'https://meet.test/a' }).join('1')).resolves.toBe(
     'https://meet.test/a',
   );
-  const now = { type: 'urn:x', revision: 7, current: null, call: { ...call('1', 'ended', 5) } };
+  const now = {
+    type: 'urn:x',
+    revision: 7,
+    settingsVersion: 0,
+    current: null,
+    call: { ...callData('1'), state: 'ended', version: 5, secondsLeft: null },
+  };
   await expect(answer(409, now).join('1')).resolves.toMatchObject({
     refused: 'urn:x',
     revision: 7,
@@ -65,6 +71,75 @@ describe('event text', () => {
       { name: 'call', data: '{"a":\n"ö"}' },
     ]);
   });
+});
+
+test('an event that grows beyond 64 KiB ends the stream, also in many small lines', () => {
+  const big = new TextEncoder().encode(`event: call\ndata: ${'x'.repeat(64 * 1024)}`);
+  expect(() => new EventText().add(big)).toThrow();
+  const text = new EventText();
+  const line = new TextEncoder().encode(`data: ${'y'.repeat(1000)}\n`);
+  expect(() => {
+    for (let i = 0; i < 70; i++) text.add(line);
+  }).toThrow();
+  // After a complete event the count starts again.
+  const ok = new EventText();
+  const event = new TextEncoder().encode(`event: call\ndata: ${'z'.repeat(40_000)}\n\n`);
+  expect([...ok.add(event), ...ok.add(event)]).toHaveLength(2);
+});
+
+describe('answers that do not fit the contract', () => {
+  const api = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+    new Api({
+      fetch: () =>
+        Promise.resolve(
+          new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers }),
+        ),
+    });
+  const invalid = { status: 502, type: 'urn:meety-nexus:invalid-response' };
+
+  test('are refused, and additional fields are welcome', async () => {
+    await expect(api(200, { settingsVersion: 0, current: null }).current()).rejects.toMatchObject(
+      invalid,
+    );
+    await expect(
+      api(200, { revision: 1, settingsVersion: 0, current: { id: '1' } }).current(),
+    ).rejects.toMatchObject(invalid);
+    await expect(api(200, { user: { id: 'a' } }).me()).rejects.toMatchObject(invalid);
+    await expect(api(200, { version: 1, settings: { a: 1 } }).settings()).rejects.toMatchObject(
+      invalid,
+    );
+    await expect(api(200, '<html>').current()).rejects.toMatchObject(invalid);
+    await expect(api(200, { call: { ...callData('2'), id: '2' } }).call('1')).rejects.toMatchObject(
+      invalid,
+    );
+    await expect(
+      api(200, {
+        revision: 1,
+        settingsVersion: 0,
+        current: { ...callData('1'), extra: 1 },
+        new: 2,
+      }).current(),
+    ).resolves.toMatchObject({ revision: 1, current: { id: '1' } });
+  });
+
+  test('a waiting time of the server is never longer than a timer can wait', async () => {
+    await expect(api(503, {}, { 'Retry-After': '99999999' }).me()).rejects.toMatchObject({
+      retryAfter: 2_147_483_647,
+    });
+  });
+});
+
+const callData = (id: string) => ({
+  id,
+  state: 'ringing',
+  version: 1,
+  secondsLeft: 20,
+  type: 'audio',
+  role: 'recipient',
+  otherUser: { id: 'u', displayName: 'Bob' },
+  onThisDevice: false,
+  failure: null,
+  endReason: null,
 });
 
 describe('call on the screen', () => {
