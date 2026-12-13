@@ -22,6 +22,8 @@ import { pause, repeat, untilVisible } from './work';
 
 export interface ClientState {
   account: 'checking' | 'signedOut' | 'signedIn';
+  /** While checking: the last attempt failed. The check goes on, or waits for `checkAgain`. */
+  checkFailed: boolean;
   /** A one-time code from the address of the page. It is used only when the person says so. */
   offeredCode: string | null;
   user: Person | null;
@@ -54,6 +56,7 @@ const longestWaitForCall = 10_000;
 const alreadySignedIn = 'urn:meety-nexus:already-signed-in';
 const nobody: ClientState = {
   account: 'checking',
+  checkFailed: false,
   offeredCode: null,
   user: null,
   connected: false,
@@ -78,6 +81,8 @@ export class Client {
   #state = nobody;
   #life = new AbortController();
   #session: Session | null = null;
+  /** Starts the check whether this device is signed in, again; set while it runs. */
+  #check: (() => void) | null = null;
   /** The call whose link is known or being fetched. */
   #joining: string | null = null;
   #slept = false;
@@ -142,8 +147,12 @@ export class Client {
       this.#session?.check();
       this.#history.seenAgain();
     });
-    const forgetOnline = this.#platform.onOnline(() => this.#session?.check());
+    const forgetOnline = this.#platform.onOnline(() => {
+      this.#session?.check();
+      this.checkAgain();
+    });
     const forgetWake = this.#platform.onWake(() => {
+      this.checkAgain();
       this.#slept = true;
       this.#session?.renew();
       this.#doubt();
@@ -164,16 +173,35 @@ export class Client {
         this.#finish(() => this.#platform.leave());
       }
     }, longestWaitForCall);
-    void repeat(signal, this.#random, async () => {
-      try {
-        this.#signedIn((await this.#api.me(signal)).user, signal);
-      } catch (error) {
-        if (!(error instanceof ApiError && error.signedOut)) {
+    let checking = new AbortController();
+    this.#check = () => {
+      checking.abort();
+      checking = new AbortController();
+      const attempt = AbortSignal.any([signal, checking.signal]);
+      const failed = () => {
+        if (!attempt.aborted) this.#update({ checkFailed: true }, signal);
+      };
+      void repeat(attempt, this.#random, async () => {
+        try {
+          const { user } = await this.#api.me(attempt);
+          if (attempt.aborted) return;
+          this.#check = null;
+          this.#update({ checkFailed: false }, signal);
+          this.#signedIn(user, signal);
+        } catch (error) {
+          if (error instanceof ApiError && error.signedOut) {
+            if (attempt.aborted) return;
+            this.#check = null;
+            this.#update({ account: 'signedOut', checkFailed: false }, signal);
+            return;
+          }
+          failed();
           throw error;
         }
-        this.#update({ account: 'signedOut' }, signal);
-      }
-    });
+        // An answer that another attempt cannot change (404), or a fault: it waits for `checkAgain`.
+      }).then(() => this.#state.account === 'checking' && failed(), failed);
+    };
+    this.#check();
     return () => {
       this.#life.abort();
       clearTimeout(waiting);
@@ -184,12 +212,21 @@ export class Client {
       forgetSound();
       forgetSilence();
       forgetPermission();
+      checking.abort();
+      this.#check = null;
       this.#session?.stop();
       this.#session = null;
       this.#joining = null;
       this.#forgetUser();
       this.#state = nobody;
     };
+  };
+
+  /** While the device is still being checked: try now instead of waiting. */
+  checkAgain = () => {
+    if (this.#state.account === 'checking' && this.#state.checkFailed) {
+      this.#check?.();
+    }
   };
 
   signIn = async (code: string, deviceName: string) => {

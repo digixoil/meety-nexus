@@ -85,7 +85,13 @@ export function App({ client, extraSettings }: { client: Client; extraSettings?:
       <AppShell header={topBar}>
         <title>{title}</title>
         <div className="center">
-          {account === 'checking' && <p role="status">Connecting…</p>}
+          {account === 'checking' && !state.checkFailed && <p role="status">Connecting…</p>}
+          {account === 'checking' && state.checkFailed && (
+            <div role="alert">
+              <p>No answer from Nexus.</p>
+              <Button onClick={client.checkAgain}>Try again</Button>
+            </div>
+          )}
           {account === 'signedOut' && (
             <SignIn key={offeredCode} client={client} offeredCode={offeredCode} />
           )}

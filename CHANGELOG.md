@@ -17,6 +17,10 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- A page whose server did not answer at the start showed "Connecting…" for
+  ever, and an address that is not Nexus was never asked again. Now it says
+  "No answer from Nexus." with "Try again", and tries again when the network
+  returns or the computer wakes up.
 - A call whose start was being repeated after a lost answer could be started
   for the next account when somebody signed out and in again meanwhile. Signing
   out now also cancels requests that are under way.

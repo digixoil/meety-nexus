@@ -86,6 +86,7 @@ test('finds out whether the device is signed in, also if the server is away at f
   await connect();
   expect(client.getState()).toEqual({
     account: 'signedIn',
+    checkFailed: false,
     offeredCode: null,
     user: alice,
     connected: true,
@@ -100,6 +101,42 @@ test('finds out whether the device is signed in, also if the server is away at f
     notifications: 'default',
     soundBlocked: false,
   });
+});
+
+test('a check that fails says so, and is tried again at once on request', async () => {
+  await server.answer({}, 503);
+  expect(client.getState()).toMatchObject({ account: 'checking', checkFailed: true });
+  // Not only after the pause: now.
+  client.checkAgain();
+  await settle();
+  await connect();
+  expect(client.getState()).toMatchObject({ account: 'signedIn', checkFailed: false });
+});
+
+test('an address that does not answer as Nexus is not asked again by itself', async () => {
+  await server.answer({}, 404);
+  expect(client.getState()).toMatchObject({ account: 'checking', checkFailed: true });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(server.requests).toHaveLength(0);
+  // Back online, or woken up: the next attempt.
+  online();
+  await settle();
+  expect(server.requests.map((request) => request.path)).toEqual(['/me']);
+  await server.answer({}, 404);
+  wake();
+  await settle();
+  await connect();
+  expect(client.getState().account).toBe('signedIn');
+});
+
+test('trying again does nothing while a check has not failed', async () => {
+  client.checkAgain();
+  await settle();
+  expect(server.requests.map((request) => request.path)).toEqual(['/me']);
+  await connect();
+  client.checkAgain();
+  await settle();
+  expect(server.requests).toHaveLength(0);
 });
 
 test('signs in with a code, and says why not', async () => {
@@ -139,6 +176,7 @@ test('a device that was removed forgets everything', async () => {
   await server.answer({}, 401);
   expect(client.getState()).toEqual({
     account: 'signedOut',
+    checkFailed: false,
     offeredCode: null,
     user: null,
     connected: false,
