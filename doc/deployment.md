@@ -349,7 +349,8 @@ NEXUS_DATABASE_CONNECTION=Host=db.example.com;Database=nexus;Username=nexus;Pass
 ```
 
 - **Use `SSL Mode=VerifyFull`** when the database is on another machine. Then
-  Nexus refuses a server with a wrong certificate.
+  Nexus refuses a server with a wrong certificate, and stops at once with exit code 3
+  ([what it checks, and what to look at](operations.md#the-connection-to-the-database)).
 - For a certificate of your own authority, hand its certificate into the container. Write a file
   `my.yaml`, add it to `COMPOSE_FILE`, and add
   `Root Certificate=/etc/nexus/database-ca.crt` to the connection:
