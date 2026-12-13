@@ -178,6 +178,21 @@ All integration tests run in parallel, each with a server and a database of its 
 need the whole machine say so (`DisableParallelization`). After 10 minutes the gate stops; the test that
 hangs is the one that is missing in the output.
 
+`NEXUS_IT_SKIP` switches groups of tests off, as a comma-separated list; they are reported as skipped,
+with the reason:
+
+| Group | Tests |
+|---|---|
+| `crash` | PostgreSQL is killed during work (`DatabaseRestartTests`) |
+| `load` | many clients at once (`LoadTests`) |
+
+```sh
+NEXUS_IT_SKIP=crash ci/gates.sh dotnet
+```
+
+The Woodpecker pipeline skips `crash` for now: on its disk, PostgreSQL sometimes needs longer to
+recover than the tests wait. Locally, everything runs.
+
 The versions of the three images are in `.woodpecker/ci.yaml`, in the test
 project and in the AppHost. A gate checks that they agree.
 

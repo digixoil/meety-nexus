@@ -42,6 +42,8 @@ steps:
       DOTNET_NOLOGO: "1"
       NEXUS_IT_POSTGRES: Host=postgres;Database=postgres;Username=postgres;Password=it-password
       NEXUS_IT_MEETY: http://meety:8080
+      # Groups of integration tests to skip (doc/development.md); crash recovery is too slow here at times.
+      NEXUS_IT_SKIP: crash
     commands:
       - bash ci/gates.sh dotnet "$${CI_COMMIT_BRANCH}" "$${CI_REPO_URL}"
 

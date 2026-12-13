@@ -14,7 +14,7 @@ public sealed class LoadTests(PostgresServer postgres)
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
     /// <summary>Twelve people with two devices each call each other and answer at random, all at once.</summary>
-    [Fact]
+    [Fact(Skip = "Switched off by NEXUS_IT_SKIP (load)", SkipType = typeof(TestGroups), SkipUnless = nameof(TestGroups.Load))]
     public async Task ManyAtOnce_NobodySeesAFailure_AndEveryCallEnds()
     {
         ConcurrentQueue<string> logs = [];

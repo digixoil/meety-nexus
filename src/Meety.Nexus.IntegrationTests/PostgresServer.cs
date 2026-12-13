@@ -50,6 +50,12 @@ public sealed class PostgresServer : IAsyncLifetime
         return new NpgsqlConnectionStringBuilder(_admin) { Database = name, Pooling = false }.ConnectionString;
     }
 
+    /// <summary>Writes everything to the disk, so that a crash afterwards replays only what follows. Each
+    /// database of the earlier tests stays in the write-ahead log until the next checkpoint (several hundred
+    /// MB), and replaying that can take longer than the tests wait on a slow disk. Call it before the test's
+    /// own work: a checkpoint in a transaction also saves which transaction IDs are used.</summary>
+    public Task CheckpointAsync() => ExecuteAsync(_admin, "CHECKPOINT");
+
     /// <summary>Kills one of PostgreSQL's processes, as a lack of memory would. PostgreSQL then ends all
     /// connections, forgets what was not written yet and recovers. Only for tests that run alone.</summary>
     /// <returns>When it answers again. With real writes to a disk that can take many seconds.</returns>
@@ -58,6 +64,7 @@ public sealed class PostgresServer : IAsyncLifetime
         // PostgreSQL may accept connections for a moment until it notices. This one shows that it has.
         await using NpgsqlConnection witness = new(new NpgsqlConnectionStringBuilder(_admin) { Pooling = false }.ConnectionString);
         await witness.OpenAsync();
+
         try
         {
             await ExecuteAsync(_admin, "COPY (SELECT 1) TO PROGRAM 'kill -9 $PPID'");
