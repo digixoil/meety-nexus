@@ -5,7 +5,9 @@ The changelog is the only copy of the notes: edit it, never the release on GitHu
 script overwrites. Safe to run again (an existing release is updated) and for older tags (only
 the highest released version in the changelog is marked "latest").
 
-Usage: ci/github-release.py [--dry-run] <git-tag>...      for example v0.3.1, or several tags
+Usage: ci/github-release.py [--dry-run] [--asset FILE]... [--asset-dir DIR] <git-tag>...
+       for example v0.3.1, or several tags. Each --asset, and each file in --asset-dir, is attached
+       to every named release; an asset of the same name is replaced.
 Environment: GITHUB_TOKEN (fine-grained token for the repository, "Contents: read and write"),
 GITHUB_REPOSITORY (default russlank/meety-nexus), DOCKERHUB_REPOSITORY (default russlank/meety-nexus).
 Only the Python standard library; no third-party packages.
@@ -16,10 +18,12 @@ import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
-API = "https://api.github.com"
+API = os.environ.get("GITHUB_API_URL", "https://api.github.com")
+UPLOADS = os.environ.get("GITHUB_UPLOADS_URL", "https://uploads.github.com")
 CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 HEADING = re.compile(r"^## \[(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)\]", re.MULTILINE)
 
@@ -78,7 +82,9 @@ def notes_for(version: str, tag: str, text: str, repository: str, image: str | N
     return body + "\n" + "\n".join(footer) + "\n"
 
 
-def call(method: str, url: str, token: str, body: dict | None = None) -> tuple[int, dict]:
+def call(
+    method: str, url: str, token: str, body: dict | None = None, raw: bytes | None = None
+) -> tuple[int, dict]:
     headers = {
         "Accept": "application/vnd.github+json",
         "Authorization": f"Bearer {token}",
@@ -89,6 +95,9 @@ def call(method: str, url: str, token: str, body: dict | None = None) -> tuple[i
     if body is not None:
         headers["Content-Type"] = "application/json"
         data = json.dumps(body).encode()
+    elif raw is not None:
+        headers["Content-Type"] = "application/octet-stream"
+        data = raw
     request = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
@@ -101,10 +110,37 @@ def call(method: str, url: str, token: str, body: dict | None = None) -> tuple[i
         sys.exit(f"{method} {url}: HTTP {error.code} {detail}")
 
 
+def attach(release: dict, assets: list[Path], repository: str, token: str) -> None:
+    """Uploads the files to the release; one of the same name is deleted first."""
+    existing = {asset["name"]: asset["id"] for asset in release.get("assets", [])}
+    for path in assets:
+        if path.name in existing:
+            call("DELETE", f"{API}/repos/{repository}/releases/assets/{existing[path.name]}", token)
+        query = urllib.parse.urlencode({"name": path.name})
+        url = f"{UPLOADS}/repos/{repository}/releases/{release['id']}/assets?{query}"
+        call("POST", url, token, raw=path.read_bytes())
+        print(f"  asset {path.name}")
+
+
 def main() -> None:
     args = sys.argv[1:]
     dry_run = "--dry-run" in args
-    tags = [arg for arg in args if not arg.startswith("--")]
+    assets: list[Path] = []
+    tags: list[str] = []
+    rest = iter(args)
+    for arg in rest:
+        if arg == "--asset":
+            path = Path(next(rest, ""))
+            if not path.is_file():
+                sys.exit(f"--asset {path}: no such file")
+            assets.append(path)
+        elif arg == "--asset-dir":
+            folder = Path(next(rest, ""))
+            if not folder.is_dir():
+                sys.exit(f"--asset-dir {folder}: no such folder")
+            assets.extend(sorted(path for path in folder.iterdir() if path.is_file()))
+        elif not arg.startswith("--"):
+            tags.append(arg)
     if not tags:
         sys.exit(__doc__)
     repository = os.environ.get("GITHUB_REPOSITORY", "russlank/meety-nexus")
@@ -133,15 +169,20 @@ def main() -> None:
         if dry_run:
             print(f"== {release['name']} (prerelease: {prerelease}, latest: {release['make_latest']})")
             print(release["body"])
+            for path in assets:
+                print(f"  asset {path.name} ({path.stat().st_size} bytes)")
             continue
         status, existing = call("GET", f"{API}/repos/{repository}/releases/tags/{tag}", token)
         if status == 404:
-            call("POST", f"{API}/repos/{repository}/releases", token, release)
+            _, saved = call("POST", f"{API}/repos/{repository}/releases", token, release)
             print(f"{tag}: release created")
         else:
             del release["tag_name"]
-            call("PATCH", f"{API}/repos/{repository}/releases/{existing['id']}", token, release)
+            _, saved = call(
+                "PATCH", f"{API}/repos/{repository}/releases/{existing['id']}", token, release
+            )
             print(f"{tag}: release updated")
+        attach(saved, assets, repository, token)
 
 
 if __name__ == "__main__":

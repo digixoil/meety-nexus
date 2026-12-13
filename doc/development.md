@@ -262,8 +262,9 @@ tests after every change of the library.
 Other programs, such as a desktop client, use the communication client of
 Nexus instead of a copy of it. `npm run pack:client` in `src/Meety.Nexus.Web`
 writes `package-out/meety-labs-nexus-client-<version>.tgz`
-(`@meety-labs/nexus-client`, the version of Nexus) and prints its SHA-256. The
-same commit gives the same tarball.
+(`@meety-labs/nexus-client`, the version of Nexus) and its SHA-256 beside it.
+The same commit gives the same tarball. Each release on GitHub carries both
+files; programs install the tarball by its release URL.
 
 | Entry | Contents | May import |
 |---|---|---|

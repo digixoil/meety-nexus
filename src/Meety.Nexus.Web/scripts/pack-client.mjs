@@ -3,7 +3,8 @@
 // engine) and `views` (the pages, with `views.css`).
 //
 // Usage: node scripts/pack-client.mjs [--check]
-//   writes package-out/meety-labs-nexus-client-<version>.tgz and prints its SHA-256.
+//   writes package-out/meety-labs-nexus-client-<version>.tgz and its SHA-256 beside it
+//   (`<file>.sha256`, the format of `sha256sum -c`), and prints the SHA-256.
 //   --check  builds and checks the boundaries without packing.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -128,4 +129,5 @@ const name = run('npm', ['pack', '--silent', '--pack-destination', out, staging]
 const hash = createHash('sha256')
   .update(readFileSync(join(out, name)))
   .digest('hex');
+writeFileSync(join(out, `${name}.sha256`), `${hash}  ${name}\n`);
 console.log(`${join('package-out', name)}  sha256 ${hash}`);

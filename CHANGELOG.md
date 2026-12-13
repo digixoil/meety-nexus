@@ -11,6 +11,7 @@ All notable changes are recorded here. The format follows
 - The communication client as a package for other programs, such as a desktop
   client: `npm run pack:client` (core, browser parts and views; see
   [development](doc/development.md#the-client-as-a-package)).
+- Each release on GitHub carries the client package and its SHA-256.
 
 ### Fixed
 

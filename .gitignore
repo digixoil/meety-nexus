@@ -41,3 +41,4 @@ Thumbs.db
 # Backups of an installation: names of people and secrets
 /deploy/compose/backups/
 *.dump
+__pycache__/
