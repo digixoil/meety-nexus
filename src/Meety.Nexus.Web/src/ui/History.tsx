@@ -1,13 +1,164 @@
 import { useEffect, useState } from 'react';
-import type { Client, HistoryState, PastCall } from '../app';
-import { Avatar } from './Avatar';
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  ErrorMessage,
+  FilterChip,
+  IconButton,
+  InlineConfirm,
+  ItemRow,
+  Page,
+} from '@meety-labs/ui';
+import type { CallType, Client, HistoryState, PastCall } from '../app';
 import { Icon } from './icons';
 import { outcomeText, whenText } from './texts';
 import { useAction } from './useAction';
 
-export function History({
-  client,
+const typeName = (type: CallType) => (type === 'audio' ? 'Audio' : 'Video');
+
+/** The calls of the user. Shows only what it is given; the commands come from outside. */
+export function HistoryView({
   history: { missedOnly, calls, more, fresh, unseen },
+  onFilter,
+  canCall,
+  onCall,
+  canChange,
+  onOlder,
+  asking,
+  onAsk,
+  onClear,
+  problem,
+}: {
+  history: HistoryState;
+  onFilter: (missedOnly: boolean) => void;
+  /** New calls are possible now. */
+  canCall: boolean;
+  /** Called inside the click: it opens the meeting page. */
+  onCall: (userId: string, type: CallType) => void;
+  /** Older calls can be loaded, and the history cleared. */
+  canChange: boolean;
+  onOlder: () => void;
+  /** Whether to clear is asked now. */
+  asking: boolean;
+  onAsk: (asking: boolean) => void;
+  onClear: () => void;
+  problem: string;
+}) {
+  return (
+    <Page title="Call history">
+      <div className="filters">
+        {[false, true].map((missed) => (
+          <FilterChip
+            key={String(missed)}
+            pressed={missed === missedOnly}
+            count={missed ? unseen : undefined}
+            onClick={() => onFilter(missed)}
+          >
+            {missed ? 'Missed' : 'All calls'}
+          </FilterChip>
+        ))}
+      </div>
+      <ErrorMessage>{problem}</ErrorMessage>
+      {!calls && <EmptyState>Loading…</EmptyState>}
+      {calls?.length === 0 && (
+        <EmptyState>{missedOnly ? 'No missed calls' : 'No calls yet'}</EmptyState>
+      )}
+      <ul className="history">
+        {calls?.map((call) => (
+          <PastCallRow
+            key={call.id}
+            call={call}
+            fresh={fresh.has(call.id)}
+            canCall={canCall}
+            onCall={onCall}
+          />
+        ))}
+      </ul>
+      <div className="actions start">
+        {more && (
+          <Button disabled={!canChange} onClick={onOlder}>
+            Show older
+          </Button>
+        )}
+        {calls && calls.length > 0 && (
+          <Button hidden={asking} disabled={!canChange} onClick={() => onAsk(true)}>
+            Clear history
+          </Button>
+        )}
+      </div>
+      {calls && calls.length > 0 && asking && (
+        <InlineConfirm
+          label="Clear history"
+          tone="danger"
+          confirmLabel="Clear"
+          cancelLabel="Keep"
+          confirmDisabled={!canChange}
+          onConfirm={onClear}
+          onCancel={() => onAsk(false)}
+        >
+          Clear all your calls, on all your devices?
+        </InlineConfirm>
+      )}
+    </Page>
+  );
+}
+
+function PastCallRow({
+  call,
+  fresh,
+  canCall,
+  onCall,
+}: {
+  call: PastCall;
+  fresh: boolean;
+  canCall: boolean;
+  onCall: (userId: string, type: CallType) => void;
+}) {
+  const { id, type, otherUser, startedAt } = call;
+  const name = otherUser?.displayName ?? 'Removed user';
+  return (
+    <ItemRow
+      as="li"
+      density="compact"
+      leading={<Avatar name={name} toneKey={otherUser?.id ?? id} size="compact" />}
+      title={
+        <>
+          {name} {fresh && <strong className="new">New</strong>}
+        </>
+      }
+      meta={
+        <>
+          <span className={call.missed ? 'missed' : undefined}>{outcomeText(call)}</span>
+          {` · ${typeName(type)} · `}
+          <time dateTime={startedAt}>{whenText(startedAt)}</time>
+        </>
+      }
+      trailing={
+        otherUser &&
+        call.canCall &&
+        (['audio', 'video'] as const).map((kind) => (
+          <IconButton
+            key={kind}
+            label={`${typeName(kind)} call to ${name}`}
+            title={`${typeName(kind)} call`}
+            icon={<Icon name={kind} />}
+            disabled={!canCall}
+            onClick={() => onCall(otherUser.id, kind)}
+          />
+        ))
+      }
+    />
+  );
+}
+
+/**
+ * The history page: holds what it needs from the client. One action at a time. Whether to clear is
+ * asked about the calls on the screen then: if others appear, the question goes away.
+ */
+export function HistoryPage({
+  client,
+  history,
   free,
   connected,
 }: {
@@ -18,111 +169,25 @@ export function History({
   connected: boolean;
 }) {
   const { busy, problem, run } = useAction();
-  // The question is about the calls that were on the screen then. If others appear, it goes away.
   const [asked, setAsked] = useState<readonly PastCall[] | null>(null);
-  const asking = calls !== null && asked === calls;
+  const { calls } = history;
   useEffect(() => client.lookAtHistory(), [client]);
 
   return (
-    <section className="page" aria-labelledby="history">
-      <h2 className="title" id="history">
-        Call history
-      </h2>
-      <div className="filters">
-        {[false, true].map((missed) => (
-          <button
-            key={String(missed)}
-            className="pill"
-            aria-pressed={missed === missedOnly}
-            onClick={() => client.filterHistory(missed)}
-          >
-            {missed ? 'Missed' : 'All calls'}
-            {missed && unseen > 0 && <span className="count">{unseen}</span>}
-          </button>
-        ))}
-      </div>
-      <p className="problem" role="alert">
-        {problem}
-      </p>
-      {!calls && <p className="empty">Loading…</p>}
-      {calls?.length === 0 && (
-        <p className="empty">{missedOnly ? 'No missed calls' : 'No calls yet'}</p>
-      )}
-      <ul className="history">
-        {calls?.map((call) => {
-          const { id, type, otherUser, startedAt } = call;
-          const name = otherUser?.displayName ?? 'Removed user';
-          return (
-            <li key={id} className="historyrow">
-              <Avatar id={otherUser?.id ?? id} name={name} />
-              <span className="info">
-                <span className="name">
-                  {name} {fresh.has(id) && <strong className="new">New</strong>}
-                </span>
-                <span className="meta">
-                  <span className={call.missed ? 'missed' : undefined}>{outcomeText(call)}</span>
-                  {` · ${type === 'video' ? 'Video' : 'Audio'} · `}
-                  <time dateTime={startedAt}>{whenText(startedAt)}</time>
-                </span>
-              </span>
-              {otherUser &&
-                call.canCall &&
-                (['audio', 'video'] as const).map((kind) => (
-                  <button
-                    key={kind}
-                    className="icon"
-                    disabled={busy || !free}
-                    aria-label={`${kind === 'audio' ? 'Audio' : 'Video'} call to ${name}`}
-                    title={`${kind === 'audio' ? 'Audio' : 'Video'} call`}
-                    onClick={() => void run(() => client.call(otherUser.id, kind))}
-                  >
-                    <Icon name={kind} />
-                  </button>
-                ))}
-            </li>
-          );
-        })}
-      </ul>
-      <div className="actions start">
-        {more && (
-          <button
-            className="secondary"
-            disabled={busy || !connected}
-            onClick={() => void run(client.olderCalls)}
-          >
-            Show older
-          </button>
-        )}
-        {calls && calls.length > 0 && !asking && (
-          <button
-            className="secondary"
-            disabled={busy || !connected}
-            onClick={() => setAsked(calls)}
-          >
-            Clear history
-          </button>
-        )}
-      </div>
-      {calls && calls.length > 0 && asking && (
-        <div className="confirm" role="group" aria-label="Clear history">
-          <p>Clear all your calls, on all your devices?</p>
-          <div className="actions start">
-            <button
-              className="danger"
-              disabled={busy || !connected}
-              onClick={() => {
-                setAsked(null);
-                void run(client.clearHistory);
-              }}
-            >
-              Clear
-            </button>
-            <button className="secondary" onClick={() => setAsked(null)}>
-              Keep
-            </button>
-          </div>
-        </div>
-      )}
-    </section>
+    <HistoryView
+      history={history}
+      onFilter={(missed) => client.filterHistory(missed)}
+      canCall={free && !busy}
+      onCall={(id, type) => void run(() => client.call(id, type))}
+      canChange={connected && !busy}
+      onOlder={() => void run(client.olderCalls)}
+      asking={calls !== null && asked === calls}
+      onAsk={(asking) => setAsked(asking ? calls : null)}
+      onClear={() => {
+        setAsked(null);
+        void run(client.clearHistory);
+      }}
+      problem={problem}
+    />
   );
 }

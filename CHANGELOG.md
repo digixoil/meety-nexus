@@ -19,8 +19,9 @@ All notable changes are recorded here. The format follows
 - Missed calls count as seen when **History** is opened, no longer as soon as the
   page is visible. Their number is on **History**.
 
-- The frame and the contacts page use the components of Meety Nexus UI
-  (`@meety-labs/ui`), a separate library. The look stays the same.
+- All pages use the components of Meety Nexus UI (`@meety-labs/ui`), a separate
+  library. The look stays the same.
+- Sound for incoming calls is a switch for screen readers, too.
 - While a new search is on its way, the people found before are shown faded,
   with "Searching…".
 
@@ -33,6 +34,11 @@ All notable changes are recorded here. The format follows
 - Ctrl K no longer moves to a hidden search field on phones.
 - The details of a person no longer say "No calls yet" while the history is
   loading, or when only part of it is loaded.
+- A call keeps its waiting button and its problem when it moves between the
+  details and the corner.
+- A failed change of the ringing no longer hides the success of a later one.
+- A link that cannot be copied says so.
+- After a question is answered or closed, the focus returns to its button.
 
 ## [0.4.0] - 2026-12-11
 

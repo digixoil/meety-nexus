@@ -47,10 +47,11 @@ const press = (name: string, within_ = screen.getByRole('region', { name: 'My de
     fireEvent.click(within(within_).getByRole('button', { name }));
     await vi.advanceTimersByTimeAsync(0);
   });
+/** The names in the list: the text of a row before its state. */
 const names = () =>
   screen
     .getAllByRole('listitem')
-    .map((item) => item.querySelector('.name')?.firstChild?.textContent);
+    .map((item) => item.textContent?.replace(/(This device)?(Connected|Last contact).*/, ''));
 /** The page of the devices. */
 const showDevices = () =>
   act(async () => {
@@ -180,4 +181,16 @@ test('a browser that is signed in already does not use the code from a link', as
   expect(note).toHaveTextContent('This browser is signed in already.');
   await press('Close', note);
   expect(screen.queryByRole('group', { name: 'Code' })).toBeNull();
+});
+
+test('a link that cannot be copied says so', async () => {
+  await open({ copy: () => Promise.reject(new Error('denied')) });
+  await connect();
+  await showDevices();
+  await answer({ devices: [laptop] });
+  await press('Add a device');
+  await answer({ code: 'ABCD-EFGH-JKMN', url, secondsLeft: 600 }, 201);
+  await press('Copy link');
+  expect(screen.getByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+  expect(screen.getByText('The link could not be copied.')).toBeInTheDocument();
 });

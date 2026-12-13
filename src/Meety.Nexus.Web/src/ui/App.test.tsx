@@ -365,12 +365,12 @@ test('choosing how calls ring', async () => {
   await answer(server.settings);
   expect(tone).toHaveValue('soft');
 
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Sound for incoming calls' }));
+  fireEvent.click(screen.getByRole('switch', { name: 'Sound for incoming calls' }));
   await wait(0);
   expect(tone).toBeDisabled();
   await answer({}, 503);
   expect(tone).toBeEnabled();
-  expect(screen.getByRole('checkbox')).toBeChecked();
+  expect(screen.getByRole('switch')).toBeChecked();
   expect(
     within(screen.getByRole('region', { name: 'Ringing' })).getByRole('alert'),
   ).toHaveTextContent('Nexus cannot be reached. Try again.');
@@ -499,4 +499,25 @@ test('one call at a time from the contacts, also with a double click', async () 
   });
   expect(server.requests.filter(({ path }) => path === '/calls')).toHaveLength(1);
   expect(screen.getByRole('button', { name: 'Video call' })).toBeDisabled();
+});
+
+test('a call keeps its waiting action and its problem when it moves to the corner', async () => {
+  await connect(call('1', 'ringing', 2));
+  expect(card()?.className).not.toContain('floating'); // In the details of the caller.
+  await press('Decline');
+  expect(screen.getByRole('button', { name: 'Decline' })).toBeDisabled();
+  await goTo('History');
+  expect(card()?.className).toContain('floating');
+  expect(screen.getByRole('button', { name: 'Decline' })).toBeDisabled(); // Still waiting.
+  act(() => server.requests.find(({ path }) => path === '/calls/1/decline')?.fail());
+  await wait(0);
+  expect(within(card() ?? document.body).getByRole('alert')).toHaveTextContent(
+    'Nexus cannot be reached. Try again.',
+  );
+  await goTo('Contacts');
+  expect(card()?.className).not.toContain('floating');
+  expect(within(card() ?? document.body).getByRole('alert')).toHaveTextContent(
+    'Nexus cannot be reached. Try again.',
+  );
+  expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
 });

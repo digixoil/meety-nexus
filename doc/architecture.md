@@ -384,9 +384,12 @@ a separate library that knows nothing of Nexus. Only `ui` uses it, and only
 through its public entry; the lint rule checks that, too. Until its first
 release the client takes the packed library from `src/Meety.Nexus.Web/vendor/`.
 
-In `ui`, a page component (such as `ContactsPage`) holds what the page needs
-from `app` and gives the views only data and callbacks, so views can be tested
-without a client. What a user chose (page, person, search) lives in the
+In `ui`, a page component (such as `ContactsPage` or `DevicesPage`) holds what
+the page needs from `app` and gives the views only data and callbacks, so views
+can be tested without a client. The commands of the present call live in the
+workspace, not in its card, because the card moves between the details and the
+corner. How the ready meeting is opened (a link to a new page) is given to the
+call card from outside. What a user chose (page, person, search) lives in the
 workspace of the signed-in account and starts afresh with the next sign-in.
 
 `protocol` and `app` know neither React nor the page. The types in

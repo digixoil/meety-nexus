@@ -30,3 +30,26 @@ export function useAction() {
 
   return { busy, problem, run };
 }
+
+/**
+ * For settings where the last change counts: a change may start while an earlier one runs, and only
+ * the problem of the last one is shown, so that a late failure does not hide a later success.
+ */
+export function useLatest() {
+  const latest = useRef(0);
+  const [problem, setProblem] = useState('');
+
+  const run = useCallback(async (work: () => Promise<unknown>) => {
+    const mine = ++latest.current;
+    setProblem('');
+    try {
+      await work(); // Still inside the event.
+    } catch (error) {
+      if (mine === latest.current) {
+        setProblem(problemText(error));
+      }
+    }
+  }, []);
+
+  return { problem, run };
+}

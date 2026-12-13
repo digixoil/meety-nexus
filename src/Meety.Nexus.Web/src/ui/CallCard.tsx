@@ -1,12 +1,17 @@
-import { useEffect } from 'react';
-import { isOver, type Call, type Client } from '../app';
-import { Icon } from './icons';
+import type { ReactNode } from 'react';
+import { Button, ErrorMessage } from '@meety-labs/ui';
+import { isOver, type Call } from '../app';
 import { againText, stateText, typeText } from './texts';
-import { useAction } from './useAction';
+import type { CallAction, CallControls } from './useCallControls';
 
-const actions = { accept: 'Accept', decline: 'Decline', cancel: 'Cancel', 'hang-up': 'Hang up' };
+const actions: Record<CallAction, string> = {
+  accept: 'Accept',
+  decline: 'Decline',
+  cancel: 'Cancel',
+  'hang-up': 'Hang up',
+};
 
-function actionsFor(call: Call): (keyof typeof actions)[] {
+function actionsFor(call: Call): CallAction[] {
   switch (call.state) {
     case 'connecting':
     case 'ringing':
@@ -20,32 +25,29 @@ function actionsFor(call: Call): (keyof typeof actions)[] {
   }
 }
 
-export function CallCard({
-  client,
+/** A call: who, its state, and what can be done. Shows only what it is given. */
+export function CallPanel({
   call,
   doubtful,
-  link,
   connected,
   rings,
   floating,
+  meeting,
+  controls: { busy, problemFor, act, again, close, silence },
 }: {
-  client: Client;
   call: Call;
   /** Nobody knows whether it goes on. */
   doubtful: boolean;
-  link: string | null;
   connected: boolean;
-  /** It can be heard in this browser. */
+  /** It can be heard here. */
   rings: boolean;
   /** Above the page, because the page shows something else. */
   floating?: boolean;
+  /** How to get into the ready meeting on this device; it depends on where the client runs. */
+  meeting: ReactNode;
+  controls: CallControls;
 }) {
-  const { busy, problem, run } = useAction();
-  const { id, state, role, type, otherUser } = call;
-
-  // The card is on the page now; that is what the report says.
-  const incoming = role === 'recipient' && state === 'connecting' && !doubtful;
-  useEffect(() => (incoming ? client.present(id) : undefined), [client, id, incoming]);
+  const { id, state, otherUser } = call;
 
   return (
     <section className={floating ? 'callpanel floating' : 'callpanel'} aria-label={typeText(call)}>
@@ -56,48 +58,29 @@ export function CallCard({
       </p>
       {state === 'ready' && call.onThisDevice && (
         <>
-          {link ? (
-            <a className="primary" href={link} target="_blank" rel="noopener noreferrer">
-              <Icon name="external" />
-              Open meeting
-            </a>
-          ) : (
-            <p>Getting the link…</p>
-          )}
+          {meeting}
           <p className="note">The meeting stays open when you hang up here.</p>
         </>
       )}
-      <p className="problem" role="alert">
-        {problem}
-      </p>
+      <ErrorMessage>{problemFor(id)}</ErrorMessage>
       <div className="actions">
         {(doubtful ? [] : actionsFor(call)).map((action) => (
-          <button
+          <Button
             key={action}
-            className={action === 'accept' ? 'primary' : 'danger'}
+            variant={action === 'accept' ? 'primary' : 'danger'}
             disabled={busy}
-            onClick={() => void run(() => client.act(id, action))}
+            onClick={() => act(id, action)}
           >
             {actions[action]}
-          </button>
+          </Button>
         ))}
-        {rings && (
-          <button className="secondary" onClick={() => client.silence(id)}>
-            Mute
-          </button>
-        )}
+        {rings && <Button onClick={() => silence(id)}>Mute</Button>}
         {isOver(call) && (
           <>
-            <button
-              className="primary"
-              disabled={busy || !connected}
-              onClick={() => void run(() => client.call(otherUser.id, type))}
-            >
+            <Button variant="primary" disabled={busy || !connected} onClick={() => again(call)}>
               {againText(call)}
-            </button>
-            <button className="secondary" onClick={() => client.close(id)}>
-              Close
-            </button>
+            </Button>
+            <Button onClick={() => close(id)}>Close</Button>
           </>
         )}
       </div>

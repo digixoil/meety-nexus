@@ -1,15 +1,27 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { AppShell, Avatar, IconButton, NavItem, NavRail, TopBar } from '@meety-labs/ui';
-import { isOver, type Client, type ClientState } from '../app';
-import { CallCard } from './CallCard';
+import {
+  AppShell,
+  Avatar,
+  Banner,
+  Button,
+  ButtonLink,
+  IconButton,
+  NavItem,
+  NavRail,
+  Status,
+  TopBar,
+} from '@meety-labs/ui';
+import { isOver, type Call, type Client, type ClientState } from '../app';
+import { CallPanel } from './CallCard';
 import type { Shown } from './Contacts';
 import { ContactsPage } from './ContactsPage';
-import { Devices } from './Devices';
-import { History } from './History';
+import { DevicesPage } from './Devices';
+import { HistoryPage } from './History';
 import { Icon, type IconName } from './icons';
-import { Settings } from './Settings';
+import { SettingsPage } from './Settings';
 import { SignIn } from './SignIn';
 import { useTheme, type Theme } from './theme';
+import { useCallControls, type CallControls } from './useCallControls';
 
 const pages = ['contacts', 'history', 'devices', 'settings'] as const;
 type Page = (typeof pages)[number];
@@ -53,10 +65,9 @@ export function App({ client }: { client: Client }) {
       }
     >
       {account === 'signedIn' && !becomesMeeting && (
-        <p role="status" className="status">
-          <i className={connected ? 'dot' : 'dot off'} />
+        <Status tone={connected ? 'positive' : 'danger'}>
           {connected ? 'Connected' : 'Not connected'}
-        </p>
+        </Status>
       )}
       {!becomesMeeting && (
         <IconButton
@@ -79,14 +90,12 @@ export function App({ client }: { client: Client }) {
           )}
           {account === 'signedIn' && (!call || unanswered) && <p>Starting the call…</p>}
           {account === 'signedIn' && call && !unanswered && (
-            <CallCard
-              key={call.id}
+            <LoneCall
               client={client}
               call={call}
               doubtful={doubtful}
               link={link}
               connected={connected}
-              rings={false}
             />
           )}
         </div>
@@ -138,6 +147,12 @@ function Workspace({
   /** Where list and details do not fit beside each other: the details are shown. */
   const [details, setDetails] = useState(false);
   const free = connected && (!call || isOver(call));
+  const controls = useCallControls(client);
+
+  // The call is on the page now, in the details or in the corner: that is what the report says.
+  const incoming = call?.role === 'recipient' && call.state === 'connecting' && !doubtful;
+  const incomingId = incoming ? call.id : null;
+  useEffect(() => (incomingId ? client.present(incomingId) : undefined), [client, incomingId]);
 
   // The present call is shown once: in the details of its person, or above everything else.
   const onContacts = page === 'contacts';
@@ -145,15 +160,14 @@ function Workspace({
     onContacts && !!call && (chosen.during !== call.id || chosen.person?.id === call.otherUser.id);
   const callCard = (floating: boolean): ReactNode =>
     call && (
-      <CallCard
-        key={call.id}
-        client={client}
+      <CallPanel
         call={call}
         doubtful={doubtful}
-        link={link}
         connected={connected}
         rings={calling && !!ringing?.sound && !soundBlocked && silenced !== call.id}
         floating={floating}
+        meeting={<MeetingLink link={link} />}
+        controls={controls}
       />
     );
   const detailPerson: Shown | null = callInDetails ? call.otherUser : chosen.person;
@@ -164,25 +178,25 @@ function Workspace({
 
   const notices = (
     <div className="notices">
-      {!connected && <p className="banner">Not connected. You cannot be called.</p>}
+      {!connected && (
+        <Banner>
+          <p>Not connected. You cannot be called.</p>
+        </Banner>
+      )}
       {soundBlocked && ringing?.sound && (
-        <p className="banner info">
-          <button className="secondary" onClick={() => void client.allowSound()}>
-            Turn on sound
-          </button>
+        <Banner tone="info">
+          <Button onClick={() => void client.allowSound()}>Turn on sound</Button>
           Otherwise calls do not ring here.
-        </p>
+        </Banner>
       )}
       {offeredCode && (
-        <div className="banner info" role="group" aria-label="Code">
+        <Banner tone="info" label="Code">
           <p>
             This browser is signed in already. To use the code from the link, sign out under
             “Devices”.
           </p>
-          <button className="secondary" onClick={client.dropCode}>
-            Close
-          </button>
-        </div>
+          <Button onClick={client.dropCode}>Close</Button>
+        </Banner>
       )}
     </div>
   );
@@ -249,13 +263,13 @@ function Workspace({
         <div className="stage">
           {notices}
           {page === 'history' && (
-            <History client={client} history={history} free={free} connected={connected} />
+            <HistoryPage client={client} history={history} free={free} connected={connected} />
           )}
           {page === 'devices' && (
-            <Devices client={client} devices={state.devices} connected={connected} />
+            <DevicesPage client={client} devices={state.devices} connected={connected} />
           )}
           {page === 'settings' && (
-            <Settings
+            <SettingsPage
               client={client}
               user={user}
               ringing={ringing}
@@ -269,5 +283,49 @@ function Workspace({
       )}
       {!callInDetails && callCard(true)}
     </AppShell>
+  );
+}
+
+/** The meeting opens in a page of its own; the address goes nowhere else. */
+function MeetingLink({ link }: { link: string | null }) {
+  return link ? (
+    <ButtonLink
+      variant="primary"
+      href={link}
+      target="_blank"
+      rel="noopener noreferrer"
+      icon={<Icon name="external" />}
+    >
+      Open meeting
+    </ButtonLink>
+  ) : (
+    <p>Getting the link…</p>
+  );
+}
+
+/** A call outside the signed-in pages: while this page becomes the meeting page. */
+function LoneCall({
+  client,
+  call,
+  doubtful,
+  link,
+  connected,
+}: {
+  client: Client;
+  call: Call;
+  doubtful: boolean;
+  link: string | null;
+  connected: boolean;
+}) {
+  const controls: CallControls = useCallControls(client);
+  return (
+    <CallPanel
+      call={call}
+      doubtful={doubtful}
+      connected={connected}
+      rings={false}
+      meeting={<MeetingLink link={link} />}
+      controls={controls}
+    />
   );
 }

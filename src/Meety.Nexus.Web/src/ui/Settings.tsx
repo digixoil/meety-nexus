@@ -1,5 +1,14 @@
 import { useEffect, useState } from 'react';
 import {
+  Button,
+  ErrorMessage,
+  ItemRow,
+  Page,
+  SectionHeading,
+  Select,
+  Switch,
+} from '@meety-labs/ui';
+import {
   ringTones,
   type Client,
   type Notifications,
@@ -9,11 +18,140 @@ import {
 } from '../app';
 import { themes, type Theme } from './theme';
 import { toneNames } from './texts';
-import { useAction } from './useAction';
+import { useLatest } from './useAction';
 
 const themeNames: Record<Theme, string> = { system: 'As the system', light: 'Light', dark: 'Dark' };
 
-export function Settings({
+const notificationTexts: Record<Notifications['permission'], string> = {
+  granted: 'Notifications are on in this browser.',
+  denied: 'This browser blocks notifications from Nexus.',
+  default: 'To see calls while you use another program.',
+  impossible: 'This browser has none.',
+};
+
+/** The settings. Shows only what it is given; the changes go out through the callbacks. */
+export function SettingsView({
+  theme,
+  onTheme,
+  ringing,
+  canChange,
+  onRinging,
+  onPreview,
+  notifications,
+  onAllowNotifications,
+  problem,
+  userName,
+  version,
+}: {
+  theme: Theme;
+  onTheme: (theme: Theme) => void;
+  /** Null until it is known. */
+  ringing: Ringing | null;
+  /** Connected: the ringing can be changed. */
+  canChange: boolean;
+  onRinging: (change: Partial<Ringing>) => void;
+  /** Called inside the event, so that the browser lets it play. */
+  onPreview: (tone: RingTone) => void;
+  notifications: Notifications['permission'];
+  onAllowNotifications: () => void;
+  problem: string;
+  userName: string | null;
+  /** The version of the Nexus server; empty until it is known. */
+  version: string;
+}) {
+  return (
+    <Page title="Settings">
+      <SectionHeading>Appearance</SectionHeading>
+      <ItemRow
+        title="Theme"
+        labelFor="theme"
+        trailing={
+          <Select
+            id="theme"
+            value={theme}
+            onChange={({ target }) => onTheme(target.value as Theme)}
+          >
+            {themes.map((choice) => (
+              <option key={choice} value={choice}>
+                {themeNames[choice]}
+              </option>
+            ))}
+          </Select>
+        }
+      />
+
+      {ringing && (
+        <section aria-labelledby="ringing">
+          <SectionHeading id="ringing">Ringing</SectionHeading>
+          <ItemRow
+            title="Sound for incoming calls"
+            labelFor="sound"
+            trailing={
+              <Switch
+                id="sound"
+                checked={ringing.sound}
+                disabled={!canChange}
+                onChange={({ target }) => onRinging({ sound: target.checked })}
+              />
+            }
+          />
+          <ItemRow
+            title="Tone"
+            labelFor="tone"
+            trailing={
+              <>
+                <Select
+                  id="tone"
+                  value={ringing.tone}
+                  disabled={!canChange || !ringing.sound}
+                  onChange={({ target }) => {
+                    const tone = target.value as RingTone;
+                    onPreview(tone);
+                    onRinging({ tone });
+                  }}
+                >
+                  {ringTones.map((tone) => (
+                    <option key={tone} value={tone}>
+                      {toneNames[tone]}
+                    </option>
+                  ))}
+                </Select>
+                <Button disabled={!ringing.sound} onClick={() => onPreview(ringing.tone)}>
+                  Play
+                </Button>
+              </>
+            }
+          />
+          <ItemRow
+            title="Notifications"
+            meta={notificationTexts[notifications]}
+            trailing={
+              notifications === 'default' && (
+                <Button onClick={onAllowNotifications}>Turn on notifications</Button>
+              )
+            }
+          />
+          <ErrorMessage>{problem}</ErrorMessage>
+        </section>
+      )}
+
+      <div className="about">
+        <SectionHeading>About</SectionHeading>
+        {userName && (
+          <ItemRow density="tight" title="Signed in as" trailing={<strong>{userName}</strong>} />
+        )}
+        <ItemRow
+          density="tight"
+          title="Meety Nexus"
+          trailing={<strong className="version">{version}</strong>}
+        />
+      </div>
+    </Page>
+  );
+}
+
+/** The settings page: the theme of this browser, the ringing of the account, and the version. */
+export function SettingsPage({
   client,
   user,
   ringing,
@@ -30,7 +168,8 @@ export function Settings({
   theme: Theme;
   chooseTheme: (theme: Theme) => void;
 }) {
-  const { problem, run } = useAction();
+  // Several changes may overlap: the last one counts.
+  const { problem, run } = useLatest();
   const [version, setVersion] = useState('');
   useEffect(() => {
     const stop = new AbortController();
@@ -42,107 +181,18 @@ export function Settings({
   }, [client]);
 
   return (
-    <section className="page" aria-labelledby="settings">
-      <h2 className="title" id="settings">
-        Settings
-      </h2>
-
-      <h3>Appearance</h3>
-      <div className="setting">
-        <label className="grow" htmlFor="theme">
-          Theme
-        </label>
-        <select
-          id="theme"
-          value={theme}
-          onChange={({ target }) => chooseTheme(target.value as Theme)}
-        >
-          {themes.map((choice) => (
-            <option key={choice} value={choice}>
-              {themeNames[choice]}
-            </option>
-          ))}
-        </select>
-      </div>
-
-      {ringing && (
-        <section aria-labelledby="ringing">
-          <h3 id="ringing">Ringing</h3>
-          <label className="setting">
-            <span className="grow">Sound for incoming calls</span>
-            <input
-              className="switch"
-              type="checkbox"
-              checked={ringing.sound}
-              disabled={!connected}
-              onChange={({ target }) =>
-                void run(() => client.changeRinging({ sound: target.checked }))
-              }
-            />
-          </label>
-          <div className="setting">
-            <label className="grow" htmlFor="tone">
-              Tone
-            </label>
-            <select
-              id="tone"
-              value={ringing.tone}
-              disabled={!connected || !ringing.sound}
-              onChange={({ target }) => {
-                const tone = target.value as RingTone;
-                void client.previewTone(tone);
-                void run(() => client.changeRinging({ tone }));
-              }}
-            >
-              {ringTones.map((tone) => (
-                <option key={tone} value={tone}>
-                  {toneNames[tone]}
-                </option>
-              ))}
-            </select>
-            <button
-              className="secondary"
-              disabled={!ringing.sound}
-              onClick={() => void client.previewTone(ringing.tone)}
-            >
-              Play
-            </button>
-          </div>
-          <div className="setting">
-            <span className="grow">
-              Notifications
-              <span className="meta">
-                {notifications === 'granted' && 'Notifications are on in this browser.'}
-                {notifications === 'denied' && 'This browser blocks notifications from Nexus.'}
-                {notifications === 'default' && 'To see calls while you use another program.'}
-                {notifications === 'impossible' && 'This browser has none.'}
-              </span>
-            </span>
-            {notifications === 'default' && (
-              <button className="secondary" onClick={() => void client.allowNotifications()}>
-                Turn on notifications
-              </button>
-            )}
-          </div>
-          <p className="problem" role="alert">
-            {problem}
-          </p>
-        </section>
-      )}
-
-      <div className="about">
-        <h3>About</h3>
-        {user && (
-          <div className="setting">
-            <span className="grow small">Signed in as</span>
-            <strong>{user.displayName}</strong>
-          </div>
-        )}
-        <div className="setting">
-          <span className="grow small">Meety Nexus</span>
-          <strong className="version">{version}</strong>
-        </div>
-      </div>
-    </section>
+    <SettingsView
+      theme={theme}
+      onTheme={chooseTheme}
+      ringing={ringing}
+      canChange={connected}
+      onRinging={(change) => void run(() => client.changeRinging(change))}
+      onPreview={(tone) => void client.previewTone(tone)}
+      notifications={notifications}
+      onAllowNotifications={() => void client.allowNotifications()}
+      problem={problem}
+      userName={user?.displayName ?? null}
+      version={version}
+    />
   );
 }
