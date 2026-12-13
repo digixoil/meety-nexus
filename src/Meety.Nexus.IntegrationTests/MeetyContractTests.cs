@@ -56,7 +56,7 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         JsonElement create = description.GetProperty("paths").GetProperty("/integration/v1/meetings").GetProperty("post");
         string request = create.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
         JsonElement options = description.GetProperty("components").GetProperty("schemas").GetProperty(request.Split('/')[^1]).GetProperty("properties");
-        Assert.All((string[])["camera", "microphone", "joinDirectly"], option => Assert.True(options.TryGetProperty(option, out _), option));
+        Assert.All((string[])["camera", "microphone", "joinDirectly", "closeOnLeave"], option => Assert.True(options.TryGetProperty(option, out _), option));
 
         JsonElement status = description.GetProperty("paths").GetProperty("/integration/v1/meetings/{key}").GetProperty("get").GetProperty("responses");
         Assert.Contains("running", status.GetProperty("200").ToString() + description.GetProperty("components").GetProperty("schemas"), StringComparison.Ordinal);

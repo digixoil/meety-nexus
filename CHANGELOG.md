@@ -6,6 +6,18 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-13
+
+The communication client as a package for other programs, a start that can be
+tried again, and meeting tabs that close after leaving. Tested with Meety 0.4.2
+and PostgreSQL 18.
+
+Updating from 0.4.1: update Meety to 0.4.2 first, then set
+`NEXUS_VERSION=0.4.2`. With `compose.meety.yaml`, `git pull` brings Meety 0.4.2
+as well. No setting has to change, and the tables stay the same: going back to
+0.4.1 needs no backup. Meety 0.4.1 works too; its meeting tabs stay open after
+leaving.
+
 ### Added
 
 - The communication client as a package for other programs, such as a desktop
@@ -213,7 +225,8 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/russlank/meety-nexus/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/russlank/meety-nexus/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/russlank/meety-nexus/compare/v0.1.0...v0.4.0
 [0.1.0]: https://github.com/russlank/meety-nexus/releases/tag/v0.1.0

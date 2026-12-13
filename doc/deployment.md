@@ -413,7 +413,7 @@ docker compose up -d --wait
 
 | `NEXUS_VERSION` | Follows |
 |---|---|
-| `0.4.1` | Nothing. Recommended |
+| `0.4.2` | Nothing. Recommended |
 | `0.4` | Corrections of 0.4 |
 | `latest` | Every release. Only with backups that you have tried |
 
@@ -431,6 +431,7 @@ Other pairs that were tried:
 | Nexus | Meety | Result |
 |---|---|---|
 | 0.1.0 | 0.4.0 | Works |
+| 0.4.2 | 0.4.1 | Works; meeting tabs stay open after leaving |
 | 0.4.0 | 0.3.2 | Calls work. [Clients that show the conversation themselves](client-api.md#with-a-client-of-your-own) do not |
 
 Before its version 1.0.0, Meety may change the API that Nexus uses. So give Meety
