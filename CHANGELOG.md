@@ -25,6 +25,7 @@ All notable changes are recorded here. The format follows
 - While a new search is on its way, the people found before are shown faded,
   with "Searching…".
 - **Settings** shows the version of Meety Nexus UI.
+- The web client takes Meety Nexus UI 0.1.0 from its GitHub release.
 - The gates check that no module of a web client imports itself through others.
 
 ### Fixed

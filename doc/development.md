@@ -224,11 +224,9 @@ run `dotnet restore src/Meety.Nexus.slnx --force-evaluate`.
 
 ### Meety Nexus UI
 
-The web client takes `@meety-labs/ui` as a tarball. Until the library has a
-release, the tarball is in `src/Meety.Nexus.Web/vendor/`. From a release on,
-the client takes the tarball of the
-[GitHub release](https://github.com/russlank/meety-nexus-ui/releases), which
-carries a `.sha256` file:
+The web client takes `@meety-labs/ui` as the tarball of a
+[GitHub release](https://github.com/russlank/meety-nexus-ui/releases). Each
+release carries a `.sha256` file. To take another version:
 
 ```sh
 cd src/Meety.Nexus.Web
@@ -241,9 +239,8 @@ npm install --save-exact "$url"
 ```
 
 The lock file keeps the hash of the tarball, so `npm ci` refuses a changed one.
-When the client leaves `vendor/` for good, remove the folder and its `COPY`
-line from the `Dockerfile`. Run `ci/gates.sh web` and the browser tests after
-every change of the library.
+Installing needs access to `github.com`. Run `ci/gates.sh web` and the browser
+tests after every change of the library.
 
 ## The container image
 

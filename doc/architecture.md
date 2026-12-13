@@ -381,8 +381,8 @@ The client has four parts. A lint rule checks that each uses only what it may:
 Components, layouts and design tokens come from
 [Meety Nexus UI](https://github.com/russlank/meety-nexus-ui) (`@meety-labs/ui`),
 a separate library that knows nothing of Nexus. Only `ui` uses it, and only
-through its public entry; the lint rule checks that, too. Until its first
-release the client takes the packed library from `src/Meety.Nexus.Web/vendor/`.
+through its public entry; the lint rule checks that, too. The client takes
+the tarball of a library release; the lock file holds its hash.
 **Settings** shows the version of the library beside the version of the server.
 
 No module imports itself through others: `ci/import-cycles.mjs` checks both
