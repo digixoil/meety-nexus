@@ -14,7 +14,7 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
 {
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
-    [Fact]
+    [Fact(Skip = "Switched off by NEXUS_IT_SKIP (crash)", SkipType = typeof(TestGroups), SkipUnless = nameof(TestGroups.Crash))]
     public async Task Calls_GoOn_AndClientsAreToldToLookAgain()
     {
         await using FakeMeety meety = await FakeMeety.StartAsync();
@@ -42,7 +42,7 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
     /// <summary>After a crash PostgreSQL gives the ID of a lost transaction to a new one. Asked about the
     /// lost one, it answers "committed" as soon as the new one is. This happens only if nothing of the lost
     /// one was on the disk yet. Otherwise the change is repeated, and the test tries once more.</summary>
-    [Fact]
+    [Fact(Skip = "Switched off by NEXUS_IT_SKIP (crash)", SkipType = typeof(TestGroups), SkipUnless = nameof(TestGroups.Crash))]
     public async Task ChangeIsLostInTheCrash_AndItsTransactionIdIsUsedAgain_IsNotReportedAsSaved()
     {
         string connection = await DatabaseAsync();
@@ -90,7 +90,7 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
         Assert.Fail("No ID was used again.");
     }
 
-    [Fact]
+    [Fact(Skip = "Switched off by NEXUS_IT_SKIP (crash)", SkipType = typeof(TestGroups), SkipUnless = nameof(TestGroups.Crash))]
     public async Task CrashesUnderLoad_NothingIsLostOrDoneTwice()
     {
         string connection = await DatabaseAsync();
@@ -125,6 +125,7 @@ public sealed class DatabaseRestartTests(PostgresServer postgres)
         NpgsqlConnectionStringBuilder connection = new(await postgres.CreateDatabaseAsync()) { Pooling = true };
         await PostgresServer.ExecuteAsync(connection.ConnectionString, $"ALTER DATABASE {connection.Database} SET synchronous_commit = on");
         NpgsqlConnection.ClearAllPools();
+        await postgres.CheckpointAsync();
         return connection.ConnectionString;
     }
 }
