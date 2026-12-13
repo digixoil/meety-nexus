@@ -4,7 +4,8 @@
 # Usage: ci/gates.sh [all|dotnet|web] [branch] [repository-url]
 #   dotnet  restore (locked), build, format check, tests. Needs the .NET SDK and, for the tests,
 #           Docker, or servers named by NEXUS_IT_POSTGRES and NEXUS_IT_MEETY
-#   web     npm ci, format check, lint, import circles, type check, unit tests, production build, audit; type check
+#   web     npm ci, format check, lint, import circles, type check, unit tests, production build,
+#           boundaries of the client package, audit; type check
 #           of the browser tests (ci/apphost-check.sh runs them)
 set -euo pipefail
 
@@ -55,6 +56,9 @@ check_web_application() {
   step "typecheck";  npm run typecheck
   step "unit tests"; npm test
   step "build";      npx vite build --outDir dist
+  if [ -f scripts/pack-client.mjs ]; then
+    step "client package"; node scripts/pack-client.mjs --check
+  fi
   step "npm audit";  npm audit --omit=dev --audit-level=high
 }
 

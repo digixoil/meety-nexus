@@ -6,6 +6,23 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The communication client as a package for other programs, such as a desktop
+  client: `npm run pack:client` (core, browser parts and views; see
+  [development](doc/development.md#the-client-as-a-package)).
+
+### Fixed
+
+- A call whose start was being repeated after a lost answer could be started
+  for the next account when somebody signed out and in again meanwhile. Signing
+  out now also cancels requests that are under way.
+- A notification that the system showed only after the call had ended counted
+  as noticed.
+- Answers of the server that do not fit the Client API are refused instead of
+  being taken in part. A very long event, or a very long waiting time named by
+  the server, no longer fills the memory or makes the client ask again and again.
+
 ## [0.4.1] - 2026-12-13
 
 A new look of the web client, and Nexus stops at once when it refuses the

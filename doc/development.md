@@ -257,6 +257,24 @@ The lock file keeps the hash of the tarball, so `npm ci` refuses a changed one.
 Installing needs access to `github.com`. Run `ci/gates.sh web` and the browser
 tests after every change of the library.
 
+### The client as a package
+
+Other programs, such as a desktop client, use the communication client of
+Nexus instead of a copy of it. `npm run pack:client` in `src/Meety.Nexus.Web`
+writes `package-out/meety-labs-nexus-client-<version>.tgz`
+(`@meety-labs/nexus-client`, the version of Nexus) and prints its SHA-256. The
+same commit gives the same tarball.
+
+| Entry | Contents | May import |
+|---|---|---|
+| `@meety-labs/nexus-client/core` | `Client`, `Api`, `ApiError`, the types and rules of the Client API | nothing outside itself: no React, no `window` or `document` |
+| `@meety-labs/nexus-client/browser` | `BrowserSound`, `BrowserNotifications` | nothing outside itself |
+| `@meety-labs/nexus-client/views` | `App`, the theme; style sheet `views.css` | React, `@meety-labs/ui` (peer dependencies), `lucide-react`, `uqr` |
+
+A program that shows the client gives it its own `Platform` and an `Api`.
+`ci/gates.sh web` builds the package and fails if an entry imports more than
+the table allows. Change the code here, not in the program that uses it.
+
 ## The container image
 
 ```bash
