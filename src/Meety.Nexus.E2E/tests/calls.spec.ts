@@ -29,7 +29,7 @@ test('Two people call each other and are connected at once', async ({ browser })
   await expect(caller.getByText('Connected', { exact: true })).toBeVisible();
 
   // An interrupted run may have left the sound off, and missed calls.
-  const sound = recipient.getByRole('checkbox', { name: 'Sound for incoming calls' });
+  const sound = recipient.getByRole('switch', { name: 'Sound for incoming calls' });
   await goTo(recipient, 'Settings');
   await sound.check();
   await goTo(recipient, 'History');
