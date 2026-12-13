@@ -32,7 +32,7 @@ flowchart LR
 | `COMPOSE_PROJECT_NAME` | `meety-nexus` | Name of the containers, volumes and routes. Each installation on a server needs its own. **Changing it later starts with an empty database** |
 | `COMPOSE_FILE` | From the preset | The parts of the installation, see the beginning of `compose.yaml` |
 | `NEXUS_IMAGE` | `docker.io/russlank/meety-nexus` | Image of Nexus |
-| `NEXUS_VERSION` | Required | Its version, for example `0.4.0` |
+| `NEXUS_VERSION` | Required | Its version, for example `0.4.1` |
 
 ### Nexus
 
@@ -95,7 +95,7 @@ and can be added in a file of your own.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `MEETY_IMAGE` | `docker.io/russlank/meety:0.4.0` | Image of Meety |
+| `MEETY_IMAGE` | `docker.io/russlank/meety:0.4.1` | Image of Meety |
 | `MEETY_MEET_HOST` | `meet.localhost` | Name of Meety, for Traefik |
 | `MEETY_CREATION_CODE` 🔑 | Empty: everybody may | Code for starting a meeting on Meety's own page |
 | `MEETY_APP_BIND`, `MEETY_APP_PORT` | `127.0.0.1`, `8080` | Where this machine listens for Meety |

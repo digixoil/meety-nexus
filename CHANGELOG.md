@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-13
+
+A new look of the web client, and Nexus stops at once when it refuses the
+database's certificate. Tested with Meety 0.4.1 and PostgreSQL 18.
+
+Updating from 0.4.0: update Meety to 0.4.1 first (during a meeting the screen
+stays on), then set `NEXUS_VERSION=0.4.1`. With `compose.meety.yaml`, `git pull`
+brings Meety 0.4.1 as well. No setting has to change, and the tables stay the
+same: going back to 0.4.0 needs no backup. Meety 0.4.0 works too.
+
 ### Changed
 
 - New look of the web client: pages for contacts, history, devices and settings
@@ -177,6 +187,7 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/russlank/meety-nexus/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/russlank/meety-nexus/compare/v0.1.0...v0.4.0
 [0.1.0]: https://github.com/russlank/meety-nexus/releases/tag/v0.1.0
