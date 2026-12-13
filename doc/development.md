@@ -272,7 +272,10 @@ files; programs install the tarball by its release URL.
 | `@meety-labs/nexus-client/browser` | `BrowserSound`, `BrowserNotifications` | nothing outside itself |
 | `@meety-labs/nexus-client/views` | `App`, the theme; style sheet `views.css` | React, `@meety-labs/ui` (peer dependencies), `lucide-react`, `uqr` |
 
-A program that shows the client gives it its own `Platform` and an `Api`.
+A program that shows the client gives it its own `Platform` and an `Api`. It
+can add its own settings to the Settings page (`<App extraSettings={…}>`) and
+decide what a click on a notification does
+(`new BrowserNotifications({ onClick })`).
 `ci/gates.sh web` builds the package and fails if an entry imports more than
 the table allows. Change the code here, not in the program that uses it.
 

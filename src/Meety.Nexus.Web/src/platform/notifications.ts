@@ -8,8 +8,12 @@ const possible =
 /** Notifications of the system. */
 export class BrowserNotifications implements Notifications {
   readonly #listeners = new Set<() => void>();
+  readonly #onClick: () => void;
 
-  constructor() {
+  /** @param onClick What a click on a notification does; by default the page comes to the front.
+   * A program with a window of its own may show that window instead. */
+  constructor({ onClick = () => window.focus() }: { onClick?: () => void } = {}) {
+    this.#onClick = onClick;
     if (possible) {
       // Also when the person decides in another page or in the settings of the browser.
       void navigator.permissions
@@ -47,7 +51,7 @@ export class BrowserNotifications implements Notifications {
       notification.onshow = () => resolve(true);
       notification.onerror = () => resolve(false);
       notification.onclick = () => {
-        window.focus();
+        this.#onClick();
         notification.close();
       };
       const close = () => {

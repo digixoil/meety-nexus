@@ -129,7 +129,13 @@ test('settings: theme, ringing and version', () => {
       problem=""
       userName="Alice"
       version="0.4.1"
+      extra={<section aria-label="Desktop">Start at login</section>}
     />,
+  );
+  // The settings of the program that shows the client come before "About".
+  const extra = screen.getByRole('region', { name: 'Desktop' });
+  expect(extra.compareDocumentPosition(screen.getByText('Signed in as'))).toBe(
+    Node.DOCUMENT_POSITION_FOLLOWING,
   );
   fireEvent.change(screen.getByRole('combobox', { name: 'Tone' }), { target: { value: 'soft' } });
   expect(onPreview).toHaveBeenCalledWith('soft');

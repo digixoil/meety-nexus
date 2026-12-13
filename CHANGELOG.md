@@ -12,6 +12,8 @@ All notable changes are recorded here. The format follows
   client: `npm run pack:client` (core, browser parts and views; see
   [development](doc/development.md#the-client-as-a-package)).
 - Each release on GitHub carries the client package and its SHA-256.
+- A program that shows the client can add its own settings to the Settings
+  page and decide what a click on a notification does.
 
 ### Fixed
 

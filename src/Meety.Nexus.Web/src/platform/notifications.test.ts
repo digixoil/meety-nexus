@@ -50,6 +50,19 @@ test('asks, and tells the page what was decided', async () => {
   expect(changed).toHaveBeenCalledOnce();
 });
 
+test('a program with a window of its own handles the click itself', async () => {
+  vi.stubGlobal('isSecureContext', true);
+  vi.stubGlobal('Notification', FakeNotification);
+  const module = await import('./notifications');
+  const onClick = vi.fn();
+  const focus = vi.spyOn(window, 'focus').mockReturnValue();
+  void new module.BrowserNotifications({ onClick }).show(shown, new AbortController().signal);
+  created[0]?.onclick();
+  expect(onClick).toHaveBeenCalledOnce();
+  expect(focus).not.toHaveBeenCalled();
+  expect(created[0]?.close).toHaveBeenCalled();
+});
+
 test('shows a call, brings the page to the front on a click, and goes away', async () => {
   const notifications = await load();
   const focus = vi.spyOn(window, 'focus').mockReturnValue();

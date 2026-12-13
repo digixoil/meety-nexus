@@ -38,7 +38,8 @@ const pageIcons: Record<Page, IconName> = {
   settings: 'settings',
 };
 
-export function App({ client }: { client: Client }) {
+/** `extraSettings`: settings of the program that shows the client, on the Settings page. */
+export function App({ client, extraSettings }: { client: Client; extraSettings?: ReactNode }) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const { account, offeredCode, user, connected, call, doubtful, link, history } = state;
   const { theme, shown, choose } = useTheme();
@@ -114,6 +115,7 @@ export function App({ client }: { client: Client }) {
       calling={calling}
       theme={theme}
       chooseTheme={choose}
+      extraSettings={extraSettings}
     />
   );
 }
@@ -127,6 +129,7 @@ function Workspace({
   calling,
   theme,
   chooseTheme,
+  extraSettings,
 }: {
   client: Client;
   state: ClientState;
@@ -135,6 +138,7 @@ function Workspace({
   calling: boolean;
   theme: Theme;
   chooseTheme: (theme: Theme) => void;
+  extraSettings?: ReactNode;
 }) {
   const { offeredCode, user, connected, call, doubtful, link, history } = state;
   const { ringing, silenced, soundBlocked } = state;
@@ -277,6 +281,7 @@ function Workspace({
               connected={connected}
               theme={theme}
               chooseTheme={chooseTheme}
+              extra={extraSettings}
             />
           )}
         </div>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
   Button,
   ErrorMessage,
@@ -43,6 +43,7 @@ export function SettingsView({
   problem,
   userName,
   version,
+  extra,
 }: {
   theme: Theme;
   onTheme: (theme: Theme) => void;
@@ -59,6 +60,8 @@ export function SettingsView({
   userName: string | null;
   /** The version of the Nexus server; empty until it is known. */
   version: string;
+  /** Settings of the program that shows the client, before "About". */
+  extra?: ReactNode;
 }) {
   return (
     <Page title="Settings">
@@ -136,6 +139,8 @@ export function SettingsView({
         </section>
       )}
 
+      {extra}
+
       <div className="about">
         <SectionHeading>About</SectionHeading>
         {userName && (
@@ -165,6 +170,7 @@ export function SettingsPage({
   connected,
   theme,
   chooseTheme,
+  extra,
 }: {
   client: Client;
   user: Person | null;
@@ -173,6 +179,7 @@ export function SettingsPage({
   connected: boolean;
   theme: Theme;
   chooseTheme: (theme: Theme) => void;
+  extra?: ReactNode;
 }) {
   // Several changes may overlap: the last one counts.
   const { problem, run } = useLatest();
@@ -199,6 +206,7 @@ export function SettingsPage({
       problem={problem}
       userName={user?.displayName ?? null}
       version={version}
+      extra={extra}
     />
   );
 }
