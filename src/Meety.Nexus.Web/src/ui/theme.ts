@@ -1,10 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState } from 'react';
+import { themes, useShownTheme, type Theme } from '@meety-labs/ui';
 
-export const themes = ['system', 'light', 'dark'] as const;
-export type Theme = (typeof themes)[number];
+export { themes, type Theme };
 
 const key = 'nexus.theme';
-const darkQuery = '(prefers-color-scheme: dark)';
 
 /** Only this browser: other devices may sit in other light. */
 function stored(): Theme {
@@ -15,28 +14,15 @@ function stored(): Theme {
   }
 }
 
-function systemIsDark() {
-  return typeof matchMedia === 'function' && matchMedia(darkQuery).matches;
-}
-
-function onSystemChange(listener: () => void) {
-  if (typeof matchMedia !== 'function') {
-    return () => undefined;
-  }
-  const query = matchMedia(darkQuery);
-  query.addEventListener('change', listener);
-  return () => query.removeEventListener('change', listener);
-}
-
-/** The chosen theme, and the one that is shown. */
+/** The chosen theme and the one that is shown. The page follows it as a whole (`data-mn-theme` on
+ * html; index.html starts with `system`, so that nothing flashes before the script runs). */
 export function useTheme() {
   const [theme, setTheme] = useState(stored);
-  const dark = useSyncExternalStore(onSystemChange, systemIsDark);
-  const shown = theme === 'system' ? (dark ? 'dark' : 'light') : theme;
+  const shown = useShownTheme(theme);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = shown;
-  }, [shown]);
+    document.documentElement.dataset.mnTheme = theme;
+  }, [theme]);
 
   const choose = (chosen: Theme) => {
     setTheme(chosen);

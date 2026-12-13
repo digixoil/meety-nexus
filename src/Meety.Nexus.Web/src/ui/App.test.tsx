@@ -442,3 +442,61 @@ test('people are marked to find them again, and called from the list', async () 
   await news(3, null);
   expect(star).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('after signing out, the next account starts afresh', async () => {
+  open();
+  server.contacts = [{ ...bob, id: 'b', canCall: true }];
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  await press('Bob');
+  const details = () => screen.getByRole('complementary', { name: 'Contact details' });
+  expect(within(details()).getByRole('heading', { name: 'Bob' })).toBeInTheDocument();
+
+  await goTo('Devices');
+  const laptop = {
+    ...{ id: 'd', name: 'Laptop', enrolledAt: '2026-12-10T08:30:00Z' },
+    ...{ lastContactAt: '2026-12-10T09:30:00Z', connected: true, current: true },
+  };
+  await answer({ devices: [laptop] });
+  await answer({ devices: [laptop] }); // StrictMode asks twice.
+  await press('Sign out');
+  await act(async () => {
+    fireEvent.click(
+      within(screen.getByRole('group', { name: 'Sign out' })).getByRole('button', {
+        name: 'Sign out',
+      }),
+    );
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  await answer(null, 204);
+
+  fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'NEXT' } });
+  await press('Sign in');
+  server.contacts = [];
+  const carol = { id: 'c', loginName: 'carol', displayName: 'Carol' };
+  await answer({ device: { id: 'd2', name: 'Test' }, user: carol }, 201);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  expect(screen.getByRole('button', { name: 'Contacts' })).toHaveAttribute('aria-current', 'page');
+  expect(within(details()).queryByRole('heading', { name: 'Bob' })).toBeNull();
+  expect(within(details()).getByText('Choose a person to call.')).toBeInTheDocument();
+  expect(screen.getByTitle('Carol')).toBeInTheDocument();
+});
+
+test('one call at a time from the contacts, also with a double click', async () => {
+  open();
+  server.contacts = [{ ...bob, id: 'b', canCall: true }];
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  await press('Bob');
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Audio call to Bob' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Audio call to Bob' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Video call' }));
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(server.requests.filter(({ path }) => path === '/calls')).toHaveLength(1);
+  expect(screen.getByRole('button', { name: 'Video call' })).toBeDisabled();
+});

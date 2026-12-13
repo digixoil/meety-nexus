@@ -1,4 +1,5 @@
 import '@fontsource-variable/manrope';
+import '@meety-labs/ui/styles.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Client } from './app';

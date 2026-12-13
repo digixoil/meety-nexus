@@ -19,9 +19,20 @@ All notable changes are recorded here. The format follows
 - Missed calls count as seen when **History** is opened, no longer as soon as the
   page is visible. Their number is on **History**.
 
+- The frame and the contacts page use the components of Meety Nexus UI
+  (`@meety-labs/ui`), a separate library. The look stays the same.
+- While a new search is on its way, the people found before are shown faded,
+  with "Searching…".
+
 ### Fixed
 
 - Initials of a name use letters only: "Ann (2)" gives "A".
+- After signing out, the next sign-in starts on Contacts with nobody chosen;
+  before, the page and the person of the previous account stayed.
+- A double click on a call button places one call, not two.
+- Ctrl K no longer moves to a hidden search field on phones.
+- The details of a person no longer say "No calls yet" while the history is
+  loading, or when only part of it is loaded.
 
 ## [0.4.0] - 2026-12-11
 

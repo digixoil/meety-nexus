@@ -378,6 +378,17 @@ The client has four parts. A lint rule checks that each uses only what it may:
 | `platform` | What only a browser knows: whether the page is visible, the network is there and the computer has slept, the name of the device, opening and closing pages, sound, notifications, agreement between tabs | `app` |
 | `ui` | Views in React | `app` |
 
+Components, layouts and design tokens come from
+[Meety Nexus UI](https://github.com/russlank/meety-nexus-ui) (`@meety-labs/ui`),
+a separate library that knows nothing of Nexus. Only `ui` uses it, and only
+through its public entry; the lint rule checks that, too. Until its first
+release the client takes the packed library from `src/Meety.Nexus.Web/vendor/`.
+
+In `ui`, a page component (such as `ContactsPage`) holds what the page needs
+from `app` and gives the views only data and callbacks, so views can be tested
+without a client. What a user chose (page, person, search) lives in the
+workspace of the signed-in account and starts afresh with the next sign-in.
+
 `protocol` and `app` know neither React nor the page. The types in
 `protocol/generated.ts` are written from the description of the Client API, so
 a change that does not fit breaks the build.

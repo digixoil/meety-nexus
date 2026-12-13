@@ -105,3 +105,5 @@ Open the two links in two different browsers, and call. For a server:
 Open Font License 1.1; they hand out its text at `/licenses/manrope-OFL.txt`.
 The web client's icons are from [Lucide](https://lucide.dev) under the ISC
 license, at `/licenses/lucide-ISC.txt`.
+Its components come from [Meety Nexus UI](https://github.com/russlank/meety-nexus-ui)
+under the MIT license.

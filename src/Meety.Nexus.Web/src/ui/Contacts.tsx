@@ -1,13 +1,21 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CallType, Client, Contact, PastCall, Person } from '../app';
-import { Avatar } from './Avatar';
+import { useEffect, useRef, type ReactNode } from 'react';
+import {
+  Avatar,
+  Button,
+  EmptyState,
+  ErrorMessage,
+  Hint,
+  IconButton,
+  ListHeader,
+  PersonList,
+  PersonRow,
+  SearchField,
+} from '@meety-labs/ui';
+import type { CallType, Contact, Person } from '../app';
+import type { Recent } from './contactView';
 import { Icon } from './icons';
-import { outcomeText, problemText, whenText } from './texts';
-import { useAction } from './useAction';
-
-const shortest = 2;
-const typingPause = 250;
-const recentCalls = 3;
+import { outcomeText, whenText } from './texts';
+import type { SearchView } from './useContactSearch';
 
 /** Somebody in the list. Found people may not be callable. */
 export type Shown = Pick<Person, 'id' | 'displayName'> &
@@ -15,226 +23,212 @@ export type Shown = Pick<Person, 'id' | 'displayName'> &
 
 const callTypes = ['audio', 'video'] as const;
 const typeName = (type: CallType) => (type === 'audio' ? 'Audio' : 'Video');
+const peopleText = (count: number) => `${count} ${count === 1 ? 'person' : 'people'}`;
 
-/** Finds people, and shows those whom the user has saved while nobody is searched. */
+/** Finds people, and shows those whom the user has saved while nobody is searched. Shows only what
+ * it is given; the commands come from outside. */
 export function ContactList({
-  client,
   contacts,
+  text,
+  onText,
+  search,
   selected,
-  select,
-  free,
+  onSelect,
+  onCall,
+  canCall,
+  problem,
 }: {
-  client: Client;
   contacts: readonly Contact[] | null;
+  text: string;
+  onText: (text: string) => void;
+  search: SearchView;
   selected: string | null;
-  select: (person: Shown) => void;
-  /** New calls are possible. */
-  free: boolean;
+  onSelect: (person: Shown) => void;
+  /** Called inside the click: it opens the meeting page. */
+  onCall: (id: string, type: CallType) => void;
+  /** New calls are possible now. */
+  canCall: boolean;
+  problem: string;
 }) {
-  const [text, setText] = useState('');
-  const [found, setFound] = useState<{ people: Person[]; problem: string } | null>(null);
-  const { busy, problem, run } = useAction();
-  const search = useRef<HTMLInputElement>(null);
-  const wanted = text.trim();
-  useEffect(() => client.watchContacts(), [client]);
+  const field = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const jump = (event: KeyboardEvent) => {
+      const input = field.current;
+      // Not while the list is hidden (on phones, the details take its place).
+      if (!input || (input.checkVisibility && !input.checkVisibility())) {
+        return;
+      }
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
-        search.current?.focus();
+        input.focus();
       }
     };
     document.addEventListener('keydown', jump);
     return () => document.removeEventListener('keydown', jump);
   }, []);
 
-  useEffect(() => {
-    if (wanted.length < shortest) {
-      return;
-    }
-    const stop = new AbortController();
-    const show = (result: { people: Person[]; problem: string }) => {
-      if (!stop.signal.aborted) {
-        setFound(result);
-      }
-    };
-    const timer = setTimeout(() => {
-      client.search(wanted, stop.signal).then(
-        (people) => show({ people, problem: '' }),
-        (error: unknown) => show({ people: [], problem: problemText(error) }),
-      );
-    }, typingPause);
-    return () => {
-      clearTimeout(timer);
-      stop.abort();
-    };
-  }, [client, wanted]);
-
-  const searching = wanted.length >= shortest;
-  const result = searching ? found : null;
-  const shown: readonly Shown[] = searching ? (result?.people ?? []) : (contacts ?? []);
-  const count = `${shown.length} ${shown.length === 1 ? 'person' : 'people'}`;
+  const searching = search.status !== 'off';
+  const shown: readonly Shown[] =
+    search.status === 'off'
+      ? (contacts ?? [])
+      : search.status === 'found'
+        ? search.people
+        : search.status === 'searching'
+          ? (search.earlier ?? [])
+          : [];
+  const count =
+    search.status === 'searching'
+      ? 'Searching…'
+      : (searching || contacts) && peopleText(shown.length);
   return (
-    <section className="listpane" aria-labelledby="people">
+    <>
       <h2 className="title" id="people">
         Contacts
       </h2>
-      <label className="search">
-        <Icon name="search" />
-        <input
-          ref={search}
-          type="search"
+      <div className="searchbar">
+        <SearchField
+          ref={field}
+          label="Find people"
+          icon={<Icon name="search" />}
+          shortcut="Ctrl K"
           placeholder="Find people…"
-          aria-label="Find people"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => onText(event.target.value)}
         />
-        <kbd>Ctrl K</kbd>
-      </label>
-      <div className="section">
-        <span>{searching ? 'Found' : 'Saved contacts'}</span>
-        {(searching ? result : contacts) && <small>{count}</small>}
       </div>
-      <p className="problem" role="alert">
-        {problem || result?.problem}
-      </p>
-      {result && !result.problem && shown.length === 0 && <p className="empty">Nobody found</p>}
+      <ListHeader count={count}>{searching ? 'Found' : 'Saved contacts'}</ListHeader>
+      <ErrorMessage>{problem || (search.status === 'failed' ? search.problem : '')}</ErrorMessage>
+      {search.status === 'found' && shown.length === 0 && <EmptyState>Nobody found</EmptyState>}
       {!searching && contacts?.length === 0 && (
-        <p className="empty">Find people and save them with the star.</p>
+        <EmptyState>Find people and save them with the star.</EmptyState>
       )}
-      <ul className="people">
-        {shown.map((person) => {
-          const { id, displayName, loginName, canCall = true } = person;
-          return (
-            <li key={id} className={id === selected ? 'person selected' : 'person'}>
-              <button
-                className="pick"
-                aria-label={displayName}
-                aria-current={id === selected ? 'true' : undefined}
-                onClick={() => select(person)}
-              >
-                <Avatar id={id} name={displayName} />
-                <span className="info">
-                  <span className="name">{displayName}</span>
-                  {loginName && <span className="meta">@{loginName}</span>}
-                </span>
-              </button>
-              {canCall &&
-                callTypes.map((type) => (
-                  <button
-                    key={type}
-                    className="icon"
-                    disabled={busy || !free}
-                    aria-label={`${typeName(type)} call to ${displayName}`}
-                    title={`${typeName(type)} call`}
-                    onClick={() => void run(() => client.call(id, type))}
-                  >
-                    <Icon name={type} />
-                  </button>
-                ))}
-            </li>
-          );
-        })}
-      </ul>
+      <div
+        className={search.status === 'searching' ? 'earlier' : undefined}
+        aria-busy={search.status === 'searching'}
+      >
+        <PersonList>
+          {shown.map((person) => {
+            const { id, displayName, loginName, canCall: callable = true } = person;
+            return (
+              <PersonRow
+                key={id}
+                title={displayName}
+                subtitle={loginName && `@${loginName}`}
+                avatar={<Avatar name={displayName} toneKey={id} />}
+                selected={id === selected}
+                onSelect={() => onSelect(person)}
+                actions={
+                  callable &&
+                  callTypes.map((type) => (
+                    <IconButton
+                      key={type}
+                      size="compact"
+                      icon={<Icon name={type} />}
+                      label={`${typeName(type)} call to ${displayName}`}
+                      title={`${typeName(type)} call`}
+                      disabled={!canCall}
+                      onClick={() => onCall(id, type)}
+                    />
+                  ))
+                }
+              />
+            );
+          })}
+        </PersonList>
+      </div>
       <hr />
-      <p className="note">
-        <Icon name="info" />
-        Search by name or login name.
-      </p>
-    </section>
+      <Hint icon={<Icon name="info" />}>Search by name or login name.</Hint>
+    </>
   );
 }
 
 /** One person: saving, calling, and the last calls with them. A present call takes the place of the
  * buttons. */
 export function ContactDetail({
-  client,
   person,
-  contacts,
-  calls,
-  free,
-  connected,
+  loginName,
+  saved,
+  canSave,
+  onSave,
+  canCall,
+  onCall,
   call,
-  back,
+  recent,
+  problem,
+  onBack,
 }: {
-  client: Client;
   person: Shown | null;
-  contacts: readonly Contact[] | null;
-  calls: readonly PastCall[] | null;
-  free: boolean;
-  connected: boolean;
+  loginName?: string;
+  /** In the user's list; `null` while the list is not known. */
+  saved: boolean | null;
+  canSave: boolean;
+  onSave: () => void;
+  canCall: boolean;
+  /** Called inside the click: it opens the meeting page. */
+  onCall: (type: CallType) => void;
   /** The present call with this person, if it is shown here. */
   call: ReactNode;
+  recent: Recent;
+  problem: string;
   /** Back to the list, where both do not fit beside each other. */
-  back: () => void;
+  onBack: () => void;
 }) {
-  const { busy, problem, run } = useAction();
   if (!person) {
-    return (
-      <aside className="detail" aria-label="Contact details">
-        <p className="empty">Choose a person to call.</p>
-      </aside>
-    );
+    return <EmptyState>Choose a person to call.</EmptyState>;
   }
-  const { id, displayName, canCall = true } = person;
-  const saved = contacts?.find((contact) => contact.id === id);
-  const loginName = person.loginName ?? saved?.loginName;
-  const recent = (calls ?? []).filter((past) => past.otherUser?.id === id).slice(0, recentCalls);
+  const { displayName, canCall: callable = true } = person;
   return (
-    <aside className="detail" aria-label="Contact details">
+    <div className="detail">
       <div className="header">
-        <button className="icon back" aria-label="Back to contacts" onClick={back}>
-          <Icon name="back" />
-        </button>
+        <span className="back">
+          <IconButton label="Back to contacts" icon={<Icon name="back" />} onClick={onBack} />
+        </span>
         <span className="eyebrow">Contact details</span>
-        <button
-          className={saved ? 'icon star saved' : 'icon star'}
-          disabled={busy || !connected || !contacts}
-          aria-label={`${displayName} in my list`}
-          aria-pressed={!!saved}
+        <IconButton
+          label={`${displayName} in my list`}
           title={saved ? 'Saved' : 'Save'}
-          onClick={() => void run(() => (saved ? client.removeContact(id) : client.addContact(id)))}
-        >
-          <Icon name="star" />
-        </button>
+          tone="favourite"
+          aria-pressed={!!saved}
+          disabled={!canSave}
+          icon={<Icon name="star" />}
+          onClick={onSave}
+        />
       </div>
       <div className="hero">
-        <Avatar id={id} name={displayName} large />
+        <Avatar name={displayName} toneKey={person.id} size="large" />
         {/* With a call, the call names the person. */}
         {!call && <h2>{displayName}</h2>}
         {!call && loginName && <p>@{loginName}</p>}
       </div>
-      <p className="problem" role="alert">
-        {problem}
-      </p>
+      <ErrorMessage>{problem}</ErrorMessage>
       {call ??
-        (canCall && (
+        (callable && (
           <>
             <div className="actions">
               {callTypes.map((type) => (
-                <button
+                <Button
                   key={type}
-                  className={type === 'video' ? 'primary' : 'secondary'}
-                  disabled={busy || !free}
-                  onClick={() => void run(() => client.call(id, type))}
+                  grow
+                  variant={type === 'video' ? 'primary' : 'secondary'}
+                  icon={<Icon name={type} />}
+                  disabled={!canCall}
+                  onClick={() => onCall(type)}
                 >
-                  <Icon name={type} />
                   {`${typeName(type)} call`}
-                </button>
+                </Button>
               ))}
             </div>
-            <p className="note">
-              <Icon name="external" />
-              The meeting opens in its own tab.
-            </p>
+            <Hint icon={<Icon name="external" />}>The meeting opens in its own tab.</Hint>
           </>
         ))}
       <div className="activity">
-        <h3>Recent calls</h3>
-        {recent.length === 0 && <p className="small">No calls yet</p>}
+        <h3>{recent.missedOnly ? 'Recent missed calls' : 'Recent calls'}</h3>
+        {!recent.loading && recent.calls.length === 0 && (
+          <p className="small">{recent.partial ? 'None recently' : 'No calls yet'}</p>
+        )}
         <ul>
-          {recent.map((past) => (
+          {recent.calls.map((past) => (
             <li key={past.id} className="entry">
               <span className={past.missed ? 'eventicon missed' : 'eventicon'}>
                 <Icon
@@ -252,6 +246,6 @@ export function ContactDetail({
           ))}
         </ul>
       </div>
-    </aside>
+    </div>
   );
 }

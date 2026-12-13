@@ -1,20 +1,22 @@
-/* A rail of pages, a list beside its details, light and dark. */
+/* A rail of pages, a list beside its details, light and dark.
+ *
+ * Colours come from the UI library's tokens (`--mn-*`), which follow `data-mn-theme` on html. The
+ * short names stay for the parts of the client that do not use library components yet. */
 :root {
-  color-scheme: dark;
-  --bg: #0e171c;
-  --rail: #111d23;
-  --panel: #152229;
-  --card: #1b2b32;
-  --hover: #24363d;
-  --fg: #eaf3f2;
-  --muted: #a0b4b8;
-  --line: #2c3e45;
-  --accent: #5eead4;
-  --on-accent: #092522;
-  --soft: #193d3b;
-  --red: #ff9e9a;
-  --red-bg: #46292b;
-  --online: #34c7a2;
+  --bg: var(--mn-canvas);
+  --rail: var(--mn-chrome);
+  --panel: var(--mn-surface);
+  --card: var(--mn-raised);
+  --hover: var(--mn-hover);
+  --fg: var(--mn-text);
+  --muted: var(--mn-muted);
+  --line: var(--mn-border);
+  --accent: var(--mn-accent);
+  --on-accent: var(--mn-on-accent);
+  --soft: var(--mn-selected);
+  --red: var(--mn-danger);
+  --red-bg: var(--mn-danger-soft);
+  --online: var(--mn-positive);
   accent-color: var(--accent);
   font:
     14px/1.45 'Manrope Variable',
@@ -22,95 +24,83 @@
     sans-serif;
 }
 
-:root[data-theme='light'] {
-  color-scheme: light;
-  --bg: #f4f7f7;
-  --rail: #eaf1f1;
-  --panel: #fff;
-  --card: #f7fafa;
-  --hover: #e9f2f1;
-  --fg: #173138;
-  --muted: #536d72;
-  --line: #d5e2e2;
-  --accent: #0f766e;
-  --on-accent: #fff;
-  --soft: #d9f0eb;
-  --red: #b3261e;
-  --red-bg: #fbe6e4;
-  --online: #1f9e7e;
-}
-
-/* Before the script has chosen: as the system. */
-@media (prefers-color-scheme: light) {
-  :root:not([data-theme]) {
-    color-scheme: light;
-    --bg: #f4f7f7;
-    --rail: #eaf1f1;
-    --panel: #fff;
-    --card: #f7fafa;
-    --hover: #e9f2f1;
-    --fg: #173138;
-    --muted: #536d72;
-    --line: #d5e2e2;
-    --accent: #0f766e;
-    --on-accent: #fff;
-    --soft: #d9f0eb;
-    --red: #b3261e;
-    --red-bg: #fbe6e4;
-    --online: #1f9e7e;
+/* Rules for plain elements, in a layer of their own: they shape the client's own markup, and never
+ * win over a component of the UI library (whose styles are in no layer). */
+@layer nexus-base {
+  * {
+    box-sizing: border-box;
   }
-}
 
-* {
-  box-sizing: border-box;
-}
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+  }
 
-body {
-  margin: 0;
-  background: var(--bg);
-  color: var(--fg);
-}
+  h1,
+  h2,
+  h3,
+  p {
+    margin: 0;
+  }
 
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
+  button,
+  input,
+  select {
+    font: inherit;
+    color: inherit;
+  }
 
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-}
+  button {
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+  }
 
-button {
-  cursor: pointer;
-  background: transparent;
-  border: 0;
-}
+  button:disabled {
+    cursor: default;
+    opacity: 0.45;
+  }
 
-button:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
 
-ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
+  hr {
+    border: 0;
+    border-top: 1px solid var(--line);
+    margin: 14px 0;
+  }
 
-hr {
-  border: 0;
-  border-top: 1px solid var(--line);
-  margin: 14px 0;
+  label {
+    display: grid;
+    gap: 4px;
+  }
+
+  input:not([type='checkbox']),
+  select {
+    min-height: 40px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--card);
+  }
+
+  option {
+    color: CanvasText;
+    background: Canvas;
+  }
+
+  h3 {
+    font-size: 14px;
+  }
 }
 
 .symbol {
@@ -132,28 +122,6 @@ hr {
 /* The frame */
 
 /* The bars stay; only what is between them scrolls. */
-.shell {
-  height: 100dvh;
-  overflow: hidden;
-  display: grid;
-  grid-template-columns: 68px minmax(0, 1fr);
-  grid-template-rows: 58px minmax(0, 1fr);
-}
-
-.shell.plain {
-  grid-template-columns: 1fr;
-  grid-template-rows: 58px 1fr;
-}
-
-.top {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 0 20px;
-  background: var(--rail);
-  border-bottom: 1px solid var(--line);
-}
 
 .brand {
   display: flex;
@@ -196,59 +164,9 @@ hr {
   flex: none;
 }
 
-.icon:hover:not(:disabled),
-.nav:hover {
+.icon:hover:not(:disabled) {
   background: var(--hover);
   color: var(--fg);
-}
-
-.rail {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 17px 7px;
-  background: var(--rail);
-  border-right: 1px solid var(--line);
-}
-
-.nav {
-  position: relative;
-  width: 53px;
-  min-height: 56px;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 4px;
-  border-radius: 11px;
-  color: var(--muted);
-  font-size: 10px;
-  font-weight: 650;
-}
-
-.nav .symbol {
-  width: 21px;
-  height: 21px;
-}
-
-.nav.last {
-  margin-top: auto;
-}
-
-.nav[aria-current='page'] {
-  background: var(--soft);
-  color: var(--accent);
-}
-
-.nav[aria-current='page']::before {
-  content: '';
-  position: absolute;
-  left: -7px;
-  top: 10px;
-  bottom: 10px;
-  width: 3px;
-  border-radius: 0 4px 4px 0;
-  background: var(--accent);
 }
 
 .count {
@@ -258,22 +176,6 @@ hr {
   color: var(--red);
   font-size: 10px;
   font-weight: 750;
-}
-
-.nav .count {
-  position: absolute;
-  top: 5px;
-  right: 5px;
-}
-
-.avatar.account {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: var(--soft);
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 800;
 }
 
 .stage {
@@ -287,28 +189,14 @@ hr {
 }
 
 /* List and details scroll each by themselves. */
-.stage.contacts {
-  overflow: hidden;
-}
 
-.stage.contacts .listpane,
-.stage.contacts .detail {
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.rail {
-  overflow: hidden;
-}
+/* Also without notices, below their row: the details reach the bottom. */
 
 .notices {
   grid-column: 1 / -1;
   grid-row: 1;
 }
 
-/* Also without notices, below their row: the details reach the bottom. */
-.listpane,
-.detail,
 .page {
   grid-row: 2;
 }
@@ -364,10 +252,6 @@ hr {
   font-size: 26px;
   font-weight: 750;
   letter-spacing: -0.7px;
-}
-
-h3 {
-  font-size: 14px;
 }
 
 .name {
@@ -496,25 +380,6 @@ small {
   flex: 0 0 auto;
 }
 
-label {
-  display: grid;
-  gap: 4px;
-}
-
-input:not([type='checkbox']),
-select {
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  background: var(--card);
-}
-
-option {
-  color: CanvasText;
-  background: Canvas;
-}
-
 .switch {
   appearance: none;
   position: relative;
@@ -570,121 +435,26 @@ option {
   content: attr(data-initials);
 }
 
-.avatar.large {
-  width: 82px;
-  height: 82px;
-  margin: 0 auto 15px;
-  border-radius: 25px;
-  font-size: 27px;
-}
-
-.listpane {
-  min-width: 0;
-  padding: 24px 18px 22px 22px;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 22px 0 18px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: var(--muted);
-}
+/* Also a long list can be searched at once. */
 
 /* Also a long list can be searched at once. */
-.search {
+.searchbar {
   position: sticky;
   top: 0;
   z-index: 1;
+  margin: 22px 0 18px;
+  border-radius: 10px;
   box-shadow: 0 -12px 0 var(--bg);
 }
 
-.search:focus-within {
-  border-color: var(--accent);
-}
-
-.search input:not([type='checkbox']) {
-  width: 100%;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: none;
-  color: var(--fg);
-}
-
-kbd {
-  padding: 2px 4px;
-  border: 1px solid var(--line);
-  border-radius: 5px;
-  font: inherit;
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.section {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 16px 0 9px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.person {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 9px 0 0;
-  border: 1px solid transparent;
-  border-radius: 11px;
-}
-
-.person:hover {
-  background: var(--hover);
-}
-
-.person.selected {
-  border-color: var(--line);
-  background: var(--soft);
-}
-
-.pick {
-  flex: 1;
-  min-width: 0;
-  min-height: 63px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 9px;
-  border-radius: 11px;
-  text-align: left;
+/* Found for an earlier query: shown until the answer comes, but faded. */
+.earlier {
+  opacity: 0.55;
 }
 
 .info {
   flex: 1;
   min-width: 0;
-}
-
-.person .icon {
-  width: 32px;
-  height: 34px;
-}
-
-.person .icon .symbol {
-  width: 17px;
-  height: 17px;
-}
-
-.detail {
-  min-width: 0;
-  padding: 24px 20px;
-  border-left: 1px solid var(--line);
-  background: var(--panel);
 }
 
 .detail .header {
@@ -697,17 +467,16 @@ kbd {
   display: none;
 }
 
-.star.saved {
-  color: #d7ac63;
-}
-
-.star.saved .symbol {
-  fill: currentColor;
-}
-
 .hero {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   padding: 30px 0 22px;
   text-align: center;
+}
+
+.hero > :first-child {
+  margin-bottom: 15px;
 }
 
 .hero h2 {
@@ -974,127 +743,29 @@ label.setting {
 /* Narrower windows */
 
 @media (max-width: 700px) {
-  .shell {
-    grid-template-columns: 58px minmax(0, 1fr);
-  }
-
-  .rail {
-    padding-inline: 3px;
-  }
-
-  .nav {
-    width: 49px;
-  }
-
   .stage {
     grid-template-columns: minmax(0, 1fr) minmax(210px, 0.8fr);
-  }
-
-  .listpane,
-  .detail {
-    padding: 20px 12px;
   }
 }
 
 /* Phones: pages at the bottom, and the details in place of the list. */
+
 @media (max-width: 560px) {
-  .shell {
-    grid-template-columns: 1fr;
-    grid-template-rows: 54px minmax(0, 1fr) 56px;
-  }
-
-  .shell.plain {
-    grid-template-rows: 54px 1fr;
-  }
-
-  .top {
-    padding: 0 12px;
-  }
-
   .logo {
     height: 26px;
   }
 
-  .rail {
-    grid-row: 3;
-    grid-column: 1;
-    flex-direction: row;
-    justify-content: space-around;
-    gap: 2px;
-    padding: 2px 8px;
-    border-right: 0;
-    border-top: 1px solid var(--line);
-  }
-
-  .nav.last {
-    margin-top: 0;
-  }
-
-  .rail .account {
-    display: none;
-  }
-
-  .nav {
-    width: 65px;
-    min-height: 48px;
-  }
-
-  .nav[aria-current='page']::before {
-    left: 15px;
-    right: 15px;
-    top: 0;
-    bottom: auto;
-    width: auto;
-    height: 3px;
-    border-radius: 0 0 5px 5px;
-  }
-
-  .stage,
-  .stage.contacts {
-    grid-row: 2;
-    grid-column: 1;
+  .stage {
     display: block;
     overflow-y: auto;
-  }
-
-  .stage.contacts .listpane,
-  .stage.contacts .detail {
-    overflow: visible;
-  }
-
-  .stage.details {
-    background: var(--panel);
   }
 
   .banner {
     margin: 12px 16px 0;
   }
 
-  .listpane {
-    padding: 20px 16px;
-  }
-
-  .detail {
-    display: none;
-    min-height: 0;
-    padding: 20px 16px;
-    border: 0;
-  }
-
-  .stage.details .detail {
-    display: block;
-  }
-
-  .stage.details .listpane {
-    display: none;
-  }
-
   .detail .back {
     display: inline-grid;
-  }
-
-  kbd {
-    display: none;
   }
 
   .page {
