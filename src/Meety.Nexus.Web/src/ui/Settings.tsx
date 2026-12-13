@@ -7,6 +7,7 @@ import {
   SectionHeading,
   Select,
   Switch,
+  version as uiVersion,
 } from '@meety-labs/ui';
 import {
   ringTones,
@@ -144,6 +145,11 @@ export function SettingsView({
           density="tight"
           title="Meety Nexus"
           trailing={<strong className="version">{version}</strong>}
+        />
+        <ItemRow
+          density="tight"
+          title="Meety Nexus UI"
+          trailing={<strong className="version">{uiVersion}</strong>}
         />
       </div>
     </Page>

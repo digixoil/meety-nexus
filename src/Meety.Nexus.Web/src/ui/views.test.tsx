@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { version as uiVersion } from '@meety-labs/ui';
 import type { Call, HistoryState, OwnDevice, PastCall } from '../app';
 import { CallPanel } from './CallCard';
 import { DevicesView } from './Devices';
@@ -137,6 +138,7 @@ test('settings: theme, ringing and version', () => {
   expect(onRinging).toHaveBeenCalledWith({ sound: false });
   expect(screen.getByText('This browser blocks notifications from Nexus.')).toBeInTheDocument();
   expect(screen.getByText('0.4.1')).toBeInTheDocument();
+  expect(screen.getByText(uiVersion)).toBeInTheDocument();
 });
 
 test('sign in: the offered code is filled in, and sent only on request', () => {
