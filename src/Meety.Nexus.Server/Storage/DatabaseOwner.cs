@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
+using System.Security.Authentication;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Hosting;
 using Microsoft.EntityFrameworkCore;
@@ -310,7 +311,7 @@ public sealed partial class DatabaseOwner(
             catch (NpgsqlException exception)
             {
                 await connection.DisposeAsync().ConfigureAwait(false);
-                if (Stopwatch.GetTimestamp() >= deadline)
+                if (Stopwatch.GetTimestamp() >= deadline || IsRefusedForGood(exception))
                 {
                     DatabaseUnusable(logger, exception);
                     throw new CannotOwnException(ExitCodes.DatabaseUnavailable);
@@ -447,6 +448,24 @@ public sealed partial class DatabaseOwner(
 
     private static bool IsDatabaseProblem(Exception exception) =>
         exception is NpgsqlException || DatabaseFailures.Classify(exception) is not DatabaseFailure.None;
+
+    /// <summary>
+    /// The database server answered, but the encrypted connection failed: its certificate was refused
+    /// (another name, an unknown issuer, expired) or no common protocol exists. Trying again cannot
+    /// help, so the server stops at once instead of waiting for the database.
+    /// </summary>
+    internal static bool IsRefusedForGood(Exception exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is AuthenticationException)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     private static bool IsAway(Exception exception) =>
         DatabaseFailures.Classify(exception) is DatabaseFailure.ConnectionLost or DatabaseFailure.Timeout;

@@ -27,6 +27,8 @@ All notable changes are recorded here. The format follows
 - **Settings** shows the version of Meety Nexus UI.
 - The web client takes Meety Nexus UI 0.1.0 from its GitHub release.
 - The gates check that no module of a web client imports itself through others.
+- If the database's certificate is refused at the start (another name, an unknown issuer,
+  expired), Nexus stops at once with exit code 3, instead of trying again for a minute.
 
 ### Fixed
 

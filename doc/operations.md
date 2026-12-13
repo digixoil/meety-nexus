@@ -254,9 +254,60 @@ Worth a warning: `/health/ready` fails for more than a minute; many
 | 0 | Stopped normally | |
 | 1 | Unexpected error | The log has the details. Please report it |
 | 2 | A setting is missing or wrong | The log names it |
-| 3 | The database could not be reached or used at the start | Does it run? Address, password, certificate? Docker starts Nexus again by itself |
+| 3 | The database could not be reached or used at the start: after a minute of trying, or at once if its certificate is refused | Does it run? Address, password, certificate? See [the connection to the database](#the-connection-to-the-database). Docker starts Nexus again by itself |
 | 4 | Another server uses the same database | Stop one. Nexus can have only one server for each database |
 | 5 | The tables do not fit this version | They are newer: use the newer version, or the backup. Or they are older, and `NEXUS_MIGRATE_AT_START` is `false` |
+
+## The connection to the database
+
+**When it is encrypted.** With the database of the installation (`compose.database.yaml`), Nexus and
+PostgreSQL talk inside the Docker network of the same machine: no TLS and no certificate. With a
+[PostgreSQL of your own](deployment.md#a-postgresql-of-your-own) on another machine, the connection
+crosses a network and uses TLS with `SSL Mode=VerifyFull`.
+
+**What Nexus checks** when it opens a connection with `VerifyFull`:
+
+- the connection is encrypted, so the password and the data cannot be read on the way;
+- the certificate of the database comes from an authority that Nexus trusts: one of the system, or,
+  when the connection has `Root Certificate=/etc/nexus/database-ca.crt`, that one;
+- it names the host of the connection (`Host=` must be one of the names in the certificate, not
+  an IP address or another alias that the certificate does not list);
+- it is valid now.
+
+So a server that only pretends to be the database does not get the password. `SSL Mode=Require`
+encrypts but checks neither authority nor name; do not use it across a network.
+
+**At the start**, Nexus waits for the database:
+
+| The database | Nexus | Exit code |
+|---|---|---|
+| answers | becomes ready | |
+| does not answer (not started yet, network) | tries for a minute; `/health/live` answers, `/health/ready` does not | 3 after a minute |
+| answers, but its certificate is refused | stops at once: waiting cannot help | 3 at once |
+
+Docker (and Kubernetes) start Nexus again after an exit, so a refused certificate shows as a server that
+stops again and again. The log says why:
+
+```text
+Waiting for the database: …                         (it does not answer yet)
+The database cannot be used; stopping               (with the cause below it)
+  … Exception while performing SSL handshake
+  … The remote certificate was rejected …           (name, authority or date)
+```
+
+What to look at when the certificate is refused:
+
+- **The name:** does `Host=` match a name in the certificate? `openssl s_client -starttls postgres
+  -connect db.example.com:5432 -servername db.example.com </dev/null | openssl x509 -noout -subject -ext subjectAltName -dates`
+  shows the names and the dates.
+- **The authority:** is `database-ca.crt` the certificate of the authority that signed the database's
+  certificate, and is it mounted at `/etc/nexus/database-ca.crt`?
+- **The date:** has the certificate expired?
+
+**A new certificate for the database.** From the same authority: nothing to do. From another
+authority: put the new authority's certificate into `database-ca.crt` when the database switches, and
+restart Nexus (`docker compose up -d --force-recreate nexus`). Connections that are open stay; new ones
+with the old file are refused.
 
 ## Change the password of the database
 
