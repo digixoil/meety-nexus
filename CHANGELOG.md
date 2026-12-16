@@ -23,6 +23,10 @@ connected and new meetings are on, and can be switched off.
   and a test mail (`./nexus mail test`).
 - Programs can choose their token when they sign in, so a lost answer costs no code.
 
+### Changed
+
+- New installations from the presets `complete` and `existing-meety` sign out devices that had no contact for 180 days.
+  Existing ones stay as they are; set `NEXUS_REMOVE_DEVICES_AFTER_DAYS` to have it too.
 
 ## [0.4.3] - 2026-12-16
 
