@@ -6,10 +6,26 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-16
+
+Nexus says when Meety is too old for it. Tested with Meety 0.4.3 and
+PostgreSQL 18.
+
+Updating from 0.4.2: update Meety to 0.4.3 first, then set
+`NEXUS_VERSION=0.4.3`. With `compose.meety.yaml`, `git pull` brings Meety 0.4.3
+as well. No setting has to change, and the tables stay the same: going back to
+0.4.2 needs no backup. Meety 0.4.2 works too.
+
 ### Added
 
 - Nexus Admin, `./nexus status` and the log say when Meety is too old for this Nexus, and which
   version it needs. The Admin API has `meety.updateTo` for it.
+
+### Changed
+
+- The web client uses Meety Nexus UI 0.1.1: the search field shows the focus like
+  every other control, and a question is no longer cancelled by a click inside its own box.
+- Release notes on GitHub name the digest of the image.
 
 ## [0.4.2] - 2026-12-13
 
@@ -230,7 +246,8 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.3...HEAD
+[0.4.3]: https://github.com/russlank/meety-nexus/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/russlank/meety-nexus/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/russlank/meety-nexus/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/russlank/meety-nexus/compare/v0.1.0...v0.4.0

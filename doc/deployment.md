@@ -413,7 +413,7 @@ docker compose up -d --wait
 
 | `NEXUS_VERSION` | Follows |
 |---|---|
-| `0.4.2` | Nothing. Recommended |
+| `0.4.3` | Nothing. Recommended |
 | `0.4` | Corrections of 0.4 |
 | `latest` | Every release. Only with backups that you have tried |
 

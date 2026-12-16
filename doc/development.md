@@ -247,7 +247,7 @@ release carries a `.sha256` file. To take another version:
 
 ```sh
 cd src/Meety.Nexus.Web
-v=0.1.0
+v=0.1.1
 url="https://github.com/russlank/meety-nexus-ui/releases/download/v$v/meety-labs-ui-$v.tgz"
 curl -fsSLO "$url" && curl -fsSLO "$url.sha256" && sha256sum -c "meety-labs-ui-$v.tgz.sha256"
 rm -f meety-labs-ui-$v.tgz*
