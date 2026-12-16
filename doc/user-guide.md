@@ -1,7 +1,8 @@
 # User guide
 
-Meety Nexus lets you call people who have an account on the same server. You
-need a browser and a code from the person who runs the server.
+Meety Nexus lets you call people who have an account on the same server, and create
+meetings to which you can invite anybody. You need a browser and a code from the person
+who runs the server.
 
 - [Sign in](#sign-in)
 - [Call somebody](#call-somebody)
@@ -9,7 +10,7 @@ need a browser and a code from the person who runs the server.
 - [Your calls](#your-calls)
 - [A meeting without a call](#a-meeting-without-a-call)
 - [Your devices](#your-devices)
-- [Your account](#your-account)
+- [Your account: picture, e-mail, who sees you](#your-account)
 - [Install Nexus](#install-nexus)
 - [When something does not work](#when-something-does-not-work)
 - [Light or dark](#light-or-dark)
@@ -22,21 +23,27 @@ need a browser and a code from the person who runs the server.
    may leave out the hyphens.
 3. Give this device a name that you will recognize later, and press **Sign in**.
 
-<img src="images/sign-in.png" width="640" alt="Signing in with a code and a name for the device">
-
-If the page also asks for an e-mail address under **No code?**, and your account has
-[one](#your-account), you can get a code there yourself. It arrives within a minute and
-works once, for 10 minutes. The page does not say whether an address belongs to an account.
+<img src="images/sign-in.png" width="640" alt="Signing in with a code and a name for the device, and below it getting a code by e-mail">
 
 There is no password. A code works once. From then on this browser stays
 signed in until you sign out.
+
+**No code?** If the page offers to send one by e-mail, and your account has an
+[address](#your-account):
+
+1. Type the address under **E-mail address**, and press **Send code**.
+2. Open the link in the mail, or type its code under **Code**. It works once, for 10 minutes.
+3. Press **Sign in**.
+
+The page does not say whether an address belongs to an account. So if no mail arrives, the
+address may not be the one of your account.
 
 Do this on every device with which you want to be called. How to add more
 devices yourself: [Your devices](#your-devices).
 
 ## Call somebody
 
-<img src="images/start.png" width="640" alt="Contacts: the saved people, and the details of one of them">
+<img src="images/start.png" width="640" alt="Contacts: the saved people with their pictures, Bob is connected, and the details of Carla">
 
 The pages are on the left, on a phone at the bottom: **Contacts**, **History**,
 **Devices** and **Settings**.
@@ -48,11 +55,17 @@ The pages are on the left, on a phone at the bottom: **Contacts**, **History**,
 Press a name to see the details: your last calls with this person, and the star.
 Press the star to save somebody in your contacts. Only you can see them.
 
-A green dot and **Connected** mean that this person has Nexus open now. You see it only
-for contacts who have saved you too. No dot means only that Nexus does not tell you:
-you can always call.
+### Who is connected
 
-While you wait, the page says what happens:
+A green dot and **Connected** mean that this person has Nexus open now, like Bob in the
+picture. You see it only for contacts who have saved you too.
+
+Without a dot the person may be away, may not have saved you, or does not want to show it.
+Nexus does not say which. You can always call.
+
+### While you wait
+
+The page says what happens:
 
 <img src="images/calling.png" width="640" alt="A call that rings at the other side">
 
@@ -108,6 +121,8 @@ is enough.
 
 ## Your calls
 
+<img src="images/history.png" width="640" alt="The history with an outgoing, a missed and a declined call">
+
 **History** shows the last 30 days. Missed calls that you have not seen are
 marked **New**; their number is on **History** and in the title of the page.
 They count as seen when you open **History**. Press the telephone or the camera
@@ -118,12 +133,20 @@ theirs.
 
 ## A meeting without a call
 
-For several people, or for guests without an account: on **Contacts**, press
-**New meeting**. Then **Open** it, or **Copy link** and send the link to the others.
+For several people, or for guests without an account:
 
-Whoever has the link can enter. Nexus does not keep it: after **Close** you find it only
-where you have sent it. The meeting ends by itself when nobody is in it. You are not "in a
-call" meanwhile, and others can call you.
+1. On **Contacts**, press **New meeting**.
+2. Press **Copy link**, and send the link to the others, for example in a chat or a mail.
+3. Press **Open** to enter the meeting yourself.
+
+<img src="images/new-meeting.png" width="640" alt="A new meeting is ready: open it, or copy its link">
+
+- **Whoever has the link can enter**, also without an account. Send it only to people who may.
+- **Nexus does not keep the link.** After **Close** you find it only where you have sent it.
+- The meeting ends by itself when nobody is in it. It is for now, not for next week.
+- You are not "in a call" meanwhile, and others can call you.
+
+If **New meeting** is not there, the person who runs the server has switched it off.
 
 ## Your devices
 
@@ -144,17 +167,34 @@ runs the server.
 
 ## Your account
 
-Under **Settings**, **Account**:
+<img src="images/settings.png" width="640" alt="Settings: picture, e-mail address, showing when you are connected, theme, ringing and notifications">
 
-- **Picture:** press **Choose**. Nexus cuts the middle out of the picture and makes it
-  small on your device. The place and time in a photo are not sent. **Use Gravatar** takes
-  over the picture that gravatar.com has for your e-mail address: only then Nexus asks there.
-- **E-mail:** for codes from this server. Enter the address, and then the code that arrives
-  there. If you change or remove the address, the old one gets a mail about it. Whoever can
-  read your mails can perhaps sign in as you, so protect the mailbox well.
-- **Show when I am connected:** switch it off if your contacts should not see it.
+Under **Settings**, **Account**. Some of it is there only if the person who runs the server has
+switched it on.
 
-Some of it is there only if the person who runs the server has switched it on.
+### Picture
+
+Press **Choose**, and take a picture from your device. Everybody with an account can see it.
+Nexus cuts the middle out of it and makes it small on your device. The place and time in a
+photo are not sent.
+
+**Use Gravatar** takes over the picture that gravatar.com has for your e-mail address. Nexus
+asks there only when you press it. **Remove** brings your initials back.
+
+### E-mail
+
+With an address, you can get codes to sign in by yourself, if the server allows it. Other users
+cannot see it.
+
+1. Press **Add**, type the address, and press **Send code**.
+2. Type the code from the mail, and press **Confirm**. Only then the address counts.
+
+If you change or remove the address, the old one gets a mail about it. Whoever can read your
+mails can perhaps sign in as you, so protect the mailbox well.
+
+### Show when I am connected
+
+Switch it off if your contacts should not see it. You still see them, and they can still call you.
 
 ## Install Nexus
 

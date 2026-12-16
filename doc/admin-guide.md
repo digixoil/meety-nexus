@@ -83,7 +83,7 @@ that you enter counts as confirmed.
 
 Click on the login name of a user:
 
-<img src="images/admin-user.png" width="640" alt="The page of a user with name, code, devices and account">
+<img src="images/admin-user.png" width="640" alt="The page of a user with name, e-mail address, picture, code, devices and account">
 
 | You want to | Do this | What happens |
 |---|---|---|
@@ -100,7 +100,7 @@ Nexus also wants your password, as for changing the e-mail address, if you have 
 
 ## Overview
 
-<img src="images/admin-overview.png" width="700" alt="The overview: Nexus, database, Meety, users, calls">
+<img src="images/admin-overview.png" width="700" alt="The overview: Nexus, database, Meety, mail, users, calls">
 
 It refreshes itself every few seconds.
 

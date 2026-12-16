@@ -21,21 +21,21 @@ meetings: press a name, it rings on the other side, and after accepting, both
 talk in a Meety meeting.
 
 <p>
-  <img src="doc/images/start.png" height="420" alt="Contacts and the details of one person">
+  <img src="doc/images/start.png" height="420" alt="Contacts with pictures, who is connected, and the details of one person">
   &nbsp;
   <img src="doc/images/incoming-phone.png" height="420" alt="An incoming video call on a phone">
 </p>
 
 - Runs in the browser, with nothing to install for users.
-- No registration and no passwords: people sign in with a code from you.
+- No registration and no passwords: people sign in with a code from you, or by e-mail if you allow it.
 - All devices of a person ring; one accepts.
-- Personal directory, history with missed calls, ringing tones, notifications.
+- Personal directory with pictures, who of your contacts is connected, history with missed calls, ringing tones, notifications.
+- A new meeting with one press, and a link for guests without an account.
 - [Nexus Admin](doc/admin-guide.md) for the people who run it, with audit records.
 - [A documented API](doc/client-api.md) for other clients.
-- Everything stays on your server. Nothing is sent to others.
+- Everything stays on your server. Nothing is sent to others, unless you switch on mail or Gravatar.
 
-**State:** version 0.1 is the first release, meant for small groups. The
-[changelog](CHANGELOG.md) names what is missing.
+**State:** before 1.0, and meant for small groups. The [changelog](CHANGELOG.md) names what is new in each release.
 
 ## How it works
 

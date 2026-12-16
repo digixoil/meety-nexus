@@ -39,6 +39,24 @@ async function signIn(page: Page, code: string, device: string) {
   await expect(page.getByText('Connected', { exact: true })).toBeVisible();
 }
 
+/** A drawn person as a PNG file: nobody real. */
+async function portrait(page: Page, back: string, shirt: string, skin: string, hair: string) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">
+    <path fill="${back}" d="M0 0h64v64H0z"/><path fill="${shirt}" d="M8 64c0-14 10-20 24-20s24 6 24 20z"/>
+    <path fill="${skin}" d="M26 36h12v11a6 6 0 0 1-12 0z"/><circle cx="32" cy="27" r="13" fill="${skin}"/>
+    <path fill="${hair}" d="M18 28c-2-12 5-18 14-18s16 6 14 18c-2-6-6-9-10-9-5 3-12 3-18 9z"/></svg>`;
+  const base64 = await page.evaluate(async (source) => {
+    const image = new Image();
+    image.src = `data:image/svg+xml,${encodeURIComponent(source)}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 256;
+    canvas.getContext('2d')?.drawImage(image, 0, 0);
+    return canvas.toDataURL('image/png').split(',')[1] ?? '';
+  }, svg);
+  return Buffer.from(base64, 'base64');
+}
+
 /** Somebody who uses a program instead of a browser. */
 async function program(code: string) {
   const answer = await fetch(`${url}/api/v1/devices`, {
@@ -59,6 +77,17 @@ async function program(code: string) {
     id: user.id,
     call: async (userId: string, type: string) =>
       (await send('POST', 'calls', { requestId: randomUUID(), userId, type })).call?.id ?? '',
+    save: (userId: string) =>
+      fetch(`${url}/api/v1/directory/${userId}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+      }),
+    picture: (file: Buffer) =>
+      fetch(`${url}/api/v1/account/picture`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'image/png' },
+        body: new Uint8Array(file),
+      }),
     act: (call: string, action: string) => send('POST', `calls/${call}/${action}`),
   };
 }
@@ -90,6 +119,32 @@ test('Pictures', async ({ browser }) => {
     const answer = await fetch('/api/v1/me');
     return ((await answer.json()) as { user: { id: string } }).user.id;
   });
+  // They know each other, and show a picture.
+  await people[0].picture(await portrait(phone, '#f3d9c4', '#b4532a', '#c98d62', '#2b1d16'));
+  await people[0].save(self);
+  await phone.getByLabel('Find people').fill('Alice');
+  await phone.getByRole('button', { name: /^Alice/ }).first().click();
+  await phone.getByRole('button', { name: /^Alice.* in my list/ }).click();
+  await phone.getByRole('navigation').getByRole('button', { name: 'Settings' }).click();
+  await phone.getByLabel('Picture file').setInputFiles({
+    name: 'bob.png',
+    mimeType: 'image/png',
+    buffer: await portrait(phone, '#cfe3f5', '#2f5d8a', '#f1c7a5', '#8a5a2b'),
+  });
+  await expect(phone.getByRole('button', { name: 'Remove picture' })).toBeVisible();
+  await phone.getByRole('navigation').getByRole('button', { name: 'Contacts' }).click();
+  await computer.getByRole('navigation').getByRole('button', { name: 'Settings' }).click();
+  await computer.getByLabel('Picture file').setInputFiles({
+    name: 'alice.png',
+    mimeType: 'image/png',
+    buffer: await portrait(computer, '#d9efe6', '#0f766e', '#e7b48f', '#3a2417'),
+  });
+  await expect(computer.getByRole('button', { name: 'Remove picture' })).toBeVisible();
+  await computer.setViewportSize({ width: 900, height: 1080 }); // All of it, also the notifications.
+  await take(computer, 'settings');
+  await computer.setViewportSize({ width: 900, height: 640 });
+  await computer.getByRole('navigation').getByRole('button', { name: 'Contacts' }).click();
+
   await people[0].call(self, 'video');
   await press(computer, 'Decline');
   await press(computer, 'Close');
@@ -98,8 +153,16 @@ test('Pictures', async ({ browser }) => {
   await people[1].act(call, 'cancel');
   await press(computer, 'Close');
   await computer.getByRole('button', { name: /^Carla/ }).first().click();
+  await expect(computer.getByRole('button', { name: 'Bob Lindqvist', exact: true })).toContainText(
+    'Connected',
+  );
   await computer.waitForTimeout(500);
   await take(computer, 'start');
+
+  await press(computer, 'New meeting');
+  await expect(computer.getByText('The meeting is ready')).toBeVisible();
+  await take(computer, 'new-meeting');
+  await press(computer, 'Close');
 
   // Bob is called, and answers.
   await find.fill('Bob');
@@ -141,6 +204,9 @@ test('Pictures', async ({ browser }) => {
 
   await press(computer, 'Hang up');
   await press(computer, 'Close');
+  await computer.getByRole('navigation').getByRole('button', { name: /^History/ }).click();
+  await expect(computer.getByText('Bob Lindqvist').first()).toBeVisible();
+  await take(computer, 'history');
   await computer.getByRole('navigation').getByRole('button', { name: 'Devices' }).click();
   const devices = computer.getByRole('region', { name: 'My devices' });
   await devices.getByRole('button', { name: 'Add a device' }).click();

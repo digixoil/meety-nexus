@@ -33,6 +33,8 @@ nexus() { ./nexus "$@"; }
 step "a new installation"
 ./setup.sh local
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=meety-nexus-check/' .env
+# The pictures show everything that can be switched on. No mail is sent for them.
+[ "${1:-}" != pictures ] || printf '%s\n' NEXUS_SMTP_HOST=mail.example.com NEXUS_SMTP_FROM=nexus@example.com NEXUS_EMAIL_SIGN_IN=true NEXUS_GRAVATAR=true >>.env
 start
 ./verify.sh || status=1
 
@@ -40,7 +42,7 @@ if [ "${1:-}" = pictures ]; then
   step "pictures"
   codes=()
   for person in "alice:Alice Berg" "bob:Bob Lindqvist" "carla:Carla Rossi" "david:David Kim" "emma:Emma Novak"; do
-    nexus user create "${person%%:*}" --name "${person#*:}" >/dev/null
+    nexus user create "${person%%:*}" --name "${person#*:}" --email "${person%%:*}@example.com" >/dev/null
     [ "${person%%:*}" = emma ] || codes+=("$(nexus code create "${person%%:*}" | sed -nE 's/^Code for .*: (.*)$/\1/p')")
   done
   export NEXUS_E2E_URL=http://127.0.0.1:8090 NEXUS_E2E_PICTURE_CODES="${codes[*]}" NEXUS_E2E_PICTURES=/pictures
