@@ -59,6 +59,22 @@ public sealed class EmailTests(PostgresServer postgres)
         Assert.DoesNotContain("example.test", (await scene.Bob.GetAsync("/api/v1/users?search=alice")).Body.GetRawText(), StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Address_ConfirmedByTwoAtOnce_BelongsToOne()
+    {
+        await using FakeMailServer mail = new();
+        await using Scene scene = await SceneAsync(mail);
+        await RequestAsync(scene.Alice, Alice);
+        string first = await mail.CodeAsync(Alice);
+        await RequestAsync(scene.Bob, Alice);
+        string second = await mail.CodeAsync(Alice, 2);
+
+        Accounts.Answer[] answers = await Task.WhenAll(EnterAsync(scene.Alice, first), EnterAsync(scene.Bob, second));
+
+        Assert.Single(answers, answer => (int)answer.Status < 300);
+        Assert.Single(answers, answer => Short(answer) == (HttpStatusCode.Conflict, Problems.EmailTaken));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("alice")]
