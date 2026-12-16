@@ -200,6 +200,8 @@ export interface MeetyStatus {
   integrationApi: null | boolean;
   /** Of Meety; `null` if unknown. */
   version: null | string;
+  /** If Meety is too old for this Nexus: the first version that is not. Otherwise `null`. */
+  updateTo: null | string;
   /** When Nexus asked. */
   checkedAt: string;
   /** Since the start of Nexus; `null` if there was none. */

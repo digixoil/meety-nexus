@@ -57,7 +57,7 @@ function Parts({ status: { server, database, accounts, calls, meety } }: { statu
         />
         <Part
           title="Meety"
-          good={Boolean(meety?.reachable && meety.integrationApi !== false)}
+          good={Boolean(meety?.reachable && meety.integrationApi !== false && !meety.updateTo)}
           state={
             !meety
               ? notAvailable
@@ -65,7 +65,9 @@ function Parts({ status: { server, database, accounts, calls, meety } }: { statu
                 ? 'Does not answer'
                 : meety.integrationApi === false
                   ? 'Integration API is off'
-                  : 'Answers'
+                  : meety.updateTo
+                    ? `Too old: update to ${meety.updateTo}`
+                    : 'Answers'
           }
           values={
             meety && [

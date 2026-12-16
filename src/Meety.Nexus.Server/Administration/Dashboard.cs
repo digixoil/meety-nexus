@@ -63,9 +63,10 @@ public sealed record OutcomeCount(CallState Outcome, int Count);
 /// <param name="Reachable">It answered Nexus. That says nothing about sound and video.</param>
 /// <param name="IntegrationApi">Whether it accepts requests for meetings; <c>null</c> if unknown.</param>
 /// <param name="Version">Of Meety; <c>null</c> if unknown.</param>
+/// <param name="UpdateTo">If Meety is too old for this Nexus: the first version that is not. Otherwise <c>null</c>.</param>
 /// <param name="CheckedAt">When Nexus asked.</param>
 /// <param name="LastRequest">Since the start of Nexus; <c>null</c> if there was none.</param>
-public sealed record MeetyStatus(bool Reachable, bool? IntegrationApi, string? Version, DateTimeOffset CheckedAt, LastMeetingRequest? LastRequest);
+public sealed record MeetyStatus(bool Reachable, bool? IntegrationApi, string? Version, string? UpdateTo, DateTimeOffset CheckedAt, LastMeetingRequest? LastRequest);
 
 /// <summary>Collects the status. However many administrators are looking, each value is determined only every few
 /// seconds.</summary>
@@ -116,7 +117,8 @@ public sealed partial class Dashboard : IDisposable
             await database.ConfigureAwait(false),
             await accounts.ConfigureAwait(false),
             await current.ConfigureAwait(false) is var (calls, count) && await outcomes.ConfigureAwait(false) is var (day, week) ? new CallStatus(calls, count, day, week) : null,
-            meety is null ? null : new MeetyStatus(meety.Reachable, meety.IntegrationApi, meety.Version, meety.CheckedAt, _meety.LastRequest));
+            meety is null ? null : new MeetyStatus(
+                meety.Reachable, meety.IntegrationApi, meety.Version, MeetyVersion.IsTooOld(meety.Version) ? MeetyVersion.Oldest : null, meety.CheckedAt, _meety.LastRequest));
     }
 
     public void Dispose()

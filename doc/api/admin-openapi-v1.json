@@ -1705,6 +1705,7 @@
           "reachable",
           "integrationApi",
           "version",
+          "updateTo",
           "checkedAt",
           "lastRequest"
         ],
@@ -1727,6 +1728,13 @@
               "string"
             ],
             "description": "Of Meety; `null` if unknown."
+          },
+          "updateTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "If Meety is too old for this Nexus: the first version that is not. Otherwise `null`."
           },
           "checkedAt": {
             "type": "string",

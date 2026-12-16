@@ -6,6 +6,11 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Nexus Admin, `./nexus status` and the log say when Meety is too old for this Nexus, and which
+  version it needs. The Admin API has `meety.updateTo` for it.
+
 ## [0.4.2] - 2026-12-13
 
 The communication client as a package for other programs, a start that can be

@@ -231,7 +231,7 @@ public static class CommandLine
         Status status = await server.SendAsync<Status>(HttpMethod.Get, "status").ConfigureAwait(false);
         string meety = status.Meety is not { } known ? Unknown
             : !known.Reachable ? "does not answer"
-            : $"answers, version {known.Version ?? "unknown"}, integration API {known.IntegrationApi switch { true => "on", false => "off", _ => "unknown" }}";
+            : $"answers, version {known.Version ?? "unknown"}{(known.UpdateTo is { } needed ? $" (TOO OLD, update to {needed})" : string.Empty)}, integration API {known.IntegrationApi switch { true => "on", false => "off", _ => "unknown" }}";
         await output.WriteLineAsync($"""
             Nexus     {status.Server.Version} ({status.Server.Commit ?? "unknown commit"}), since {Text(status.Server.StartedAt)}, {(status.Server.Ready ? "ready" : "NOT READY")}
             Database  {(status.Database is { } database ? $"PostgreSQL {database.Version}, {database.SizeBytes / 1_000_000} MB, {database.Connections} of {database.MaxConnections} connections" : Unknown)}

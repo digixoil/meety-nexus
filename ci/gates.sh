@@ -24,7 +24,9 @@ run_dotnet() {
   step "dotnet restore (locked)"; dotnet restore Meety.Nexus.slnx --locked-mode
   step "dotnet build";            dotnet build Meety.Nexus.slnx -c Release --no-restore "${props[@]}"
   step "dotnet format";           dotnet format Meety.Nexus.slnx --verify-no-changes --no-restore
-  step "dotnet test";             dotnet test --solution Meety.Nexus.slnx -c Release --no-build --timeout 10m --output Detailed
+  # Each integration test has a server and a database: more than 16 at once overload the one PostgreSQL.
+  local threads; threads="$(nproc 2>/dev/null || echo 4)"; [ "$threads" -le 16 ] || threads=16
+  step "dotnet test";             dotnet test --solution Meety.Nexus.slnx -c Release --no-build --timeout 10m --output Detailed --max-threads "$threads"
   # Tests, CI, the development stack and an installation run the same PostgreSQL, LiveKit and Meety.
   step "image pins agree"
   local image pins

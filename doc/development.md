@@ -174,7 +174,9 @@ The account must be a superuser. `NEXUS_IT_MEETY` does the same for Meety. It ne
 may be running. To try a version of Meety before its release, name its image in
 `NEXUS_IT_MEETY_IMAGE`.
 
-All integration tests run in parallel, each with a server and a database of its own. Tests that
+The suite is checked on Linux, also as a container or in WSL. On Windows it can run out of network
+ports. All integration tests run in parallel, each with a server and a database of its own; the gate
+runs at most 16 at a time. Tests that
 need the whole machine say so (`DisableParallelization`). After 10 minutes the gate stops; the test that
 hangs is the one that is missing in the output.
 

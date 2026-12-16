@@ -14,6 +14,7 @@ namespace Meety.Nexus.IntegrationTests;
 public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
 {
     private FakeMeety _meety = null!;
+    private string _meetyVersion = "0.4.2";
 
     private static CancellationToken Cancelled => TestContext.Current.CancellationToken;
 
@@ -49,14 +50,26 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         Assert.Equal("""[{"outcome":"declined","count":1}]""", calls.GetProperty("lastDay").GetRawText());
 
         JsonElement meety = status.GetProperty("meety");
-        Assert.Equal((true, true, "0.3.2", "created"), (
+        Assert.Equal((true, true, "0.4.2", "created"), (
             meety.GetProperty("reachable").GetBoolean(), meety.GetProperty("integrationApi").GetBoolean(), Text(meety, "version"), Text(meety.GetProperty("lastRequest"), "result")));
+        Assert.Equal(JsonValueKind.Null, meety.GetProperty("updateTo").ValueKind);
         Assert.DoesNotContain(call.ToString(), status.GetRawText(), StringComparison.Ordinal);
 
         // Nexus asks Meety without the key, and not once more for every look.
         await page.GetAsync("status");
         Assert.Equal(["GET /integration/openapi/v1.json  []", "GET /system/component-identity  []"], _meety.Requests.Where(request => request.StartsWith("GET", StringComparison.Ordinal)).Order());
         Assert.Contains("integration API on", await DoAsync(scene.Server, "status"), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_OldMeety_SaysWhatItNeeds()
+    {
+        _meetyVersion = "0.3.2";
+        AnswerAsMeety();
+        await using Scene scene = await SceneAsync();
+        JsonElement status = (await (await AdminPage.SignInAsync(scene.Server)).GetAsync("status")).Body;
+        Assert.Equal("0.4.0", Text(status.GetProperty("meety"), "updateTo"));
+        Assert.Contains("version 0.3.2 (TOO OLD, update to 0.4.0)", await DoAsync(scene.Server, "status"), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -308,7 +321,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
 
     private void AnswerAsMeety() => _meety.Answer = context => (context.Request.Method, context.Request.Path.Value) switch
     {
-        ("GET", "/system/component-identity") => context.Response.WriteAsJsonAsync(new { name = "Meety", version = "0.3.2" }, Cancelled),
+        ("GET", "/system/component-identity") => context.Response.WriteAsJsonAsync(new { name = "Meety", version = _meetyVersion }, Cancelled),
         ("GET", "/integration/openapi/v1.json") => context.Response.WriteAsJsonAsync(new { openapi = "3.1.1" }, Cancelled),
         ("GET", _) => FakeMeety.Problem(StatusCodes.Status404NotFound, null)(context),
         _ => _meety.CreateAsync(context),

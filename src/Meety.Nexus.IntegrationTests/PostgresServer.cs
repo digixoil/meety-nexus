@@ -31,7 +31,9 @@ public sealed class PostgresServer : IAsyncLifetime
         }
         else
         {
-            _container = new PostgreSqlBuilder(Image).Build();
+            _container = new PostgreSqlBuilder(Image)
+                .WithCommand("-c", "max_connections=300") // Many servers at once, each with connections of its own.
+                .Build();
             await _container.StartAsync();
             _admin = _container.GetConnectionString();
         }

@@ -149,6 +149,15 @@ describe('the overview', () => {
     expect(screen.queryByText(/^0$/)).toBeNull();
   });
 
+  it('says that Meety is too old, and what it needs', async () => {
+    const meety = status.meety && { ...status.meety, version: '0.3.2', updateTo: '0.4.0' };
+    server.status = { ...status, meety };
+    await openSignedIn();
+    expect(await screen.findByRole('region', { name: 'Meety' })).toHaveTextContent(
+      'Too old: update to 0.4.0',
+    );
+  });
+
   it('keeps the last values while Nexus is away, and goes on by itself', async () => {
     await openSignedIn();
     await screen.findByText('Alice Ahl');

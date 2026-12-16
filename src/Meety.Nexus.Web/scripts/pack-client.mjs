@@ -18,8 +18,13 @@ const build = join(web, 'package-build');
 const out = join(web, 'package-out');
 const check = process.argv.includes('--check');
 
-const run = (command, args) =>
-  execFileSync(command, args, { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] }).toString();
+const options = { cwd: web, stdio: ['ignore', 'pipe', 'inherit'] };
+// Through Node, not npx: that is a .cmd file on Windows, which needs a shell.
+const run = (tool, args) =>
+  execFileSync(process.execPath, [`node_modules/${tool}`, ...args], options).toString();
+/** `npm` has no such file beside the project. The arguments are paths below `web`, without spaces. */
+const npm = (args) =>
+  execFileSync('npm', args, { ...options, shell: process.platform === 'win32' }).toString();
 
 /** The version of Nexus: the package belongs to the release that contains it. */
 function version() {
@@ -67,8 +72,8 @@ function checkBoundaries(dist) {
 }
 
 rmSync(build, { recursive: true, force: true });
-run('npx', ['vite', 'build', '-c', 'vite.package.config.ts', '--logLevel', 'warn']);
-run('npx', ['tsc', '-p', 'tsconfig.package.json']);
+run('vite/bin/vite.js', ['build', '-c', 'vite.package.config.ts', '--logLevel', 'warn']);
+run('typescript/bin/tsc', ['-p', 'tsconfig.package.json']);
 checkBoundaries(join(build, 'dist'));
 
 const own = JSON.parse(readFileSync(join(web, 'package.json'), 'utf8'));
@@ -122,7 +127,13 @@ writeFileSync(
 );
 mkdirSync(out, { recursive: true });
 for (const old of readdirSync(out)) rmSync(join(out, old));
-const name = run('npm', ['pack', '--silent', '--pack-destination', out, staging])
+const name = npm([
+  'pack',
+  '--silent',
+  '--pack-destination',
+  'package-out',
+  './package-build/package',
+])
   .trim()
   .split('\n')
   .at(-1);

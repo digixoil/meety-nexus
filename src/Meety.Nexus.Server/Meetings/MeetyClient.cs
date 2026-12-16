@@ -79,6 +79,7 @@ public sealed partial class MeetyClient : IDisposable
     private readonly AuthenticationHeaderValue _key;
     private readonly TimeProvider _time;
     private readonly ILogger<MeetyClient> _logger;
+    private int _reportedOld;
 
     public MeetyClient(IOptions<MeetyOptions> options, TimeProvider time, ILogger<MeetyClient> logger)
     {
@@ -145,7 +146,13 @@ public sealed partial class MeetyClient : IDisposable
             HttpStatusCode.OK => true,
             _ => null,
         };
-        return new MeetyState(true, on, status is HttpStatusCode.OK ? Text(body, "version") : null, _time.GetUtcNow());
+        string? version = status is HttpStatusCode.OK ? Text(body, "version") : null;
+        if (MeetyVersion.IsTooOld(version) && Interlocked.Exchange(ref _reportedOld, 1) == 0)
+        {
+            TooOld(_logger, version!, MeetyVersion.Oldest);
+        }
+
+        return new MeetyState(true, on, version, _time.GetUtcNow());
     }
 
     /// <summary>Asks whether a meeting is still running. This does not keep it alive.</summary>
@@ -232,7 +239,7 @@ public sealed partial class MeetyClient : IDisposable
             default:
                 CredentialsRefused(_logger, (int)status, status switch
                 {
-                    HttpStatusCode.NotFound => "it is older than 0.4.0, or its integration API is switched off",
+                    HttpStatusCode.NotFound => $"it is older than {MeetyVersion.Oldest}, or its integration API is switched off",
                     _ => WhyRefused(status),
                 });
                 return (new MediaCredentialsAnswer(null), "Refused");
@@ -396,4 +403,7 @@ public sealed partial class MeetyClient : IDisposable
 
     [LoggerMessage(EventId = 4008, Level = LogLevel.Error, Message = "Meety answered with media credentials that are incomplete, or with an address of the media server that is not encrypted. They are not used")]
     private static partial void UnusableCredentials(ILogger logger);
+
+    [LoggerMessage(EventId = 4009, Level = LogLevel.Warning, Message = "Meety {Version} is older than this Nexus needs. Update it to {Needed} or later")]
+    private static partial void TooOld(ILogger logger, string version, string needed);
 }

@@ -102,7 +102,7 @@ It refreshes itself every few seconds.
 |---|---|
 | Nexus | "Not ready": the database is away, or another server uses it. See [Problems](deployment.md#problems) |
 | Database | The answer time grows, or the connections come near the limit |
-| Meety | "Does not answer", or the integration API is off: calls can be accepted, but there is no meeting |
+| Meety | "Does not answer", or the integration API is off: calls can be accepted, but there is no meeting. "Too old": update Meety, see [Which Meety](deployment.md#which-meety) |
 | Calls now | Before you stop the server, and when somebody says that they are stuck "in a call" |
 | Calls that are over | Many "Not reachable": people have no page open. Many "No meeting": look at Meety |
 
