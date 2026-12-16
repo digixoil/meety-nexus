@@ -115,7 +115,6 @@ function Email({ session, user, changed }: Part) {
       <div className="line">
         <Field
           label="E-mail"
-          hint="With sign-in by e-mail, whoever reads this mailbox can sign in as this user."
           type="email"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
@@ -123,6 +122,7 @@ function Email({ session, user, changed }: Part) {
         />
         <button disabled={busy || email.trim() === (user.email ?? '')}>Save</button>
       </div>
+      <small>With sign-in by e-mail, whoever reads this mailbox can sign in as this user.</small>
       <ProblemLine text={problem} />
     </form>
   );

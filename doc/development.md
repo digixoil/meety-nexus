@@ -165,7 +165,7 @@ ci/gates.sh web      # web applications
 |---|---|
 | `Meety.Nexus.UnitTests` | Rules without a database, and which folder may use which |
 | `Meety.Nexus.IntegrationTests` | The real server with a real PostgreSQL, also with broken connections and after a crash of either; a stand-in for Meety, and the released Meety for what Nexus expects of it |
-| `Meety.Nexus.E2E` | A browser signs in; two people call each other, meet, and hear and see each other with simulated devices; one loses the network and gets it back; the [example client](api/example-client.py) talks with a browser and with another program; three tabs ring once, also in Firefox and WebKit; an administrator lets somebody in and out again. Needs the development stack |
+| `Meety.Nexus.E2E` | A browser signs in; two people call each other, meet, and hear and see each other with simulated devices; one loses the network and gets it back; the [example client](api/example-client.py) talks with a browser and with another program; three tabs ring once, also in Firefox and WebKit; two contacts see each other connected, with a picture, and one creates a meeting; an administrator lets somebody in and out again. Needs the development stack |
 
 The integration tests start PostgreSQL, Meety and LiveKit with Docker. To use
 an existing PostgreSQL instead, put its connection string into

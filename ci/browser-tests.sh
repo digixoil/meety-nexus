@@ -18,12 +18,13 @@ browser_tests() {
   NEXUS_E2E_CALL_CODES="$(code_for stack-check-caller) $(code_for stack-check-recipient)"
   NEXUS_E2E_CONNECTION_CODES="$(code_for stack-check-friend) $(code_for stack-check-traveller)"
   NEXUS_E2E_PROGRAM_CODES="$(code_for stack-check-person) $(code_for stack-check-program) $(code_for stack-check-doorbell)"
+  NEXUS_E2E_CONTACT_CODES="$(code_for stack-check-mate) $(code_for stack-check-pal)"
   for browser in chromium firefox webkit; do
     codes+=("$(code_for "stack-check-$browser-caller")" "$(code_for "stack-check-$browser-recipient")")
   done
   NEXUS_E2E_TAB_CODES="${codes[*]}"
-  expect "one-time codes" "14 29 29 44 89" \
-    "${#NEXUS_E2E_CODE} ${#NEXUS_E2E_CALL_CODES} ${#NEXUS_E2E_CONNECTION_CODES} ${#NEXUS_E2E_PROGRAM_CODES} ${#NEXUS_E2E_TAB_CODES}"
+  expect "one-time codes" "14 29 29 44 29 89" \
+    "${#NEXUS_E2E_CODE} ${#NEXUS_E2E_CALL_CODES} ${#NEXUS_E2E_CONNECTION_CODES} ${#NEXUS_E2E_PROGRAM_CODES} ${#NEXUS_E2E_CONTACT_CODES} ${#NEXUS_E2E_TAB_CODES}"
   # There since an earlier check, or new.
   link="$( (nexus admin reset stack-check 2>/dev/null || nexus admin create stack-check) | sed -nE 's/.*(http[^ ]+#setup=[^ ]+).*/\1/p')"
   expect "setup link" "$admin/#setup=" "${link%%=*}="
@@ -34,7 +35,7 @@ browser_tests() {
     -keyout "$work/key" -out "$work/cert" 2>/dev/null
   cat "$work/key" "$work/cert" >"$work/both.pem"
   export NEXUS_E2E_URL="$web" NEXUS_E2E_ADMIN_LINK="$link" NEXUS_E2E_MEETY_PUBLIC_URL="$meety"
-  export NEXUS_E2E_CODE NEXUS_E2E_CALL_CODES NEXUS_E2E_CONNECTION_CODES NEXUS_E2E_PROGRAM_CODES NEXUS_E2E_TAB_CODES
+  export NEXUS_E2E_CODE NEXUS_E2E_CALL_CODES NEXUS_E2E_CONNECTION_CODES NEXUS_E2E_PROGRAM_CODES NEXUS_E2E_CONTACT_CODES NEXUS_E2E_TAB_CODES
   (
     cd "$root/src/Meety.Nexus.E2E" || exit 1
     npm ci --no-audit >/dev/null

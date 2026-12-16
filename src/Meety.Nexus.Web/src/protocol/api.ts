@@ -196,7 +196,12 @@ export class Api {
     await this.#json('POST', '/account/email/confirmation', { content });
   }
 
-  /** The address, or the one that waits for its code. */
+  /** The new address is not wanted any more. The present one stays. */
+  async withdrawEmail(): Promise<void> {
+    await this.#json('DELETE', '/account/email/confirmation', {});
+  }
+
+  /** The address, and one that waits for its code. */
   async removeEmail(): Promise<void> {
     await this.#json('DELETE', '/account/email', {});
   }
@@ -322,9 +327,10 @@ export class Api {
   }
 
   #json(method: string, path: string, request: ApiRequest) {
-    return this.#ask(method, path, request, async (response) =>
-      response.status === 204 ? null : parse(await response.text()),
-    );
+    return this.#ask(method, path, request, async (response) => {
+      const text = await response.text();
+      return text ? parse(text) : null; // Nothing to say: 202 and 204.
+    });
   }
 
   async #ask(

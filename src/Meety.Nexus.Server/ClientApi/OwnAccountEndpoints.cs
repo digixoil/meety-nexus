@@ -54,7 +54,9 @@ public static class OwnAccountEndpoints
             .WithDescription("The address from before gets a mail about it.")
             .Produces(StatusCodes.Status204NoContent).ProducesProblem(StatusCodes.Status400BadRequest)
             .ProducesProblem(StatusCodes.Status409Conflict).ProducesProblem(StatusCodes.Status429TooManyRequests);
-        api.MapDelete("/account/email", RemoveEmailAsync).WithName("RemoveEmail").WithSummary("Remove the own e-mail address, or withdraw a new one")
+        api.MapDelete("/account/email/confirmation", WithdrawEmailAsync).WithName("WithdrawEmail").WithSummary("Withdraw a new e-mail address that waits for its code")
+            .WithDescription("The present address stays.").Produces(StatusCodes.Status204NoContent);
+        api.MapDelete("/account/email", RemoveEmailAsync).WithName("RemoveEmail").WithSummary("Remove the own e-mail address, and a new one that waits for its code")
             .Produces(StatusCodes.Status204NoContent);
 
         api.MapPut("/account/picture", SetPictureAsync).RequireRateLimiting(ClientLimits.Codes).DisableRequestLimit()
@@ -120,6 +122,12 @@ public static class OwnAccountEndpoints
             EmailOutcome.Taken => Problems.Create(StatusCodes.Status409Conflict, Problems.EmailTaken, "Another user has this address."),
             _ => Problems.Create(StatusCodes.Status400BadRequest, Problems.CodeNotValid, "The code is not valid. Ask for a new one."),
         };
+
+    private static async Task<IResult> WithdrawEmailAsync(EmailService emails, HttpContext context)
+    {
+        await emails.WithdrawAsync(context.Device(), context.RequestAborted).ConfigureAwait(false);
+        return TypedResults.NoContent();
+    }
 
     private static async Task<IResult> RemoveEmailAsync(EmailService emails, HttpContext context)
     {

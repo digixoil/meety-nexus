@@ -21,6 +21,14 @@ public sealed class EmailTests(PostgresServer postgres)
         await ConfirmAsync(scene.Alice, mail, Alice, waiting: true);
         Assert.Equal((Alice, null), await EmailAsync(scene.Alice));
 
+        // One that is not wanted after all leaves the first one alone, also if it is withdrawn twice.
+        await RequestAsync(scene.Alice, "a.typo@example.test");
+        string unwanted = await mail.CodeAsync("a.typo@example.test");
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync("/api/v1/account/email/confirmation")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync("/api/v1/account/email/confirmation")).Status);
+        Assert.Equal((Alice, null), await EmailAsync(scene.Alice));
+        Assert.Equal((HttpStatusCode.BadRequest, Problems.CodeNotValid), Short(await EnterAsync(scene.Alice, unwanted)));
+
         // Another one: until it is confirmed, the first one stays.
         Assert.Equal(HttpStatusCode.Accepted, (await RequestAsync(scene.Alice, "a.new@example.test")).Status);
         Assert.Equal((Alice, "a.new@example.test"), await EmailAsync(scene.Alice));

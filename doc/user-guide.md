@@ -7,7 +7,9 @@ need a browser and a code from the person who runs the server.
 - [Call somebody](#call-somebody)
 - [When somebody calls you](#when-somebody-calls-you)
 - [Your calls](#your-calls)
+- [A meeting without a call](#a-meeting-without-a-call)
 - [Your devices](#your-devices)
+- [Your account](#your-account)
 - [Install Nexus](#install-nexus)
 - [When something does not work](#when-something-does-not-work)
 - [Light or dark](#light-or-dark)
@@ -22,7 +24,11 @@ need a browser and a code from the person who runs the server.
 
 <img src="images/sign-in.png" width="640" alt="Signing in with a code and a name for the device">
 
-There is no password. The code works once. From then on this browser stays
+If the page also asks for an e-mail address under **No code?**, and your account has
+[one](#your-account), you can get a code there yourself. It arrives within a minute and
+works once, for 10 minutes. The page does not say whether an address belongs to an account.
+
+There is no password. A code works once. From then on this browser stays
 signed in until you sign out.
 
 Do this on every device with which you want to be called. How to add more
@@ -41,6 +47,10 @@ The pages are on the left, on a phone at the bottom: **Contacts**, **History**,
 
 Press a name to see the details: your last calls with this person, and the star.
 Press the star to save somebody in your contacts. Only you can see them.
+
+A green dot and **Connected** mean that this person has Nexus open now. You see it only
+for contacts who have saved you too. No dot means only that Nexus does not tell you:
+you can always call.
 
 While you wait, the page says what happens:
 
@@ -106,6 +116,15 @@ in a row to call that person again.
 **Clear history** removes your calls on all your devices. The other people keep
 theirs.
 
+## A meeting without a call
+
+For several people, or for guests without an account: on **Contacts**, press
+**New meeting**. Then **Open** it, or **Copy link** and send the link to the others.
+
+Whoever has the link can enter. Nexus does not keep it: after **Close** you find it only
+where you have sent it. The meeting ends by itself when nobody is in it. You are not "in a
+call" meanwhile, and others can call you.
+
 ## Your devices
 
 **Devices** shows where you are signed in.
@@ -123,6 +142,20 @@ a new code from the person who runs the server to come back.
 **Do you see a device that you do not know?** Remove it, and tell the person who
 runs the server.
 
+## Your account
+
+Under **Settings**, **Account**:
+
+- **Picture:** press **Choose**. Nexus cuts the middle out of the picture and makes it
+  small on your device. The place and time in a photo are not sent. **Use Gravatar** takes
+  over the picture that gravatar.com has for your e-mail address: only then Nexus asks there.
+- **E-mail:** for codes from this server. Enter the address, and then the code that arrives
+  there. If you change or remove the address, the old one gets a mail about it. Whoever can
+  read your mails can perhaps sign in as you, so protect the mailbox well.
+- **Show when I am connected:** switch it off if your contacts should not see it.
+
+Some of it is there only if the person who runs the server has switched it on.
+
 ## Install Nexus
 
 Chrome and Edge can install Nexus as an application: press the install symbol
@@ -139,6 +172,8 @@ first. If **Turn on sound** stays, click once in the window.
 |---|---|
 | "This code is not valid" | It was used already, or is too old. Ask for a new one |
 | "Not connected. You cannot be called." | Check the network. Nexus connects again by itself |
+| No mail with a code arrives | Look into the spam folder, wait a minute, and check the address. You may ask only a few times an hour |
+| "Another user has this address" | Ask the person who runs the server |
 | It does not ring | Click on the page once, and look at **Settings**, **Ringing**. Is the computer's sound on? |
 | No notifications | The browser blocks them. Press the symbol beside the address to allow them |
 | The meeting does not open | The browser blocks new tabs. Press **Open meeting**, and allow them for this page |
@@ -154,9 +189,12 @@ This counts only for this browser.
 
 ## What others can see
 
-- Everybody with an account can find your name and call you. They cannot see
-  whether you are connected before they call, or who is in your list.
-- The people who run the server see your name, your devices, how many calls
+- Everybody with an account can find your name and your picture, and call you. They cannot
+  see your e-mail address, or who is in your list.
+- Only contacts whom you have saved, and who have saved you, see whether you are
+  connected. You can switch it off under **Settings**. Whoever calls you always learns
+  whether it rings.
+- The people who run the server see your name, e-mail address and picture, your devices, how many calls
   there were and who is in a call now. They cannot listen: Nexus does not carry sound
   or pictures.
 - What you say and show goes through Meety, not through Nexus. Nexus only asks

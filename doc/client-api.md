@@ -506,6 +506,7 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `PATCH /account` | `showsPresence` → `204` | |
 | `POST /account/email` | `address` → `202`. Sends a code to it | `invalid-email`, `switched-off`, `too-many-requests` |
 | `POST /account/email/confirmation` | `code` from the mail → `204`. The address counts from now on | `code-not-valid`, `email-taken` |
+| `DELETE /account/email/confirmation` | → `204`. Withdraws a new address that waits for its code. The present one stays | |
 | `DELETE /account/email` | → `204`. Removes the address, and one that waits for its code | |
 | `PUT /account/picture` | The file itself, `image/png` or `image/jpeg` → `picture` | `invalid-picture` |
 | `DELETE /account/picture` | → `204` | |

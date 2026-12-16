@@ -18,6 +18,7 @@ export function AccountView({
   onEditEmail,
   onRequestEmail,
   onConfirmEmail,
+  onWithdrawEmail,
   onRemoveEmail,
   emailProblem,
   onShowPresence,
@@ -34,7 +35,8 @@ export function AccountView({
   onEditEmail: (editing: boolean) => void;
   onRequestEmail: (address: string) => void;
   onConfirmEmail: (code: string) => void;
-  /** Also withdraws an address that waits for its code. */
+  /** The present address stays. */
+  onWithdrawEmail: () => void;
   onRemoveEmail: () => void;
   emailProblem: string;
   onShowPresence: (shows: boolean) => void;
@@ -51,7 +53,7 @@ export function AccountView({
         title="Picture"
         meta="Everybody with an account can see it."
         trailing={
-          <>
+          <span className="buttons">
             <input
               ref={file}
               type="file"
@@ -79,7 +81,7 @@ export function AccountView({
                 Remove
               </Button>
             )}
-          </>
+          </span>
         }
         below={pictureProblem && <ErrorMessage>{pictureProblem}</ErrorMessage>}
       />
@@ -131,8 +133,7 @@ export function AccountView({
                       submit="Confirm"
                       canSubmit={canChange}
                       onSubmit={onConfirmEmail}
-                      onCancel={() => onEditEmail(true)}
-                      cancelLabel="Another address"
+                      onCancel={onWithdrawEmail}
                     />
                   </>
                 )}
@@ -171,7 +172,6 @@ function OneField({
   canSubmit,
   onSubmit,
   onCancel,
-  cancelLabel = 'Cancel',
 }: {
   label: string;
   type?: 'email';
@@ -180,7 +180,6 @@ function OneField({
   canSubmit: boolean;
   onSubmit: (value: string) => void;
   onCancel: () => void;
-  cancelLabel?: string;
 }) {
   const [value, setValue] = useState('');
   return (
@@ -204,7 +203,7 @@ function OneField({
       <Button type="submit" variant="primary" disabled={!canSubmit}>
         {submit}
       </Button>
-      <Button onClick={onCancel}>{cancelLabel}</Button>
+      <Button onClick={onCancel}>Cancel</Button>
     </form>
   );
 }
@@ -239,6 +238,7 @@ export function Account({
         void email.run(() => client.requestEmail(address).then(() => setEditingEmail(false)))
       }
       onConfirmEmail={(code) => void email.run(() => client.confirmEmail(code))}
+      onWithdrawEmail={() => void email.run(client.withdrawEmail)}
       onRemoveEmail={() => void email.run(client.removeEmail)}
       emailProblem={email.problem}
       onShowPresence={(shows) => void presence.run(() => client.showPresence(shows))}

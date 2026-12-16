@@ -288,6 +288,8 @@ export class Client {
 
   confirmEmail = (code: string) => this.#api.confirmEmail(code);
 
+  withdrawEmail = () => this.#api.withdrawEmail();
+
   removeEmail = () => this.#api.removeEmail();
 
   /** A small PNG or JPEG. */

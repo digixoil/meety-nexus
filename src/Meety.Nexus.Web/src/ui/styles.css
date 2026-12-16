@@ -430,6 +430,15 @@ small {
   font-variant-numeric: tabular-nums;
 }
 
+/* Several buttons at the end of a row: on a phone below each other, so that the text keeps its place. */
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 60%;
+}
+
 /* Sign in */
 
 .signin,

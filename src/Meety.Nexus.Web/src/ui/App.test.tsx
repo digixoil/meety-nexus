@@ -586,7 +586,7 @@ test('an e-mail address is confirmed with the code, and others can be kept from 
     content: { address: 'alice@example.com' },
   });
   server.account = ownAccount({ emailToConfirm: 'alice@example.com' });
-  await answer(null, 204);
+  await answer(null, 202);
   await news(2, null);
   expect(screen.getByText('A code is on its way to alice@example.com.')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'ABCD-EFGH' } });
@@ -609,7 +609,7 @@ test('a code to sign in by e-mail, where the server offers it', async () => {
   open();
   server.byEmail = true;
   await answer({}, 401);
-  fireEvent.change(screen.getByLabelText('No code? Your e-mail address'), {
+  fireEvent.change(screen.getByLabelText('E-mail address'), {
     target: { value: 'alice@example.com' },
   });
   await press('Send code');
@@ -617,6 +617,6 @@ test('a code to sign in by e-mail, where the server offers it', async () => {
     path: '/sign-in/email',
     content: { address: 'alice@example.com' },
   });
-  await answer(null, 204);
+  await answer(null, 202);
   expect(screen.getByText(/^If alice@example.com belongs to an account/)).toBeInTheDocument();
 });

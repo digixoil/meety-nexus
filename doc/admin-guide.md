@@ -58,7 +58,7 @@ If somebody has lost their password: `./nexus admin reset <name>`.
 ## Let somebody in
 
 1. Open **Users**, and create the user under **New user**. The login name is
-   unique and short; the display name is what others see.
+   unique and short; the display name is what others see. The e-mail address is optional.
 
    <img src="images/admin-users.png" width="640" alt="The list of users, and creating a new one">
 
@@ -75,6 +75,10 @@ The code is shown only once and is valid for 24 hours. If it is lost, press
 **Replace code**; the earlier one stops working. The person can add further
 devices without you.
 
+If the server [sends mail](deployment.md#mail) and allows sign-in by e-mail, a user with an address
+needs no code from you: they get it on the sign-in page. Enter only addresses that belong to the person. An address
+that you enter counts as confirmed.
+
 ## Change, disable and delete users
 
 Click on the login name of a user:
@@ -84,13 +88,15 @@ Click on the login name of a user:
 | You want to | Do this | What happens |
 |---|---|---|
 | Change a name | Edit it and press **Save** | Everybody sees the new display name |
+| Set, change or remove the e-mail address | Edit it under **E-mail** and press **Save** | The address from before gets a mail. Codes that were sent there stop working |
+| Remove a picture that does not belong there | **Remove** under **Picture** | Everybody sees the initials again |
 | Lock out a lost phone | **Sign out** beside the device | At once. An unused code stops working too |
 | Lock out a person for some time | **Disable** | All devices are signed out, a present call ends, nobody finds them any more |
 | Let them in again | **Enable**, then **Create code** | Their directory, history and settings are still there, their devices are not |
 | Remove a person for good | **Delete** | Everything about them is deleted. Others keep their calls with this person, without a name. **It cannot be undone** |
 
 Signing out a device, disabling and deleting are asked for twice. For deleting,
-Nexus also wants your password, if you have not entered it in the last 10 minutes.
+Nexus also wants your password, as for changing the e-mail address, if you have not entered it in the last 10 minutes.
 
 ## Overview
 
@@ -103,6 +109,7 @@ It refreshes itself every few seconds.
 | Nexus | "Not ready": the database is away, or another server uses it. See [Problems](deployment.md#problems) |
 | Database | The answer time grows, or the connections come near the limit |
 | Meety | "Does not answer", or the integration API is off: calls can be accepted, but there is no meeting. "Too old": update Meety, see [Which Meety](deployment.md#which-meety) |
+| Mail | Somebody misses a code. It says why the mail server does not take mails. **Send** a test mail after changing settings |
 | Calls now | Before you stop the server, and when somebody says that they are stuck "in a call" |
 | Calls that are over | Many "Not reachable": people have no page open. Many "No meeting": look at Meety |
 

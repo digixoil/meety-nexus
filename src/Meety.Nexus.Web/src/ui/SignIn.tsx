@@ -80,8 +80,9 @@ export function CodeByEmail({
         onRequest(address);
       }}
     >
+      <p>No code? Get one by e-mail.</p>
       <TextField
-        label="No code? Your e-mail address"
+        label="E-mail address"
         type="email"
         value={address}
         onChange={(event) => setAddress(event.target.value)}

@@ -125,7 +125,25 @@ public sealed partial class EmailService(
         return result.Outcome;
     }
 
-    /// <summary>Repeating it changes nothing.</summary>
+    /// <summary>The user does not want the new address any more. The present one stays.</summary>
+    public Task WithdrawAsync(SignedInDevice device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        Guid me = device.User.Id;
+        return changes.RunAsync([me], async change =>
+        {
+            await change.RequireSignedInAsync(device).ConfigureAwait(false);
+            if (await change.Database.EmailCodes.Where(row => row.UserId == me && row.Purpose == EmailCodePurpose.Confirm)
+                .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false) > 0)
+            {
+                await change.RaiseRevisionsAsync(me).ConfigureAwait(false);
+            }
+
+            return true;
+        }, cancellationToken);
+    }
+
+    /// <summary>Also a new one that waits. Repeating it changes nothing.</summary>
     public async Task RemoveAsync(SignedInDevice device, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
