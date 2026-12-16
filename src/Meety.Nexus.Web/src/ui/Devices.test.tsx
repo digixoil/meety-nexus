@@ -5,7 +5,7 @@ import { FakeServer } from '../test/fakeServer';
 import { fakePlatform } from '../test/platform';
 import { App } from './App';
 
-const alice = { id: 'u', loginName: 'alice', displayName: 'Alice' };
+const alice = { id: 'u', loginName: 'alice', displayName: 'Alice', picture: null };
 const signedIn = { device: { id: 'd1', name: 'Laptop' }, user: alice };
 const url = 'https://nexus.test/#code=ABCD-EFGH-JKMN';
 const device = (id: string, name: string, rest: Partial<OwnDevice> = {}): OwnDevice => ({

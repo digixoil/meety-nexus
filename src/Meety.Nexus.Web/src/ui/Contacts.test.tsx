@@ -11,11 +11,18 @@ const noHistory: HistoryState = {
   unseen: 0,
   fresh: new Set(),
 };
-const ann: Contact = { id: 'a', loginName: 'ann', displayName: 'Ann Berg', canCall: true };
+const ann: Contact = {
+  id: 'a',
+  loginName: 'ann',
+  displayName: 'Ann Berg',
+  picture: null,
+  canCall: true,
+};
 const list = (props: Partial<Parameters<typeof ContactList>[0]> = {}) =>
   render(
     <ContactList
       contacts={[ann]}
+      online={new Set()}
       text=""
       onText={vi.fn()}
       search={{ status: 'off' }}
@@ -56,6 +63,7 @@ test('the details tell what the loaded history can tell', () => {
     render(
       <ContactDetail
         person={ann}
+        online={false}
         saved={false}
         canSave
         onSave={vi.fn()}

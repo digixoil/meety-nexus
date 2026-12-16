@@ -16,11 +16,12 @@ public static class OwnAccountEndpoints
     /// <param name="Meetings">Users can create meetings without a call.</param>
     public sealed record FeaturesAnswer(bool Email, bool Gravatar, bool Presence, bool Meetings);
 
+    /// <param name="User">As others see the own user, with the present name and picture.</param>
     /// <param name="Email">The confirmed e-mail address; <c>null</c> if there is none. Nobody else sees it.</param>
     /// <param name="EmailToConfirm">The address that a code was sent to; <c>null</c> if none is waiting.</param>
     /// <param name="ShowsPresence">Whether people who saved each other may see this user connected.</param>
     /// <param name="Features">What this server offers.</param>
-    public sealed record AccountAnswer(string? Email, string? EmailToConfirm, bool ShowsPresence, FeaturesAnswer Features);
+    public sealed record AccountAnswer(Person User, string? Email, string? EmailToConfirm, bool ShowsPresence, FeaturesAnswer Features);
 
     /// <summary>Only what is named changes.</summary>
     /// <param name="ShowsPresence">Whether people who saved each other may see this user connected.</param>
@@ -83,7 +84,7 @@ public static class OwnAccountEndpoints
         SignedInDevice me = context.Device();
         OwnEmail email = await emails.GetAsync(me, context.RequestAborted).ConfigureAwait(false);
         return new AccountAnswer(
-            email.Email, email.Waiting, await presence.ShowsAsync(me, context.RequestAborted).ConfigureAwait(false),
+            me.User, email.Email, email.Waiting, await presence.ShowsAsync(me, context.RequestAborted).ConfigureAwait(false),
             new FeaturesAnswer(emails.IsOn, emails.IsOn && gravatar.IsOn, presence.IsOn, meetings.Value.OnRequest));
     }
 

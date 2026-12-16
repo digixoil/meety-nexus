@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Avatar,
   Button,
   EmptyState,
   ErrorMessage,
@@ -12,6 +11,7 @@ import {
 } from '@meety-labs/ui';
 import type { CallType, Client, HistoryState, PastCall } from '../app';
 import { Icon } from './icons';
+import { PersonAvatar } from './PersonAvatar';
 import { outcomeText, whenText } from './texts';
 import { useAction } from './useAction';
 
@@ -121,7 +121,7 @@ function PastCallRow({
     <ItemRow
       as="li"
       density="compact"
-      leading={<Avatar name={name} toneKey={otherUser?.id ?? id} size="compact" />}
+      leading={<PersonAvatar person={otherUser ?? { id, displayName: name }} size="compact" />}
       title={
         <>
           {name} {fresh && <strong className="new">New</strong>}

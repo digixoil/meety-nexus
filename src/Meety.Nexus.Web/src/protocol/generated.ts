@@ -1,5 +1,18 @@
 // Written by scripts/api-types.mjs from doc/api/client-openapi-v1.json. Do not change it by hand.
 
+export interface AccountAnswer {
+  /** As others see the own user, with the present name and picture. */
+  user: Person;
+  /** The confirmed e-mail address; `null` if there is none. Nobody else sees it. */
+  email: null | string;
+  /** The address that a code was sent to; `null` if none is waiting. */
+  emailToConfirm: null | string;
+  /** Whether people who saved each other may see this user connected. */
+  showsPresence: boolean;
+  /** What this server offers. */
+  features: FeaturesAnswer;
+}
+
 export interface ActionAnswer {
   /** As in SituationAnswer. */
   revision: number;
@@ -55,6 +68,17 @@ export type CallState =
 
 export type CallType = 'audio' | 'video';
 
+/** Only what is named changes. */
+export interface ChangeAccountRequest {
+  /** Whether people who saved each other may see this user connected. */
+  showsPresence?: null | boolean;
+}
+
+export interface ConfirmEmailRequest {
+  /** From the mail. */
+  code: string;
+}
+
 export interface ContactAnswer {
   /** To call the person. */
   id: string;
@@ -62,6 +86,8 @@ export interface ContactAnswer {
   loginName: string;
   /** For people to read. */
   displayName: string;
+  /** The version of the picture; `null` if there is none. */
+  picture: null | string;
   /** The person has not been disabled. */
   canCall: boolean;
 }
@@ -81,9 +107,30 @@ export interface DirectoryAnswer {
   users: ContactAnswer[];
 }
 
+export interface EmailRequest {
+  /** Where the code is sent. */
+  address: string;
+}
+
 export interface EnrolRequest {
+  /** From the operator, another device of the user, or a mail. */
   code: string;
+  /** For the list of devices. */
   deviceName: string;
+  /** Only for programs: a token that the program has made itself, 32 random bytes as base64url without padding. If the answer is lost, the same request again gives the same device. Without it, the server makes one. */
+  token?: null | string;
+}
+
+/** What this server offers. A client hides the rest. */
+export interface FeaturesAnswer {
+  /** Users can give an e-mail address. */
+  email: boolean;
+  /** The picture can be taken over from gravatar.com. */
+  gravatar: boolean;
+  /** People who saved each other see whether the other one is connected. */
+  presence: boolean;
+  /** Users can create meetings without a call. */
+  meetings: boolean;
 }
 
 export interface HistoryAnswer {
@@ -112,14 +159,23 @@ export interface MediaCredentialsAnswer {
   expiresInSeconds: number;
 }
 
+export interface MeetingAnswer {
+  /** Whoever has it can enter. It is shown only in this answer. */
+  url: string;
+}
+
 /** It has no revision, because it says nothing about the current call. */
 export interface OneCallAnswer {
   call: CallAnswer;
 }
 
 export interface OtherUser {
+  /** To call the person. */
   id: string;
+  /** For people to read. */
   displayName: string;
+  /** The version of the picture; `null` if there is none. */
+  picture: null | string;
 }
 
 export interface OwnCodeAnswer {
@@ -174,9 +230,24 @@ export interface PastCallAnswer {
 
 /** A user as others may see it. */
 export interface Person {
+  /** Never changes. */
   id: string;
+  /** Unique. */
   loginName: string;
+  /** For people to read. */
   displayName: string;
+  /** The version of the picture, to fetch it with; `null` if there is none. */
+  picture: null | string;
+}
+
+export interface PictureAnswer {
+  /** The version of the picture, as in other answers. */
+  picture: string;
+}
+
+export interface PresenceAnswer {
+  /** Their IDs, in no order. */
+  users: string[];
 }
 
 export interface ProblemDetails {
@@ -233,6 +304,16 @@ export interface SignInAnswer {
   user: Person;
   /** Only for programs. A browser gets a cookie that its pages cannot read. */
   token?: null | string;
+}
+
+export interface SignInByEmailRequest {
+  /** Of the user who wants to sign in. */
+  address: string;
+}
+
+export interface SignInWaysAnswer {
+  /** A code to sign in can be sent to the e-mail address of a user. */
+  byEmail: boolean;
 }
 
 export interface SituationAnswer {

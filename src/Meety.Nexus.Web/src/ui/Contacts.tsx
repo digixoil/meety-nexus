@@ -1,6 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import {
-  Avatar,
   Button,
   EmptyState,
   ErrorMessage,
@@ -14,12 +13,13 @@ import {
 import type { CallType, Contact, Person } from '../app';
 import type { Recent } from './contactView';
 import { Icon } from './icons';
+import { PersonAvatar } from './PersonAvatar';
 import { outcomeText, whenText } from './texts';
 import type { SearchView } from './useContactSearch';
 
 /** Somebody in the list. Found people may not be callable. */
 export type Shown = Pick<Person, 'id' | 'displayName'> &
-  Partial<Pick<Person, 'loginName'>> & { canCall?: boolean };
+  Partial<Pick<Person, 'loginName' | 'picture'>> & { canCall?: boolean };
 
 const callTypes = ['audio', 'video'] as const;
 const typeName = (type: CallType) => (type === 'audio' ? 'Audio' : 'Video');
@@ -29,6 +29,7 @@ const peopleText = (count: number) => `${count} ${count === 1 ? 'person' : 'peop
  * it is given; the commands come from outside. */
 export function ContactList({
   contacts,
+  online,
   text,
   onText,
   search,
@@ -37,8 +38,11 @@ export function ContactList({
   onCall,
   canCall,
   problem,
+  newMeeting,
 }: {
   contacts: readonly Contact[] | null;
+  /** The IDs of people who are known to be connected. */
+  online: ReadonlySet<string>;
   text: string;
   onText: (text: string) => void;
   search: SearchView;
@@ -49,6 +53,8 @@ export function ContactList({
   /** New calls are possible now. */
   canCall: boolean;
   problem: string;
+  /** The way to a meeting without a call, if there is one. */
+  newMeeting?: ReactNode;
 }) {
   const field = useRef<HTMLInputElement>(null);
 
@@ -86,6 +92,7 @@ export function ContactList({
       <h2 className="title" id="people">
         Contacts
       </h2>
+      {newMeeting && <div className="newmeeting">{newMeeting}</div>}
       <div className="searchbar">
         <SearchField
           ref={field}
@@ -114,8 +121,10 @@ export function ContactList({
               <PersonRow
                 key={id}
                 title={displayName}
-                subtitle={loginName && `@${loginName}`}
-                avatar={<Avatar name={displayName} toneKey={id} />}
+                subtitle={[loginName && `@${loginName}`, online.has(id) && 'Connected']
+                  .filter(Boolean)
+                  .join(' · ')}
+                avatar={<PersonAvatar person={person} online={online.has(id)} />}
                 selected={id === selected}
                 onSelect={() => onSelect(person)}
                 actions={
@@ -147,6 +156,7 @@ export function ContactList({
  * buttons. */
 export function ContactDetail({
   person,
+  online,
   loginName,
   saved,
   canSave,
@@ -159,6 +169,8 @@ export function ContactDetail({
   onBack,
 }: {
   person: Shown | null;
+  /** Known to be connected. */
+  online: boolean;
   loginName?: string;
   /** In the user's list; `null` while the list is not known. */
   saved: boolean | null;
@@ -196,10 +208,11 @@ export function ContactDetail({
         />
       </div>
       <div className="hero">
-        <Avatar name={displayName} toneKey={person.id} size="large" />
+        <PersonAvatar person={person} online={online} size="large" />
         {/* With a call, the call names the person. */}
         {!call && <h2>{displayName}</h2>}
         {!call && loginName && <p>@{loginName}</p>}
+        {!call && online && <p className="online">Connected</p>}
       </div>
       <ErrorMessage>{problem}</ErrorMessage>
       {call ??

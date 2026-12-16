@@ -24,3 +24,8 @@ export function recentWith(history: HistoryState, personId: string): Recent {
     partial: history.more || history.missedOnly,
   };
 }
+
+export const pictureAddress = (id: string, picture: string | null | undefined) =>
+  picture
+    ? `/api/v1/users/${encodeURIComponent(id)}/picture/${encodeURIComponent(picture)}`
+    : undefined;

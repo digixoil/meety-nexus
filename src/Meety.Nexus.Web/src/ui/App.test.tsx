@@ -1,13 +1,16 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { Client, type CallType } from '../app';
-import { call, FakeServer, page, past } from '../test/fakeServer';
+import { call, FakeServer, ownAccount, page, past } from '../test/fakeServer';
 import { Api } from '../test/api';
 import { fakePlatform, FakeSound } from '../test/platform';
 import { App } from './App';
 
-const bob = { id: 'u', loginName: 'bob', displayName: 'Bob' };
-const signedIn = { device: { id: 'd', name: 'Test' }, user: { ...bob, displayName: 'Alice' } };
+const bob = { id: 'u', loginName: 'bob', displayName: 'Bob', picture: null };
+const signedIn = {
+  device: { id: 'd', name: 'Test' },
+  user: { ...bob, displayName: 'Alice', picture: null },
+};
 const link = 'https://meet.test/conference/secret';
 type Call = ReturnType<typeof call>;
 
@@ -370,7 +373,7 @@ test('choosing how calls ring', async () => {
   expect(tone).toBeDisabled();
   await answer({}, 503);
   expect(tone).toBeEnabled();
-  expect(screen.getByRole('switch')).toBeChecked();
+  expect(screen.getByLabelText('Sound for incoming calls')).toBeChecked();
   expect(
     within(screen.getByRole('region', { name: 'Ringing' })).getByRole('alert'),
   ).toHaveTextContent('Nexus cannot be reached. Try again.');
@@ -413,8 +416,8 @@ test('the page that becomes the meeting does not ask for sound', async () => {
 test('people are marked to find them again, and called from the list', async () => {
   open();
   server.contacts = [
-    { ...bob, id: 'b', displayName: 'Bob', canCall: true },
-    { id: 'c', loginName: 'carol', displayName: 'Carol', canCall: false },
+    { ...bob, id: 'b', displayName: 'Bob', picture: null, canCall: true },
+    { id: 'c', loginName: 'carol', displayName: 'Carol', picture: null, canCall: false },
   ];
   await answer(signedIn);
   await act(() => server.event('sync'));
@@ -474,7 +477,8 @@ test('after signing out, the next account starts afresh', async () => {
   fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'NEXT' } });
   await press('Sign in');
   server.contacts = [];
-  const carol = { id: 'c', loginName: 'carol', displayName: 'Carol' };
+  const carol = { id: 'c', loginName: 'carol', displayName: 'Carol', picture: null };
+  server.account = ownAccount({ user: carol });
   await answer({ device: { id: 'd2', name: 'Test' }, user: carol }, 201);
   await act(() => server.event('sync'));
   await answer({ revision: 1, current: null });
@@ -520,4 +524,99 @@ test('a call keeps its waiting action and its problem when it moves to the corne
     'Nexus cannot be reached. Try again.',
   );
   expect(screen.getByRole('button', { name: 'Decline' })).toBeEnabled();
+});
+
+test('a contact who is connected is shown so, with their picture', async () => {
+  open();
+  server.contacts = [
+    { ...bob, id: 'b', picture: 'v1', canCall: true },
+    { id: 'c', loginName: 'carol', displayName: 'Carol', picture: null, canCall: true },
+  ];
+  server.online = ['b'];
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  const row = (name: string) => screen.getByRole('button', { name });
+  expect(row('Bob')).toHaveTextContent('@bob · Connected');
+  expect(row('Bob').querySelector('img')).toHaveAttribute('src', '/api/v1/users/b/picture/v1');
+  expect(row('Carol')).not.toHaveTextContent('Connected');
+  server.online = [];
+  await act(() => server.event('presence'));
+  expect(row('Bob')).not.toHaveTextContent('Connected');
+});
+
+test('a new meeting: its link is shown until it is closed', async () => {
+  await connect();
+  await press('New meeting');
+  expect(server.requests[0]?.path).toBe('/meetings');
+  await answer({ type: 'urn:meety-nexus:no-free-meeting' }, 503);
+  expect(screen.getByText('No free meeting. Try again later.')).toBeInTheDocument();
+  await press('New meeting');
+  await answer({ url: link }, 201);
+  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', link);
+  await press('Copy link');
+  expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+  await press('Close');
+  expect(screen.queryByRole('link')).toBeNull();
+});
+
+test('what the server does not offer is not shown', async () => {
+  open();
+  server.account = null; // Before 0.5.
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  expect(screen.queryByRole('button', { name: 'New meeting' })).toBeNull();
+  await goTo('Settings');
+  expect(screen.queryByText('Account')).toBeNull();
+  expect(screen.getByText('Theme')).toBeInTheDocument();
+});
+
+test('an e-mail address is confirmed with the code, and others can be kept from seeing', async () => {
+  await connect();
+  await goTo('Settings');
+  server.requests = []; // The version, which this test does not need.
+  await press('Add e-mail');
+  fireEvent.change(screen.getByLabelText('E-mail address'), {
+    target: { value: 'alice@example.com' },
+  });
+  await press('Send code');
+  expect(server.requests[0]).toMatchObject({
+    path: '/account/email',
+    content: { address: 'alice@example.com' },
+  });
+  server.account = ownAccount({ emailToConfirm: 'alice@example.com' });
+  await answer(null, 204);
+  await news(2, null);
+  expect(screen.getByText('A code is on its way to alice@example.com.')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'ABCD-EFGH' } });
+  await press('Confirm');
+  await answer({ type: 'urn:meety-nexus:email-taken' }, 409);
+  expect(screen.getByText('Another user has this address.')).toBeInTheDocument();
+  await press('Confirm');
+  server.account = ownAccount({ email: 'alice@example.com' });
+  await answer(null, 204);
+  await news(3, null);
+  expect(screen.getByRole('button', { name: 'Change e-mail' })).toBeInTheDocument();
+  expect(screen.queryByLabelText('Code')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Use Gravatar' })).toBeInTheDocument();
+
+  fireEvent.click(screen.getByLabelText('Show when I am connected'));
+  expect(server.requests[0]).toMatchObject({ path: '/account', content: { showsPresence: false } });
+});
+
+test('a code to sign in by e-mail, where the server offers it', async () => {
+  open();
+  server.byEmail = true;
+  await answer({}, 401);
+  fireEvent.change(screen.getByLabelText('No code? Your e-mail address'), {
+    target: { value: 'alice@example.com' },
+  });
+  await press('Send code');
+  expect(server.requests[0]).toMatchObject({
+    path: '/sign-in/email',
+    content: { address: 'alice@example.com' },
+  });
+  await answer(null, 204);
+  expect(screen.getByText(/^If alice@example.com belongs to an account/)).toBeInTheDocument();
 });

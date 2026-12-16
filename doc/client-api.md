@@ -502,7 +502,7 @@ are possible in many places and not repeated here; see [Problems](#problems).
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `GET /account` | → `email`, `emailToConfirm`, `showsPresence`, `features` | |
+| `GET /account` | → `user`, `email`, `emailToConfirm`, `showsPresence`, `features` | |
 | `PATCH /account` | `showsPresence` → `204` | |
 | `POST /account/email` | `address` → `202`. Sends a code to it | `invalid-email`, `switched-off`, `too-many-requests` |
 | `POST /account/email/confirmation` | `code` from the mail → `204`. The address counts from now on | `code-not-valid`, `email-taken` |

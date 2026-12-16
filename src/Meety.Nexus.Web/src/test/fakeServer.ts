@@ -1,4 +1,4 @@
-import type { CallData, CallState, Contact, HistoryPage, PastCall } from '../protocol';
+import type { CallData, CallState, Contact, HistoryPage, OwnAccount, PastCall } from '../protocol';
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
 export class FakeServer {
@@ -17,7 +17,10 @@ export class FakeServer {
   history: HistoryPage | Promise<HistoryPage> | null = page(1, []);
   histories: string[] = [];
   contacts: Contact[] = [];
-  /** Answered at once, too. */
+  /** Answered at once, too. `null`: a server before 0.5. */
+  account: OwnAccount | null = ownAccount();
+  online: string[] = [];
+  byEmail = false;
   settings = { version: 0, settings: {} as Record<string, string> };
 
   readonly fetch: typeof fetch = (input, init) => {
@@ -47,6 +50,15 @@ export class FakeServer {
     }
     if (init?.method === 'GET' && path === '/directory') {
       return Promise.resolve(new Response(JSON.stringify({ users: this.contacts })));
+    }
+    if (init?.method === 'GET' && path === '/account') {
+      return Promise.resolve(answered(this.account));
+    }
+    if (init?.method === 'GET' && path === '/presence') {
+      return Promise.resolve(answered(this.account && { users: this.online }));
+    }
+    if (init?.method === 'GET' && path === '/sign-in') {
+      return Promise.resolve(answered(this.account && { byEmail: this.byEmail }));
     }
     if (init?.method === 'GET' && path === '/settings') {
       return Promise.resolve(new Response(JSON.stringify(this.settings)));
@@ -90,6 +102,18 @@ export class FakeServer {
   }
 }
 
+const answered = (body: object | null) =>
+  new Response(JSON.stringify(body ?? {}), { status: body ? 200 : 404 });
+
+export const ownAccount = (rest: Partial<OwnAccount> = {}): OwnAccount => ({
+  user: { id: 'u', loginName: 'alice', displayName: 'Alice', picture: null },
+  email: null,
+  emailToConfirm: null,
+  showsPresence: true,
+  features: { email: true, gravatar: true, presence: true, meetings: true },
+  ...rest,
+});
+
 export const page = (
   revision: number,
   calls: PastCall[],
@@ -104,7 +128,7 @@ export const past = (id: string, isNew = false, rest: Partial<PastCall> = {}): P
   missed: true,
   new: isNew,
   startedAt: '2026-12-10T08:30:00Z',
-  otherUser: { id: 'u', displayName: 'Bob' },
+  otherUser: { id: 'u', displayName: 'Bob', picture: null },
   canCall: true,
   failure: null,
   endReason: null,
@@ -125,7 +149,7 @@ export const call = (
   secondsLeft,
   type: 'audio',
   role: 'recipient',
-  otherUser: { id: 'u', displayName: 'Bob' },
+  otherUser: { id: 'u', displayName: 'Bob', picture: null },
   onThisDevice: false,
   failure: null,
   endReason: null,

@@ -1,4 +1,5 @@
 import { ApiError } from './api';
+import { isCounter, isObject } from './contract';
 import { EventText } from './eventText';
 import { waitAfter } from './waits';
 
@@ -7,6 +8,8 @@ export interface ConnectionEvents {
   sync(): void;
   /** A call of the user has changed. */
   call(revision: number): void;
+  /** Somebody whom the user may see has come or gone. */
+  presence(): void;
   /** The stream is gone. News do not arrive until the next `sync`. */
   lost(): void;
   /** The server does not know this device any more. No further attempts are made. */
@@ -26,6 +29,15 @@ interface Outcome {
   synced: boolean;
   signedOut: boolean;
   retryAfter: number;
+}
+
+/** What is no revision ends the stream: the next one begins with `sync`, and everything is fetched. */
+function revisionIn(data: string) {
+  const news: unknown = JSON.parse(data);
+  if (!isObject(news) || !isCounter(news.revision)) {
+    throw new Error('An event of the stream has no revision.');
+  }
+  return news.revision;
 }
 
 /** Keeps one event stream open, again and again, until it is stopped. */
@@ -141,7 +153,9 @@ export class Connection {
             this.#synced = true;
             this.#events.sync();
           } else if (event.name === 'call') {
-            this.#events.call((JSON.parse(event.data) as { revision: number }).revision);
+            this.#events.call(revisionIn(event.data));
+          } else if (event.name === 'presence') {
+            this.#events.presence();
           } else if (event.name === 'heartbeat') {
             outcome.proven = true;
           }

@@ -16,6 +16,7 @@ export {
   type CallType,
   type Contact,
   type NewCode,
+  type OwnAccount,
   type OwnDevice,
   type PastCall,
   type Person,

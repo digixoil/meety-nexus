@@ -1,7 +1,14 @@
 import type {
+  AccountAnswer,
   ActionAnswer,
   CallAnswer,
   CallState,
+  ContactAnswer,
+  HistoryAnswer,
+  OwnCodeAnswer,
+  OwnDeviceAnswer,
+  PastCallAnswer,
+  Person,
   SettingsAnswer,
   SignInAnswer,
   SituationAnswer,
@@ -31,25 +38,85 @@ export const isObject = (value: unknown): value is Record<string, unknown> =>
 const isId = (value: unknown) =>
   typeof value === 'string' && value.length > 0 && value.length <= 64;
 
-const isCounter = (value: unknown): value is number =>
+export const isCounter = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 const isOneOf = (value: unknown, known: readonly unknown[]) => known.includes(value);
+
+const isTextOrNull = (value: unknown) =>
+  value === null || value === undefined || typeof value === 'string';
+
+/** Servers before 0.5 have no pictures. */
+export function isPerson(value: unknown): value is Person {
+  return (
+    isObject(value) &&
+    isId(value.id) &&
+    typeof value.displayName === 'string' &&
+    typeof value.loginName === 'string' &&
+    isTextOrNull(value.picture)
+  );
+}
+
+export const isContact = (value: unknown): value is ContactAnswer =>
+  isPerson(value) && typeof (value as ContactAnswer).canCall === 'boolean';
+
+export const isOwnDevice = (value: unknown): value is OwnDeviceAnswer =>
+  isObject(value) &&
+  isId(value.id) &&
+  typeof value.name === 'string' &&
+  typeof value.current === 'boolean' &&
+  typeof value.connected === 'boolean' &&
+  typeof value.enrolledAt === 'string' &&
+  typeof value.lastContactAt === 'string';
+
+export const isNewCode = (value: unknown): value is OwnCodeAnswer =>
+  isObject(value) &&
+  typeof value.code === 'string' &&
+  typeof value.url === 'string' &&
+  isCounter(value.secondsLeft);
+
+/** `{ [name]: [...] }`, where every item fits. */
+export const isListOf =
+  <N extends string, T>(name: N, fits: (item: unknown) => item is T) =>
+  (value: unknown): value is Record<N, T[]> => {
+    const items = isObject(value) ? value[name] : null;
+    return Array.isArray(items) && items.every(fits);
+  };
+
+export const isIdText = (value: unknown): value is string => isId(value);
+
+export function isAccount(value: unknown): value is AccountAnswer {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { user, email, emailToConfirm, showsPresence, features } = value;
+  return (
+    isPerson(user) &&
+    isTextOrNull(email) &&
+    isTextOrNull(emailToConfirm) &&
+    typeof showsPresence === 'boolean' &&
+    isObject(features) &&
+    ['email', 'gravatar', 'presence', 'meetings'].every(
+      (name) => typeof features[name] === 'boolean',
+    )
+  );
+}
+
+export const isPictureVersion = (value: unknown): value is { picture: string } =>
+  isObject(value) && typeof value.picture === 'string';
+
+export const isLink = (value: unknown): value is { url: string } =>
+  isObject(value) && typeof value.url === 'string' && /^https?:\/\//.test(value.url);
+
+export const isSignInWays = (value: unknown): value is { byEmail: boolean } =>
+  isObject(value) && typeof value.byEmail === 'boolean';
 
 export function isIdentity(value: unknown): value is SignInAnswer {
   if (!isObject(value)) {
     return false;
   }
   const { user, device } = value;
-  return (
-    isObject(user) &&
-    isId(user.id) &&
-    typeof user.displayName === 'string' &&
-    typeof user.loginName === 'string' &&
-    isObject(device) &&
-    isId(device.id) &&
-    typeof device.name === 'string'
-  );
+  return isPerson(user) && isObject(device) && isId(device.id) && typeof device.name === 'string';
 }
 
 export function isCall(value: unknown): value is CallAnswer {
@@ -73,6 +140,34 @@ export function isCall(value: unknown): value is CallAnswer {
     (value.endReason === null || typeof value.endReason === 'string')
   );
 }
+
+const isPastCall = (value: unknown): value is PastCallAnswer => {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { otherUser } = value;
+  return (
+    isId(value.id) &&
+    isOneOf(value.type, ['audio', 'video']) &&
+    isOneOf(value.role, ['caller', 'recipient']) &&
+    isOneOf(value.state, states) &&
+    typeof value.missed === 'boolean' &&
+    typeof value.new === 'boolean' &&
+    typeof value.startedAt === 'string' &&
+    typeof value.canCall === 'boolean' &&
+    // `null`: the person has been removed.
+    (otherUser === null ||
+      (isObject(otherUser) && isId(otherUser.id) && typeof otherUser.displayName === 'string'))
+  );
+};
+
+export const isHistory = (value: unknown): value is HistoryAnswer =>
+  isObject(value) &&
+  isCounter(value.revision) &&
+  typeof value.more === 'boolean' &&
+  isCounter(value.newMissed) &&
+  Array.isArray(value.calls) &&
+  value.calls.every(isPastCall);
 
 export function isSituation(value: unknown): value is SituationAnswer {
   return (

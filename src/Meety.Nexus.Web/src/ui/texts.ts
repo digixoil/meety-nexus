@@ -6,6 +6,12 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:invalid-name': 'Choose another name for the device.',
   'urn:meety-nexus:too-many-requests': 'Too many attempts. Wait a minute.',
   'urn:meety-nexus:device-not-found': 'This device is no longer in the list.',
+  'urn:meety-nexus:invalid-email': 'This is no e-mail address.',
+  'urn:meety-nexus:email-taken': 'Another user has this address.',
+  'urn:meety-nexus:invalid-picture': 'Choose another picture.',
+  'urn:meety-nexus:picture-not-found': 'Gravatar has no picture for your address.',
+  'urn:meety-nexus:no-free-meeting': 'No free meeting. Try again later.',
+  'urn:meety-nexus:switched-off': 'This server does not offer that.',
   'urn:meety-nexus:user-not-found': 'This person is no longer here.',
 };
 

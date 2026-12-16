@@ -14,6 +14,8 @@ import { useContactSearch } from './useContactSearch';
 export function ContactsPage({
   client,
   contacts,
+  online,
+  newMeeting,
   history,
   connected,
   free,
@@ -26,6 +28,8 @@ export function ContactsPage({
 }: {
   client: Client;
   contacts: readonly Contact[] | null;
+  online: ReadonlySet<string>;
+  newMeeting: ReactNode;
   history: HistoryState;
   connected: boolean;
   /** New calls are possible. */
@@ -40,6 +44,7 @@ export function ContactsPage({
   notices: ReactNode;
 }) {
   useEffect(() => client.watchContacts(), [client]);
+  useEffect(() => client.watchOnline(), [client]);
   const [text, setText] = useState('');
   const search = useContactSearch(text, client.search);
   const calling = useAction();
@@ -54,8 +59,9 @@ export function ContactsPage({
   const canCall = free && !calling.busy;
 
   const saved = person && contacts ? contacts.some((contact) => contact.id === person.id) : null;
-  const loginName =
-    person?.loginName ?? contacts?.find((contact) => contact.id === person?.id)?.loginName;
+  // The directory is newer than what was chosen, and a call names less.
+  const contact = contacts?.find(({ id }) => id === person?.id);
+  const loginName = contact?.loginName ?? person?.loginName;
   const toggleSaved = () => {
     if (!person) {
       return;
@@ -73,6 +79,8 @@ export function ContactsPage({
       list={
         <ContactList
           contacts={contacts}
+          online={online}
+          newMeeting={newMeeting}
           text={text}
           onText={setText}
           search={search}
@@ -86,7 +94,8 @@ export function ContactsPage({
       detailLabel="Contact details"
       detail={
         <ContactDetail
-          person={person}
+          person={person && { ...person, picture: (contact ?? person).picture }}
+          online={!!person && online.has(person.id)}
           loginName={loginName}
           saved={saved}
           canSave={connected && saved !== null && !saving.busy}

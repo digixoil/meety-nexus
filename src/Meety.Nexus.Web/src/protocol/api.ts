@@ -1,12 +1,30 @@
-import { isAction, isCall, isIdentity, isObject, isSettings, isSituation } from './contract';
+import {
+  isAccount,
+  isAction,
+  isCall,
+  isContact,
+  isHistory,
+  isIdentity,
+  isIdText,
+  isLink,
+  isListOf,
+  isNewCode,
+  isObject,
+  isOwnDevice,
+  isPerson,
+  isPictureVersion,
+  isSettings,
+  isSignInWays,
+  isSituation,
+} from './contract';
 import type {
-  DevicesAnswer,
-  DirectoryAnswer,
+  ChangeAccountRequest,
+  ConfirmEmailRequest,
+  EmailRequest,
   EnrolRequest,
-  JoinAnswer,
   RenameDeviceRequest,
   SettingsRequest,
-  UsersAnswer,
+  SignInByEmailRequest,
 } from './generated';
 import type {
   ActionResult,
@@ -16,6 +34,7 @@ import type {
   Contact,
   HistoryPage,
   NewCode,
+  OwnAccount,
   OwnDevice,
   Person,
   SettingsAnswer,
@@ -53,6 +72,21 @@ export interface ApiOptions {
 }
 
 const answerTimeout = 10_000;
+/** Nexus waits for Meety, at most 20 seconds. */
+const meetingTimeout = 25_000;
+
+interface ApiRequest {
+  content?: unknown;
+  /** Sent as it is, instead of `content`. */
+  file?: Blob;
+  signal?: AbortSignal | undefined;
+  timeout?: number;
+}
+
+const devices = isListOf('devices', isOwnDevice);
+const people = isListOf('users', isPerson);
+const contacts = isListOf('users', isContact);
+const ids = isListOf('users', isIdText);
 
 export class Api {
   readonly #baseUrl: string;
@@ -69,6 +103,17 @@ export class Api {
   async signIn(code: string, deviceName: string, signal?: AbortSignal): Promise<SignInAnswer> {
     const content: EnrolRequest = { code, deviceName };
     return valid((await this.#json('POST', '/devices', { content, signal })).body, isIdentity);
+  }
+
+  /** Whether this server can send a code to the e-mail address of a user. */
+  async signInByEmail(signal?: AbortSignal): Promise<boolean> {
+    return valid((await this.#json('GET', '/sign-in', { signal })).body, isSignInWays).byEmail;
+  }
+
+  /** The answer is the same whether somebody has this address or not. */
+  async requestSignInCode(address: string): Promise<void> {
+    const content: SignInByEmailRequest = { address };
+    await this.#json('POST', '/sign-in/email', { content });
   }
 
   /** The version of the server, which also hands out this client. */
@@ -89,7 +134,7 @@ export class Api {
 
   /** The devices of the own user, the newest first. */
   async devices(signal?: AbortSignal): Promise<OwnDevice[]> {
-    return ((await this.#json('GET', '/devices', { signal })).body as DevicesAnswer).devices;
+    return valid((await this.#json('GET', '/devices', { signal })).body, devices).devices;
   }
 
   async renameDevice(id: string, name: string): Promise<void> {
@@ -109,17 +154,17 @@ export class Api {
 
   /** For another device of the own user. An earlier code stops working. */
   async createCode(): Promise<NewCode> {
-    return (await this.#json('POST', '/devices/codes', {})).body as NewCode;
+    return valid((await this.#json('POST', '/devices/codes', {})).body, isNewCode);
   }
 
   async search(text: string, signal?: AbortSignal): Promise<Person[]> {
     const path = `/users?search=${encodeURIComponent(text)}`;
-    return ((await this.#json('GET', path, { signal })).body as UsersAnswer).users;
+    return valid((await this.#json('GET', path, { signal })).body, people).users;
   }
 
   /** The personal directory, by name. */
   async directory(signal?: AbortSignal): Promise<Contact[]> {
-    return ((await this.#json('GET', '/directory', { signal })).body as DirectoryAnswer).users;
+    return valid((await this.#json('GET', '/directory', { signal })).body, contacts).users;
   }
 
   async addToDirectory(userId: string): Promise<void> {
@@ -128,6 +173,61 @@ export class Api {
 
   async removeFromDirectory(userId: string): Promise<void> {
     await this.#json('DELETE', `/directory/${encodeURIComponent(userId)}`, {});
+  }
+
+  /** What the user has decided about the account, and what the server offers. */
+  async account(signal?: AbortSignal): Promise<OwnAccount> {
+    return valid((await this.#json('GET', '/account', { signal })).body, isAccount);
+  }
+
+  async showPresence(showsPresence: boolean): Promise<void> {
+    const content: ChangeAccountRequest = { showsPresence };
+    await this.#json('PATCH', '/account', { content });
+  }
+
+  /** Sends a code there. The present address stays until `confirmEmail`. */
+  async requestEmail(address: string): Promise<void> {
+    const content: EmailRequest = { address };
+    await this.#json('POST', '/account/email', { content });
+  }
+
+  async confirmEmail(code: string): Promise<void> {
+    const content: ConfirmEmailRequest = { code };
+    await this.#json('POST', '/account/email/confirmation', { content });
+  }
+
+  /** The address, or the one that waits for its code. */
+  async removeEmail(): Promise<void> {
+    await this.#json('DELETE', '/account/email', {});
+  }
+
+  /** @param file A small PNG or JPEG: see the Client API. */
+  async setPicture(file: Blob): Promise<string> {
+    return valid((await this.#json('PUT', '/account/picture', { file })).body, isPictureVersion)
+      .picture;
+  }
+
+  async removePicture(): Promise<void> {
+    await this.#json('DELETE', '/account/picture', {});
+  }
+
+  /** What gravatar.com has for the own address. It changes nothing: send it with `setPicture`. */
+  gravatar(): Promise<Blob> {
+    return this.#ask('GET', '/account/gravatar', {}, (response) => response.blob()).then(
+      ({ body }) => body as Blob,
+    );
+  }
+
+  /** The IDs of those who are connected, as far as the user may see it. */
+  async presence(signal?: AbortSignal): Promise<string[]> {
+    return valid((await this.#json('GET', '/presence', { signal })).body, ids).users;
+  }
+
+  /** A meeting without a call. Whoever has the link can enter, so keep it only in memory. It is not
+   * repeated if no answer comes: a meeting that nobody enters ends by itself. */
+  async createMeeting(): Promise<string> {
+    const { body } = await this.#json('POST', '/meetings', { timeout: meetingTimeout });
+    return valid(body, isLink).url;
   }
 
   /** Keys and values that clients keep for the user. Ignore those you do not know. */
@@ -175,7 +275,7 @@ export class Api {
       query.set('before', wanted.before);
     }
     const path = query.size > 0 ? `/calls?${query}` : '/calls';
-    return (await this.#json('GET', path, { signal })).body as HistoryPage;
+    return valid((await this.#json('GET', path, { signal })).body, isHistory);
   }
 
   /** The missed calls are not new any more. Refused if the history is not the seen one. */
@@ -200,7 +300,7 @@ export class Api {
    * the meeting, so keep it only in memory. */
   async join(id: string, signal?: AbortSignal): Promise<string | ActionResult> {
     const answer = await this.#json('POST', `/calls/${encodeURIComponent(id)}/join`, { signal });
-    return answer.refused === null ? (answer.body as JoinAnswer).url : toResult(answer);
+    return answer.refused === null ? valid(answer.body, isLink).url : toResult(answer);
   }
 
   /** The stream stays open until `signal` ends it.
@@ -221,14 +321,21 @@ export class Api {
     return toResult(await this.#json('POST', path, request));
   }
 
-  async #json(
+  #json(method: string, path: string, request: ApiRequest) {
+    return this.#ask(method, path, request, async (response) =>
+      response.status === 204 ? null : parse(await response.text()),
+    );
+  }
+
+  async #ask(
     method: string,
     path: string,
-    request: { content?: unknown; signal?: AbortSignal | undefined },
+    request: ApiRequest,
+    read: (response: Response) => Promise<unknown>,
   ) {
     const limit = new AbortController();
     const stop = () => limit.abort();
-    const timer = setTimeout(stop, answerTimeout);
+    const timer = setTimeout(stop, request.timeout ?? answerTimeout);
     request.signal?.addEventListener('abort', stop);
     if (request.signal?.aborted) {
       stop();
@@ -237,8 +344,7 @@ export class Api {
       const sentAt = performance.now();
       const response = await this.#send(method, path, { ...request, signal: limit.signal });
       if (response.ok) {
-        const body = response.status === 204 ? null : parse(await response.text());
-        return { body, sentAt, refused: null };
+        return { body: await read(response), sentAt, refused: null };
       }
       // A refusal of an action also says what is true now.
       const body = (await response.json().catch(() => ({}))) as {
@@ -257,22 +363,21 @@ export class Api {
     }
   }
 
-  #send(
-    method: string,
-    path: string,
-    request: { content?: unknown; signal?: AbortSignal | undefined },
-  ) {
+  #send(method: string, path: string, request: ApiRequest) {
     const headers: Record<string, string> = {};
     if (this.#token) {
       headers.Authorization = `Bearer ${this.#token}`;
     }
-    if (request.content !== undefined) {
+    if (request.file) {
+      headers['Content-Type'] = request.file.type;
+    } else if (request.content !== undefined) {
       headers['Content-Type'] = 'application/json';
     }
     return this.#fetch(`${this.#baseUrl}/api/v1${path}`, {
       method,
       headers,
-      body: request.content === undefined ? null : JSON.stringify(request.content),
+      body:
+        request.file ?? (request.content === undefined ? null : JSON.stringify(request.content)),
       signal: request.signal ?? null,
       cache: 'no-store',
     });

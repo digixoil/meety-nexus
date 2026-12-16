@@ -14,10 +14,12 @@ import {
 import { isOver, type Call, type Client, type ClientState } from '../app';
 import { CallPanel } from './CallCard';
 import type { Shown } from './Contacts';
+import { pictureAddress } from './contactView';
 import { ContactsPage } from './ContactsPage';
 import { DevicesPage } from './Devices';
 import { HistoryPage } from './History';
 import { Icon, type IconName } from './icons';
+import { NewMeeting } from './NewMeeting';
 import { SettingsPage } from './Settings';
 import { SignIn } from './SignIn';
 import { useTheme, type Theme } from './theme';
@@ -146,7 +148,8 @@ function Workspace({
   chooseTheme: (theme: Theme) => void;
   extraSettings?: ReactNode;
 }) {
-  const { offeredCode, user, connected, call, doubtful, link, history } = state;
+  const { offeredCode, user, own, connected, call, doubtful, link, history } = state;
+  useEffect(() => client.watchOwn(), [client]);
   const { ringing, silenced, soundBlocked } = state;
   const [page, setPage] = useState<Page>('contacts');
   /** Whom the user has chosen, and during which call: a new call takes the details. */
@@ -225,6 +228,7 @@ function Workspace({
                 shape="round"
                 size="small"
                 title={user.displayName}
+                picture={pictureAddress(user.id, user.picture)}
               />
             )
           }
@@ -253,6 +257,10 @@ function Workspace({
         <ContactsPage
           client={client}
           contacts={state.contacts}
+          online={state.online}
+          newMeeting={
+            own?.features.meetings && <NewMeeting client={client} connected={connected} />
+          }
           history={history}
           connected={connected}
           free={free}
@@ -282,6 +290,7 @@ function Workspace({
             <SettingsPage
               client={client}
               user={user}
+              own={own}
               ringing={ringing}
               notifications={state.notifications}
               connected={connected}

@@ -1,10 +1,10 @@
 import { Api } from '../protocol';
-import { call, FakeServer, page, past, settle } from '../test/fakeServer';
+import { call, FakeServer, ownAccount, page, past, settle } from '../test/fakeServer';
 import { FakeBrowser, FakeNotifications, fakePlatform, FakeSound } from '../test/platform';
 import { Client } from './client';
 import { noHistory } from './history';
 
-const alice = { id: 'a', loginName: 'alice', displayName: 'Alice' };
+const alice = { id: 'a', loginName: 'alice', displayName: 'Alice', picture: null };
 const signedIn = { device: { id: 'd', name: 'Test' }, user: alice };
 const link = 'https://meet.test/conference/secret';
 
@@ -89,6 +89,8 @@ test('finds out whether the device is signed in, also if the server is away at f
     checkFailed: false,
     offeredCode: null,
     user: alice,
+    own: null,
+    online: new Set(),
     connected: true,
     call: null,
     doubtful: false,
@@ -179,6 +181,8 @@ test('a device that was removed forgets everything', async () => {
     checkFailed: false,
     offeredCode: null,
     user: null,
+    own: null,
+    online: new Set(),
     connected: false,
     call: null,
     doubtful: false,
@@ -724,4 +728,43 @@ describe('ringing', () => {
     expect(sound.playing).toEqual([]);
     expect(client.getState().ringing?.sound).toBe(false);
   });
+});
+
+test('knows who is connected while somebody looks, and forgets it without a connection', async () => {
+  server.online = ['b'];
+  await connect();
+  expect(client.getState().online.size).toBe(0); // Nobody looks.
+  const leave = client.watchOnline();
+  await settle();
+  expect([...client.getState().online]).toEqual(['b']);
+  server.online = ['b', 'c'];
+  await server.event('presence');
+  expect([...client.getState().online]).toEqual(['b', 'c']);
+  server.refuseStreams = () => new Response(null, { status: 503 });
+  wake();
+  await settle();
+  expect(client.getState()).toMatchObject({ connected: false, online: new Set() });
+  leave();
+});
+
+test('what the user decided on another device arrives here, with the new picture', async () => {
+  await connect();
+  const leave = client.watchOwn();
+  await settle();
+  expect(client.getState().own).toMatchObject({ email: null, showsPresence: true });
+  const user = { ...alice, picture: 'v2' };
+  server.account = ownAccount({ user, email: 'alice@example.com' });
+  await news(2, null);
+  expect(client.getState()).toMatchObject({ user, own: { email: 'alice@example.com' } });
+  leave();
+});
+
+test('a server before 0.5 has nothing to decide, and is not asked again and again', async () => {
+  server.account = null;
+  await connect();
+  client.watchOwn();
+  client.watchOnline();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(client.getState()).toMatchObject({ account: 'signedIn', own: null, online: new Set() });
+  expect(await client.signsInByEmail(new AbortController().signal)).toBe(false);
 });

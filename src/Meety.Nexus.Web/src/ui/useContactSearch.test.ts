@@ -2,7 +2,12 @@ import { act, renderHook } from '@testing-library/react';
 import type { Person } from '../app';
 import { useContactSearch } from './useContactSearch';
 
-const person = (name: string): Person => ({ id: name, loginName: name, displayName: name });
+const person = (name: string): Person => ({
+  id: name,
+  loginName: name,
+  displayName: name,
+  picture: null,
+});
 
 /** A search whose answers the test gives, in any order. */
 function fakeSearch() {

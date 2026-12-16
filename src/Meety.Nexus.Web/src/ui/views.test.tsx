@@ -21,7 +21,7 @@ const past = (id: string, rest: Partial<PastCall> = {}): PastCall => ({
   endReason: null,
   canCall: true,
   startedAt: '2026-12-10T08:30:00Z',
-  otherUser: { id: 'u', displayName: 'Bob' },
+  otherUser: { id: 'u', displayName: 'Bob', picture: null },
   ...rest,
 });
 const history = (calls: PastCall[] | null, rest: Partial<HistoryState> = {}): HistoryState => ({
@@ -178,7 +178,7 @@ test('a call: the meeting comes from outside, actions go out', () => {
     role: 'caller',
     state: 'ready',
     onThisDevice: true,
-    otherUser: { id: 'u', displayName: 'Bob' },
+    otherUser: { id: 'u', displayName: 'Bob', picture: null },
     endsAt: null,
     version: 4,
     failure: null,

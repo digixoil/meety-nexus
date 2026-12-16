@@ -13,10 +13,12 @@ import {
   ringTones,
   type Client,
   type Notifications,
+  type OwnAccount,
   type Person,
   type Ringing,
   type RingTone,
 } from '../app';
+import { Account } from './Account';
 import { themes, type Theme } from './theme';
 import { toneNames } from './texts';
 import { useLatest } from './useAction';
@@ -43,6 +45,7 @@ export function SettingsView({
   problem,
   userName,
   version,
+  account,
   extra,
 }: {
   theme: Theme;
@@ -60,11 +63,15 @@ export function SettingsView({
   userName: string | null;
   /** The version of the Nexus server; empty until it is known. */
   version: string;
+  /** The own account, first. Servers before 0.5 have nothing to decide there. */
+  account?: ReactNode;
   /** Settings of the program that shows the client, before "About". */
   extra?: ReactNode;
 }) {
   return (
     <Page title="Settings">
+      {account}
+
       <SectionHeading>Appearance</SectionHeading>
       <ItemRow
         title="Theme"
@@ -165,6 +172,7 @@ export function SettingsView({
 export function SettingsPage({
   client,
   user,
+  own,
   ringing,
   notifications,
   connected,
@@ -174,6 +182,7 @@ export function SettingsPage({
 }: {
   client: Client;
   user: Person | null;
+  own: OwnAccount | null;
   ringing: Ringing | null;
   notifications: Notifications['permission'];
   connected: boolean;
@@ -206,6 +215,7 @@ export function SettingsPage({
       problem={problem}
       userName={user?.displayName ?? null}
       version={version}
+      account={own && <Account client={client} own={own} connected={connected} />}
       extra={extra}
     />
   );

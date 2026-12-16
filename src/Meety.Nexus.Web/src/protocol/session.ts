@@ -13,6 +13,8 @@ export interface Snapshot {
   /** Grows with every change to the calls of the user, also to the history. `null` if unknown. */
   revision: number | null;
   settingsVersion: number | null;
+  /** Another number: ask again who is connected. `null` if nothing can be known. */
+  presence: number | null;
 }
 
 /** The connection of one signed-in device: it listens, fetches what has changed, and passes on what
@@ -29,7 +31,9 @@ export class Session {
     call: null,
     revision: null,
     settingsVersion: null,
+    presence: null,
   };
+  #news = 0;
   #round: Round | null = null;
   readonly #end = new AbortController();
 
@@ -49,7 +53,7 @@ export class Session {
             this.#signedOut,
             this.#random,
           );
-          this.#update({ connection: 'connected', upToDate: false });
+          this.#update({ connection: 'connected', upToDate: false, presence: ++this.#news });
           this.#round.fetch();
         },
         call: (revision) => {
@@ -58,7 +62,8 @@ export class Session {
             this.#round?.fetch();
           }
         },
-        lost: () => this.#update({ connection: 'connecting', upToDate: false }),
+        presence: () => this.#update({ presence: ++this.#news }),
+        lost: () => this.#update({ connection: 'connecting', upToDate: false, presence: null }),
         signedOut: () => this.#signedOut(),
       },
       random,
@@ -156,16 +161,17 @@ export class Session {
 
   #signedOut = () => {
     this.stop();
-    this.#update({ connection: 'signedOut', upToDate: false });
+    this.#update({ connection: 'signedOut', upToDate: false, presence: null });
   };
 
-  #update(change: Partial<Pick<Snapshot, 'connection' | 'upToDate'>>) {
+  #update(change: Partial<Pick<Snapshot, 'connection' | 'upToDate' | 'presence'>>) {
     const { call, revision, settingsVersion } = this.#screen;
     const last = this.#snapshot;
     const next = { ...last, ...change, call, revision, settingsVersion };
     if (
       next.connection !== last.connection ||
       next.upToDate !== last.upToDate ||
+      next.presence !== last.presence ||
       next.call !== last.call ||
       next.revision !== last.revision
     ) {

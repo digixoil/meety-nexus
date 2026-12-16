@@ -33,6 +33,7 @@ test('fetches after sync and after news, and counts the deadline from the moment
     call: null,
     revision: null,
     settingsVersion: null,
+    presence: null,
   });
   await server.event('sync');
   expect(session.getSnapshot()).toMatchObject({ connection: 'connected', upToDate: false });
@@ -43,6 +44,7 @@ test('fetches after sync and after news, and counts the deadline from the moment
     call: null,
     revision: 1,
     settingsVersion: 0,
+    presence: 1,
   });
 
   const changes = vi.fn();
@@ -242,3 +244,25 @@ test.each(['stream', 'fetch', 'action'])(
     expect(session.getSnapshot().connection).toBe('signedOut');
   },
 );
+
+test('news without a revision are no news: a new stream begins', async () => {
+  await connect();
+  await server.event('call', { revision: 'soon' });
+  expect(server.streams.at(-1)?.aborted).toBe(true);
+  expect(session.getSnapshot().connection).toBe('connecting');
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(server.streams).toHaveLength(2);
+});
+
+test('a list that is none counts as a bad answer', async () => {
+  const api = new Api({ fetch: server.fetch });
+  const bad = expect(api.devices()).rejects.toMatchObject({ status: 502 });
+  await server.answer({ devices: [{ id: 'd' }] });
+  await bad;
+  const people = expect(api.search('bo')).rejects.toMatchObject({ status: 502 });
+  await server.answer({ users: [{ id: 'b', displayName: 'Bob' }] });
+  await people;
+  const meeting = expect(api.createMeeting()).rejects.toMatchObject({ status: 502 });
+  await server.answer({ url: 'javascript:alert(1)' }, 201);
+  await meeting;
+});

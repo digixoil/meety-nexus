@@ -8,6 +8,7 @@ import {
   type CallAction,
   type CallType,
   type Contact,
+  type OwnAccount,
   type OwnDevice,
   type Person,
 } from '../protocol';
@@ -27,6 +28,11 @@ export interface ClientState {
   /** A one-time code from the address of the page. It is used only when the person says so. */
   offeredCode: string | null;
   user: Person | null;
+  /** What the user has decided, and what the server offers. `null` until it is known, and always
+   * with servers before 0.5. */
+  own: OwnAccount | null;
+  /** The IDs of people who are known to be connected. Nothing is known about the others. */
+  online: ReadonlySet<string>;
   /** Without it the person cannot be called. */
   connected: boolean;
   /** The present call, or the last one until it is closed. */
@@ -54,11 +60,14 @@ export interface ClientState {
 const startAttempts = 3;
 const longestWaitForCall = 10_000;
 const alreadySignedIn = 'urn:meety-nexus:already-signed-in';
+const noOne: ReadonlySet<string> = new Set();
 const nobody: ClientState = {
   account: 'checking',
   checkFailed: false,
   offeredCode: null,
   user: null,
+  own: null,
+  online: noOne,
   connected: false,
   call: null,
   doubtful: false,
@@ -92,6 +101,8 @@ export class Client {
   #historyRevision: number | null = null;
   readonly #contacts: Watched<Contact[]>;
   readonly #devices: Watched<OwnDevice[]>;
+  readonly #own: Watched<OwnAccount>;
+  readonly #online: Watched<string[]>;
   readonly #settings: Settings;
   readonly #noticed = new Noticed();
   readonly #ringer: Ringer;
@@ -113,6 +124,17 @@ export class Client {
       (signal) => api.devices(signal),
       random,
       (devices) => this.#update({ devices }, this.#life.signal),
+    );
+    this.#own = new Watched(
+      (signal) => api.account(signal),
+      random,
+      // It also has the name and the picture of now.
+      (own) => this.#update(own ? { own, user: own.user } : { own }, this.#life.signal),
+    );
+    this.#online = new Watched(
+      (signal) => api.presence(signal),
+      random,
+      (ids) => this.#update({ online: ids ? new Set(ids) : noOne }, this.#life.signal),
     );
     this.#ringer = new Ringer(platform, this.#noticed);
     this.#notifier = new Notifier(platform, this.#noticed);
@@ -250,9 +272,38 @@ export class Client {
     this.#update({ offeredCode: null }, this.#life.signal);
   };
 
-  /** Keeps the personal directory up to date until the returned function is called. */
   version = (signal?: AbortSignal) => this.#api.version(signal);
 
+  /** Whether this server sends codes to sign in by e-mail. */
+  signsInByEmail = (signal: AbortSignal) => this.#api.signInByEmail(signal).catch(() => false); // Servers before 0.5 do not know the question.
+
+  requestSignInCode = (address: string) => this.#api.requestSignInCode(address);
+
+  /** Keeps `own` up to date until the returned function is called. */
+  watchOwn = () => this.#own.watch();
+
+  showPresence = (shows: boolean) => this.#api.showPresence(shows);
+
+  requestEmail = (address: string) => this.#api.requestEmail(address);
+
+  confirmEmail = (code: string) => this.#api.confirmEmail(code);
+
+  removeEmail = () => this.#api.removeEmail();
+
+  /** A small PNG or JPEG. */
+  setPicture = (file: Blob) => this.#api.setPicture(file);
+
+  removePicture = () => this.#api.removePicture();
+
+  gravatar = () => this.#api.gravatar();
+
+  /** The link to a new meeting. Keep it only in memory. */
+  createMeeting = () => this.#api.createMeeting();
+
+  /** Keeps `online` up to date until the returned function is called. */
+  watchOnline = () => this.#online.watch();
+
+  /** Keeps the personal directory up to date until the returned function is called. */
   watchContacts = () => this.#contacts.watch();
 
   /** The list of calls is on the screen until the returned function is called. Only then the missed
@@ -423,7 +474,8 @@ export class Client {
     if (session !== this.#session || signal.aborted) {
       return;
     }
-    const { connection, upToDate, call, revision, settingsVersion } = session.getSnapshot();
+    const { connection, upToDate, call, revision, settingsVersion, presence } =
+      session.getSnapshot();
     if (connection === 'signedOut') {
       this.#signedOut(signal);
       return;
@@ -439,6 +491,11 @@ export class Client {
     this.#settings.follow(connection === 'connected' ? settingsVersion : null);
     this.#contacts.follow(connection === 'connected' ? revision : null);
     this.#devices.follow(connection === 'connected' ? revision : null);
+    this.#own.follow(connection === 'connected' ? revision : null);
+    if (presence === null && this.#state.online.size > 0) {
+      this.#update({ online: noOne }, signal); // Without a connection nobody knows.
+    }
+    this.#online.follow(presence);
     this.#doubt();
     this.#followHistory(connection === 'connected' && (!call || isOver(call)) ? revision : null);
     if (joinable !== this.#joining) {
@@ -501,6 +558,8 @@ export class Client {
     this.#history.forget();
     this.#contacts.forget();
     this.#devices.forget();
+    this.#own.forget();
+    this.#online.forget();
     this.#settings.forget();
     this.#ringer.stop();
     this.#notifier.stop();

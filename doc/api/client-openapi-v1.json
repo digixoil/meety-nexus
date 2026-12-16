@@ -2589,6 +2589,7 @@
     "schemas": {
       "AccountAnswer": {
         "required": [
+          "user",
           "email",
           "emailToConfirm",
           "showsPresence",
@@ -2596,6 +2597,10 @@
         ],
         "type": "object",
         "properties": {
+          "user": {
+            "description": "As others see the own user, with the present name and picture.",
+            "$ref": "#/components/schemas/Person"
+          },
           "email": {
             "type": [
               "null",

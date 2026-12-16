@@ -29,7 +29,7 @@ public sealed partial class GravatarClient : IDisposable
     {
         IsOn = options.Value.Gravatar;
         _logger = logger;
-        _http = new HttpClient(handler) { BaseAddress = Host, Timeout = TimeSpan.FromSeconds(10), MaxResponseContentBufferSize = MaxBytes };
+        _http = new HttpClient(handler) { BaseAddress = Host, Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = MaxBytes };
     }
 
     public bool IsOn { get; }

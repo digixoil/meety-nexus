@@ -1,6 +1,7 @@
 import type { CallAnswer, CallState } from './generated';
 
 export type {
+  AccountAnswer as OwnAccount,
   CallFailure,
   CallRole,
   CallState,
