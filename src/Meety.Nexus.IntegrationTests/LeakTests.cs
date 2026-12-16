@@ -17,6 +17,7 @@ public sealed class LeakTests(PostgresServer postgres)
     private const string NewPassword = "another long password";
     private const string WrongPassword = "a wrong long password";
     private const string WrongCode = "ZZZZ-ZZZZ-ZZZZ";
+    private const string Address = "wonderland@private-address.test";
     private const string Administrator = "olga-operator";
 
     [Fact]
@@ -36,11 +37,13 @@ public sealed class LeakTests(PostgresServer postgres)
             ["a wrong code"] = WrongCode,
         };
         await using FakeMeety meety = await FakeMeety.StartAsync();
+        await using FakeMailServer mail = new();
         string connection = await postgres.CreateDatabaseAsync();
         string tables;
         await using (Scene scene = await Scene.CreateAsync(connection, builder =>
         {
             meety.Configure(builder);
+            mail.Configure(builder);
             builder.Logging.AddProvider(new LogCollector(logs));
             builder.Services.AddSingleton(new WatchTimes { Between = TimeSpan.FromMilliseconds(100) });
             builder.Services.AddOpenTelemetry().WithTracing(tracing => tracing.AddInMemoryExporter(spans));
@@ -71,6 +74,18 @@ public sealed class LeakTests(PostgresServer postgres)
             secrets["an own code"] = (await scene.Alice.PostAsync("/api/v1/devices/codes")).Body.GetProperty("code").GetString()!;
             Assert.Equal(HttpStatusCode.BadRequest, (await server.EnrolAsync(WrongCode)).Status);
             Assert.Equal(HttpStatusCode.Forbidden, (await server.EnrolAsync(secrets["an unused code"], origin: "https://elsewhere.test")).Status);
+
+            // An address, a code to sign in, a token that the program chose, and a meeting without a call.
+            await scene.Alice.PostAsync("/api/v1/account/email", new { address = Address });
+            secrets["the code for an address"] = await mail.CodeAsync(Address);
+            Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PostAsync("/api/v1/account/email/confirmation", new { code = secrets["the code for an address"] })).Status);
+            await server.SendAsync(HttpMethod.Post, "/api/v1/sign-in/email", new { address = Address });
+            secrets["the code to sign in"] = await mail.CodeAsync(Address, 2);
+            string chosen = secrets["the token of the program's choice"] = Server.Accounts.Secrets.NewToken();
+            Assert.Equal(HttpStatusCode.Created, (await server.EnrolAsync(secrets["the code to sign in"], chosen: chosen)).Status);
+            await server.SendAsync(HttpMethod.Post, "/api/v1/sign-in/email", new { address = Address });
+            secrets["an unused code to sign in"] = await mail.CodeAsync(Address, 3);
+            Assert.Equal(HttpStatusCode.Created, (await scene.Alice.PostAsync("/api/v1/meetings")).Status);
 
             // Searching, and a login name that is taken.
             Assert.Equal(HttpStatusCode.OK, (await scene.Alice.GetAsync("/api/v1/users?search=Carol%20Da")).Status);
@@ -127,7 +142,7 @@ public sealed class LeakTests(PostgresServer postgres)
         }
 
         // Administrators and the database know names. Logs and traces do not.
-        foreach (string name in (string[])["Carol", "carol", "Alice", "alice", "Bob Berg", "Kitchen tablet", Administrator])
+        foreach (string name in (string[])["Carol", "carol", "Alice", "alice", "Bob Berg", "Kitchen tablet", Administrator, Address.Split('@')[1]])
         {
             Absent($"The name {name}", name, output, "a log");
             Absent($"The name {name}", name, traces, "a trace");

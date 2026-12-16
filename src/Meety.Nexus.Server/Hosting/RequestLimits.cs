@@ -38,11 +38,13 @@ internal static class RequestLimits
         return plain.AddressFamily == AddressFamily.InterNetworkV6 ? Convert.ToHexString(plain.GetAddressBytes(), 0, 8) : plain.ToString();
     }
 
-    public static RateLimitPartition<T> PerMinute<T>(T who, int limit) where T : notnull =>
+    public static RateLimitPartition<T> PerMinute<T>(T who, int limit) where T : notnull => Per(Window, who, limit);
+
+    public static RateLimitPartition<T> Per<T>(TimeSpan window, T who, int limit) where T : notnull =>
         RateLimitPartition.GetSlidingWindowLimiter(who, _ => new SlidingWindowRateLimiterOptions
         {
             PermitLimit = limit,
-            Window = Window,
+            Window = window,
             SegmentsPerWindow = Segments,
             QueueLimit = 0,
         });

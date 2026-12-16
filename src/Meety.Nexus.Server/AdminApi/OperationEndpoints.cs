@@ -1,5 +1,7 @@
+using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Mail;
 using Meety.Nexus.Server.Storage;
 
 namespace Meety.Nexus.Server.AdminApi;
@@ -14,11 +16,20 @@ public static class OperationEndpoints
     /// <param name="EndedCalls">Whose links could not be read any more.</param>
     public sealed record KeysAnswer(int EndedCalls);
 
+    /// <param name="Address">Who gets it.</param>
+    public sealed record TestMailRequest(string? Address);
+
+    /// <param name="Failure">Why the mail server has not taken it; <c>null</c> if it has.</param>
+    public sealed record TestMailAnswer(MailFailure? Failure);
+
     internal static void MapOperationEndpoints(this RouteGroupBuilder api)
     {
         api.MapGet("/status", async (Dashboard dashboard) => TypedResults.Ok(await dashboard.LookAsync().ConfigureAwait(false)))
             .WithName("Status").WithSummary("How the installation is doing")
             .WithDescription("A part that is `null` could not be determined. Contains the names of people in present calls.");
+        api.MapPost("/mail/test", TestMailAsync).WithName("TestMail").WithSummary("Send a test mail now")
+            .WithDescription("The answer says whether the mail server has taken it. Whether it arrives shows the mailbox.")
+            .Produces<TestMailAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status403Forbidden);
         api.MapGet("/audit", AuditAsync).WithName("Audit").WithSummary("What was done, 50 records at a time")
             .WithDescription("`from` and `to` are times, `action` is one of those in the records, `user` is the ID of a user.").Produces<AuditAnswer>().ProducesProblem(StatusCodes.Status400BadRequest);
         api.MapPost("/recovery/revoke-all", async (Recovery recovery, HttpContext context) =>
@@ -37,6 +48,19 @@ public static class OperationEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden);
         api.MapPost("/keys", async (Recovery recovery, HttpContext context) =>
             TypedResults.Ok(new KeysAnswer(await recovery.RenewKeysAsync(context.Actor()).ConfigureAwait(false)))).At(Entrance.Local);
+    }
+
+    private static async Task<IResult> TestMailAsync(
+        TestMailRequest request, Mailer mailer, EmailMessages messages, TimeProvider time, CancellationToken cancellationToken)
+    {
+        if (!mailer.IsOn)
+        {
+            return Problems.Create(StatusCodes.Status403Forbidden, Problems.SwitchedOff, "No mail server is set.");
+        }
+
+        return EmailAddresses.Clean(request.Address) is { } address
+            ? TypedResults.Ok(new TestMailAnswer(await mailer.TryNowAsync(messages.Test(address, time.GetUtcNow().AddMinutes(1)), cancellationToken).ConfigureAwait(false)))
+            : Problems.Create(StatusCodes.Status400BadRequest, Problems.InvalidEmail, "Enter an e-mail address like name@example.com.");
     }
 
     private static async Task<IResult> AuditAsync(

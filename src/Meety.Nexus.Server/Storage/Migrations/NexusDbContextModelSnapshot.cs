@@ -353,6 +353,43 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.ToTable("directory", (string)null);
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.EmailCode", b =>
+                {
+                    b.Property<byte[]>("CodeHash")
+                        .HasColumnType("bytea")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("purpose");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("CodeHash");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("email_codes", (string)null);
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.EnrolmentCode", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -400,6 +437,28 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         {
                             t.HasCheckConstraint("ck_instance_one_row", "id = 1");
                         });
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Picture", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.HasKey("UserId");
+
+                    b.ToTable("pictures", (string)null);
                 });
 
             modelBuilder.Entity("Meety.Nexus.Server.Storage.RingingReport", b =>
@@ -478,6 +537,16 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("display_name");
 
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("EmailKey")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email_key");
+
                     b.Property<string>("LoginKey")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -490,6 +559,11 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("login_name");
 
+                    b.Property<string>("Picture")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("picture");
+
                     b.Property<long>("Revision")
                         .HasColumnType("bigint")
                         .HasColumnName("revision");
@@ -498,7 +572,16 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("settings_version");
 
+                    b.Property<bool>("ShowsPresence")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("shows_presence");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("EmailKey")
+                        .IsUnique();
 
                     b.HasIndex("LoginKey")
                         .IsUnique();
@@ -621,11 +704,29 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.EmailCode", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.EnrolmentCode", b =>
                 {
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithOne()
                         .HasForeignKey("Meety.Nexus.Server.Storage.EnrolmentCode", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.Picture", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.User", null)
+                        .WithOne()
+                        .HasForeignKey("Meety.Nexus.Server.Storage.Picture", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

@@ -22,6 +22,8 @@ public enum AuditAction
     RevokeAll,
     Cleanup,
     RenewKeys,
+    ChangeEmail,
+    RemovePicture,
 }
 
 /// <summary>Who did what, when, and about whom. Contains IDs instead of names, and never a code, a token

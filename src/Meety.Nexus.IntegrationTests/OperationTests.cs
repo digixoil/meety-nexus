@@ -250,6 +250,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
         await scene.Server.CreateCodeAsync("alice");
         await CallAsync(scene.Alice, scene.Bob);
         string alice = $"users/{scene.Alice.User}";
+        await PostgresServer.ExecuteAsync(scene.Connection, $"INSERT INTO pictures (user_id, type, content) VALUES ('{scene.Alice.User}', 'image/png', 'x')");
         (HttpMethod Method, string Path, object? Content)[] changes =
         [
             (HttpMethod.Post, "users", new { loginName = "dave" }),
@@ -260,6 +261,7 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
             (HttpMethod.Delete, $"{alice}/code", null),
             (HttpMethod.Delete, $"{alice}/devices", null),
             (HttpMethod.Delete, $"{alice}/devices/{await PostgresServer.ReadAsync<Guid>(scene.Connection, $"SELECT id FROM devices WHERE user_id = '{scene.Alice.User}'")}", null),
+            (HttpMethod.Delete, $"{alice}/picture", null),
             (HttpMethod.Post, "recovery/revoke-all", null),
             (HttpMethod.Post, "recovery/cleanup", null),
             (HttpMethod.Post, "session/confirmation", new { password = AdminPage.Password }),
@@ -281,12 +283,13 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
             Assert.Equal(before, await EverythingAsync());
         }
 
-        // The list above is complete: signing out needs no record to take effect, setting up is like signing in.
+        // The list above is complete: signing out needs no record to take effect, setting up is like signing in,
+        // and a test mail changes nothing.
         string[] described = [.. scene.Server.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>().Endpoints
             .OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>().Where(endpoint => endpoint.RoutePattern.RawText!.StartsWith("/admin/", StringComparison.Ordinal))
             .Where(endpoint => !endpoint.Metadata.GetRequiredMetadata<Microsoft.AspNetCore.Routing.HttpMethodMetadata>().HttpMethods.Contains("GET"))
             .Select(endpoint => endpoint.RoutePattern.RawText!)];
-        Assert.Equal(changes.Length - 1 + 4 + 2, described.Length);
+        Assert.Equal(changes.Length - 1 + 4 + 3, described.Length);
 
         Task<string> EverythingAsync() => PostgresServer.ReadAsync<string>(scene.Connection, """
             SELECT string_agg(query_to_xml(format('SELECT * FROM %I ORDER BY 1', tablename), true, true, '')::text, '' ORDER BY tablename)

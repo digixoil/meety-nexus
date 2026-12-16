@@ -10,7 +10,7 @@ public sealed record PastCall(
     PastPerson? Other, CallFailure? Failure, CallEndReason? EndReason);
 
 /// <summary>The other person, unless removed since. Whoever is disabled cannot be called.</summary>
-public sealed record PastPerson(Guid Id, string DisplayName, bool CanBeCalled);
+public sealed record PastPerson(Guid Id, string DisplayName, string? Picture, bool CanBeCalled);
 
 /// <param name="Revision">Of the user. The calls are from this moment or later.</param>
 /// <param name="Calls">Newest first.</param>
@@ -66,7 +66,7 @@ internal static class CallHistory
         bool missed = call.RecipientId == user && IsMissed(call);
         return new PastCall(
             call.Id, call.Type, call.CallerId == user ? CallRole.Caller : CallRole.Recipient, call.State, missed, missed && !call.SeenByRecipient,
-            call.CreatedAt, other is null ? null : new PastPerson(other.Id, other.DisplayName, !other.Disabled), call.Failure, call.EndReason);
+            call.CreatedAt, other is null ? null : new PastPerson(other.Id, other.DisplayName, other.Picture, !other.Disabled), call.Failure, call.EndReason);
     }
 
     private static bool IsMissed(Call call) =>

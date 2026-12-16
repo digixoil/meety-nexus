@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Events;
+using Meety.Nexus.Server.Mail;
 using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,13 @@ namespace Meety.Nexus.Server.Administration;
 /// <param name="Accounts">Users and devices.</param>
 /// <param name="Calls">Present and past ones.</param>
 /// <param name="Meety">As far as Nexus knows. It does not know who is in a meeting.</param>
-public sealed record Status(ServerStatus Server, DatabaseStatus? Database, AccountStatus? Accounts, CallStatus? Calls, MeetyStatus? Meety);
+/// <param name="Mail">The mail server.</param>
+public sealed record Status(ServerStatus Server, DatabaseStatus? Database, AccountStatus? Accounts, CallStatus? Calls, MeetyStatus? Meety, MailStatus Mail);
+
+/// <param name="On">A mail server is set.</param>
+/// <param name="LastSentAt">Since the start of Nexus; <c>null</c> if there was none.</param>
+/// <param name="LastFailure">Since the start of Nexus; <c>null</c> if there was none.</param>
+public sealed record MailStatus(bool On, DateTimeOffset? LastSentAt, LastMailFailure? LastFailure);
 
 /// <param name="Version">Of Nexus.</param>
 /// <param name="Commit">Of the build; <c>null</c> if unknown.</param>
@@ -81,6 +88,7 @@ public sealed partial class Dashboard : IDisposable
     private readonly DatabaseOwner _owner;
     private readonly Subscriptions _streams;
     private readonly MeetyClient _meety;
+    private readonly Mailer _mailer;
     private readonly TimeProvider _time;
     private readonly ILogger<Dashboard> _logger;
     private readonly Kept<ServerStatus> _server;
@@ -92,9 +100,9 @@ public sealed partial class Dashboard : IDisposable
     private (long At, TimeSpan Used)? _processor;
 
     public Dashboard(
-        IDbContextFactory<NexusDbContext> contexts, DatabaseOwner owner, Subscriptions streams, MeetyClient meety, TimeProvider time, ILogger<Dashboard> logger)
+        IDbContextFactory<NexusDbContext> contexts, DatabaseOwner owner, Subscriptions streams, MeetyClient meety, Mailer mailer, TimeProvider time, ILogger<Dashboard> logger)
     {
-        (_contexts, _owner, _streams, _meety, _time, _logger) = (contexts, owner, streams, meety, time, logger);
+        (_contexts, _owner, _streams, _meety, _mailer, _time, _logger) = (contexts, owner, streams, meety, mailer, time, logger);
         _server = new(Cheap, () => Task.FromResult<ServerStatus?>(Server()));
         _database = new(Expensive, () => ReadAsync("database", DatabaseAsync));
         _accounts = new(Cheap, () => ReadAsync("accounts", AccountsAsync));
@@ -118,7 +126,8 @@ public sealed partial class Dashboard : IDisposable
             await accounts.ConfigureAwait(false),
             await current.ConfigureAwait(false) is var (calls, count) && await outcomes.ConfigureAwait(false) is var (day, week) ? new CallStatus(calls, count, day, week) : null,
             meety is null ? null : new MeetyStatus(
-                meety.Reachable, meety.IntegrationApi, meety.Version, MeetyVersion.IsTooOld(meety.Version) ? MeetyVersion.Oldest : null, meety.CheckedAt, _meety.LastRequest));
+                meety.Reachable, meety.IntegrationApi, meety.Version, MeetyVersion.IsTooOld(meety.Version) ? MeetyVersion.Oldest : null, meety.CheckedAt, _meety.LastRequest),
+            new MailStatus(_mailer.IsOn, _mailer.LastSentAt, _mailer.LastFailure));
     }
 
     public void Dispose()

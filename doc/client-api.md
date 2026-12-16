@@ -170,7 +170,7 @@ sequenceDiagram
 ```
 
 - A code works once. One from an administrator is valid for 24 hours, one from
-  an own device for 10 minutes; the server can have other values.
+  an own device or a mail for 10 minutes; the server can have other values.
 - People may type it as they like: any case, with or without hyphens.
 - The link to a code is `<address>/#code=3AWD-G33T-AVCQ`. An app can accept
   that link or its QR code, and take the address and the code from it. Show the address
@@ -180,8 +180,13 @@ sequenceDiagram
 - The token does not expire. After `401` **with the type `sign-in-required`** it is of no use
   any more: delete it and ask for a new code. A `401` without this type comes from something between you
   and Nexus, such as a proxy. Keep the token and try again later.
-- If the answer to `POST /devices` gets lost, the code may be used up, and nobody has the
-  token. Ask for a new code. The user can remove the device that was left behind.
+- **Choose the token yourself**, so that a lost answer does no harm: send `token` with the code, 32 random
+  bytes from the random generator of the system as base64url without padding (43 characters). Repeat the same request until there is
+  an answer. It gives the same device, and nobody else can use the code again. Without `token` the
+  server makes one; then a lost answer means asking for a new code.
+- `GET /sign-in` says whether the server sends codes by e-mail (`byEmail`). Then let the person enter an
+  address, send it to `POST /sign-in/email`, and ask for the code from the mail. The answer is always the same: do not
+  say that the mail was sent, but that it comes **if** the address is known. A mail for another person signs in that person.
 - A device that is signed in already cannot sign in again
   (`409 already-signed-in`). Sign out first: `DELETE /devices/current`.
 
@@ -194,7 +199,7 @@ build a web client of your own, serve it and the API at the same address.
 
 Networks fail at the worst moment, and then a client does not know whether a
 request was carried out. **Every request of this API may be repeated,**
-except [signing in](#signing-in) with a code:
+except [signing in](#signing-in) with a code without a `token` of your own, and creating a meeting:
 
 - An action that was done already succeeds again and changes nothing.
 - A start of a call carries a `requestId` that the client chooses. The same ID
@@ -363,10 +368,13 @@ It stays open as long as the client can be called.
 |---|---|---|
 | `sync` | `{}` | First event of every stream. Forgets the revision it knows and the answers it still waits for, and fetches `GET /calls/current` |
 | `call` | `{"revision":44}` | Fetches `GET /calls/current` if the number is higher than the one it knows |
+| `presence` | `{}` | Fetches `GET /presence`. Also after `sync`. Servers before 0.5 do not send it |
 | `heartbeat` | `{}` | Nothing. It comes after 5 seconds without another event, so silence means that the connection is broken |
 
+Ignore events that you do not know.
+
 **The revision** is a number for each user. It grows with every change to the
-calls, history, settings and devices of that user. It is what makes a client
+calls, history, settings, account and devices of that user, and when somebody in their list or history changes name or picture. It is what makes a client
 simple: whatever arrives in whatever order, the highest revision is true.
 
 ```mermaid
@@ -475,7 +483,9 @@ are possible in many places and not repeated here; see [Problems](#problems).
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `POST /devices` | `code`, `deviceName` (1 to 64 characters) → `201` `device`, `user`, `token` | `code-not-valid`, `invalid-name`, `already-signed-in` |
+| `GET /sign-in` | → `byEmail`: the server sends codes by e-mail. Without signing in | |
+| `POST /sign-in/email` | `address` → `202`, always. Without signing in | `invalid-email`, `switched-off` |
+| `POST /devices` | `code`, `deviceName` (1 to 64 characters), optional `token` → `201` `device`, `user`, `token` | `code-not-valid`, `invalid-name`, `invalid-token`, `already-signed-in` |
 | `GET /me` | → `device`, `user` | |
 | `GET /devices` | → `devices`: `id`, `name`, `enrolledAt`, `lastContactAt`, `connected`, `current` | |
 | `PATCH /devices/{id}` | `name` → `204` | `invalid-name`, `device-not-found` |
@@ -483,22 +493,48 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `DELETE /devices/current` | → `204`. Signs out this device | |
 | `POST /devices/codes` | → `201` `code`, `url`, `secondsLeft`: a code for another device of the same user | |
 
-- Signing out any device also withdraws the unused code of the user.
+- Signing out any device also withdraws the unused codes of the user.
 - `lastContactAt` can be up to an hour older than the truth. `connected` is exact.
 - After the last device has signed out, only an administrator can let the user
   back in. Say so before.
+
+### The own account
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `GET /account` | → `email`, `emailToConfirm`, `showsPresence`, `features` | |
+| `PATCH /account` | `showsPresence` → `204` | |
+| `POST /account/email` | `address` → `202`. Sends a code to it | `invalid-email`, `switched-off`, `too-many-requests` |
+| `POST /account/email/confirmation` | `code` from the mail → `204`. The address counts from now on | `code-not-valid`, `email-taken` |
+| `DELETE /account/email` | → `204`. Removes the address, and one that waits for its code | |
+| `PUT /account/picture` | The file itself, `image/png` or `image/jpeg` → `picture` | `invalid-picture` |
+| `DELETE /account/picture` | → `204` | |
+| `GET /account/gravatar` | → a picture file that gravatar.com has for the own address. Changes nothing | `switched-off`, `picture-not-found`, `unavailable` |
+
+- `features` says what this server offers: `email`, `gravatar`, `presence`, `meetings`. Hide the rest.
+- Fetch the account again when the revision has grown.
+- **A picture** has at most 64 KiB and 512 x 512 points. Cut it to a square of 256 x 256 in the client and encode it
+  again: then the file is small enough, and places or other details in a photo do not leave the device.
+- Ask for the Gravatar only when the person wants it, show it, and send it like any other picture.
 
 ### People
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `GET /users?search=bo` | → `users`: `id`, `loginName`, `displayName`. 2 to 64 characters of a name. Not the own user | `invalid-search` |
+| `GET /users?search=bo` | → `users`: `id`, `loginName`, `displayName`, `picture`. 2 to 64 characters of a name. Not the own user | `invalid-search` |
 | `GET /directory` | → `users`, also with `canCall`: the personal list, by name | |
 | `PUT /directory/{id}` | → `204`. Adds somebody | `user-not-found` |
 | `DELETE /directory/{id}` | → `204`. Removes somebody, also if they were not in it | |
+| `GET /presence` | → `users`: the IDs of those who are connected, as far as the own user may see it | |
+| `GET /users/{id}/picture/{version}` | → the picture as a file | `picture-not-found` |
 
 - `id` never changes; both names can. Store the ID.
 - The list is private and gives no rights: everybody can call everybody.
+- **Connected** are only people who are in the list of the own user, have the own user in theirs, and do not
+  hide. Nothing is said about the others, so show "connected" or nothing, never "offline". It does not decide whether
+  somebody can be called.
+- `picture` is the version of a picture, or `null`. It is in every answer that names a person. Put it into the address to fetch the
+  file. The file for a version never changes, so keep it. Without a picture, show the initials.
 - Wait a moment while the person types (the web client: a quarter of a second) instead of searching with
   every letter. 60 searches a minute are allowed.
 
@@ -536,6 +572,16 @@ missing in `GET /calls/current`:
 }
 ```
 
+### Meetings without a call
+
+| Request | Body → answer | Problems |
+|---|---|---|
+| `POST /meetings` | → `201` `url` | `switched-off`, `no-free-meeting`, `unavailable`, `too-many-requests` |
+
+An ordinary meeting of Meety: whoever has the link can enter, also without an account. Nexus keeps
+nothing of it: show the link at once, let the person copy it, and do not store it. The meeting does not make the user busy, and it ends by itself
+when nobody is in it. Do not repeat the request by itself after a lost answer: that makes a second meeting.
+
 ### History
 
 | Request | Body → answer | Problems |
@@ -553,7 +599,7 @@ missing in `GET /calls/current`:
       "type": "video", "role": "recipient", "state": "cancelled",
       "missed": true, "new": true,
       "startedAt": "2026-12-11T06:37:20.674+00:00",
-      "otherUser": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "displayName": "Alice Berg" },
+      "otherUser": { "id": "4bf2f33e-e32f-4ead-b95d-ab0a4b9b5b2a", "displayName": "Alice Berg", "picture": null },
       "canCall": true, "failure": null, "endReason": null
     }
   ],
@@ -653,6 +699,13 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `foreign-origin` | 403 | The request comes from a web page at another address |
 | `too-many-requests` | 429 | Wait as long as `Retry-After` says |
 | `too-many-streams` | 429 | The device has 10 open streams |
+| `invalid-token` | 400 | The token is not 32 bytes as base64url, or a browser has sent one |
+| `invalid-email` | 400 | Not an e-mail address like `name@example.com` |
+| `email-taken` | 409 | Another user has confirmed this address |
+| `invalid-picture` | 400 | Not PNG or JPEG, or too large |
+| `picture-not-found` | 404 | None, or not this version any more |
+| `switched-off` | 403 | The operator has switched this off |
+| `no-free-meeting` | 503 | Meety has no place for another meeting. Try later |
 | `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
 | `result-unknown` | 503 | The change was saved, or not. Repeat the same request, or look |
 
@@ -679,7 +732,9 @@ of Nexus, and malformed JSON gets a plain `400`.
 | What | Default | Counted for |
 |---|---|---|
 | Attempts to sign in | 10 a minute | Address of the caller |
-| New codes | 10 a minute | User |
+| New codes, mails, pictures | 10 a minute, each | User |
+| Mails with a code | 2 a minute and 6 an hour | Address that gets them |
+| Meetings without a call | 20 an hour | User |
 | Searches | 60 a minute | User |
 | Calls started | 10 a minute | User |
 | Media credentials | 30 a minute, not adjustable | User |

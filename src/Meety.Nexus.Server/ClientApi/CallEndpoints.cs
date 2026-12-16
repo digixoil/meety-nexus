@@ -18,7 +18,10 @@ public static class CallEndpoints
     /// <param name="EndCall">A forgotten call that shall end first, after asking the user.</param>
     public sealed record StartRequest(Guid? RequestId, Guid? UserId, CallType? Type, Guid? EndCall = null);
 
-    public sealed record OtherUser(Guid Id, string DisplayName);
+    /// <param name="Id">To call the person.</param>
+    /// <param name="DisplayName">For people to read.</param>
+    /// <param name="Picture">The version of the picture; <c>null</c> if there is none.</param>
+    public sealed record OtherUser(Guid Id, string DisplayName, string? Picture);
 
     /// <param name="Id">Of the call, not of the meeting.</param>
     /// <param name="Version">Grows with every state. Data with a lower version is out of date.</param>
@@ -160,7 +163,7 @@ public static class CallEndpoints
             past.Revision,
             [.. past.Calls.Select(call => new PastCallAnswer(
                 call.Id, call.Type, call.Role, call.State, call.Missed, call.New, call.StartedAt,
-                call.Other is { } other ? new OtherUser(other.Id, other.DisplayName) : null, call.Other?.CanBeCalled ?? false, call.Failure, call.EndReason))],
+                call.Other is { } other ? new OtherUser(other.Id, other.DisplayName, other.Picture) : null, call.Other?.CanBeCalled ?? false, call.Failure, call.EndReason))],
             past.More, past.NewMissed);
     }
 
@@ -230,6 +233,6 @@ public static class CallEndpoints
     private static ProblemHttpResult UnknownCall() => Problems.Create(StatusCodes.Status404NotFound, Problems.CallNotFound, "There is no such call.");
 
     private static CallAnswer? Answer(CallView? call, TimeProvider time) => call is null ? null : new CallAnswer(
-        call.Id, call.Version, call.Type, call.Role, call.State, new OtherUser(call.OtherUserId, call.OtherDisplayName),
+        call.Id, call.Version, call.Type, call.Role, call.State, new OtherUser(call.OtherUserId, call.OtherDisplayName, call.OtherPicture),
         call.Deadline is { } deadline ? Math.Max(0, (int)(deadline - time.GetUtcNow()).TotalSeconds) : null, call.OnThisDevice, call.Failure, call.EndReason);
 }

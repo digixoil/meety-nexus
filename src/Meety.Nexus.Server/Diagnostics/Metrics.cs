@@ -32,6 +32,9 @@ public static class Metrics
     /// <summary>Labels: <c>who</c> (device, administrator), <c>outcome</c>.</summary>
     public static Counter<long> SignIns { get; } = Nexus.CreateCounter<long>("nexus.sign_ins", "{attempt}", "Attempts to sign in, by outcome");
 
+    /// <summary>Label: <c>outcome</c>.</summary>
+    public static Counter<long> Mails { get; } = Nexus.CreateCounter<long>("nexus.mails", "{attempt}", "Attempts to deliver a mail, by outcome");
+
     /// <summary>Label: <c>action</c>.</summary>
     public static Counter<long> AdministrativeActions { get; } = Nexus.CreateCounter<long>("nexus.admin.actions", "{action}", "Administrative actions, by kind");
 

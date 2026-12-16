@@ -326,7 +326,7 @@ public sealed class CallTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         Guid id = Id(await scene.Alice.CallAsync(scene.Bob));
         JsonElement me = (await scene.Bob.GetAsync("/api/v1/me")).Body;
-        SignedInDevice device = new(me.GetProperty("device").GetProperty("id").GetGuid(), "Test device", new Person(scene.Bob.User, "bob", "Bob Berg"));
+        SignedInDevice device = new(me.GetProperty("device").GetProperty("id").GetGuid(), "Test device", new Person(scene.Bob.User, "bob", "Bob Berg", null));
         await PostgresServer.ExecuteAsync(scene.Connection, signOut.Replace("{0}", scene.Bob.User.ToString(), StringComparison.Ordinal));
 
         CallService calls = scene.Server.Services.GetRequiredService<CallService>();

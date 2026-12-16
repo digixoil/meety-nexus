@@ -45,7 +45,7 @@ public sealed class Change
         _records.Add(record);
     }
 
-    /// <summary>Removes devices, and the unused code of their user: otherwise a removed device could come
+    /// <summary>Removes devices, and the unused codes of their user: otherwise a removed device could come
     /// back with a code that it created before. After the commit their streams are closed.</summary>
     /// <param name="user">Whose devices.</param>
     /// <param name="device">Only this one, or <c>null</c> for all.</param>
@@ -65,6 +65,8 @@ public sealed class Change
         if (!keepCode)
         {
             await Database.Codes.Where(code => code.UserId == user).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await Database.EmailCodes.Where(code => code.UserId == user && code.Purpose == EmailCodePurpose.SignIn)
+                .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
         await Database.Devices.Where(row => found.Contains(row.Id)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);

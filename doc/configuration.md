@@ -43,9 +43,30 @@ flowchart LR
 | `NEXUS_ADMIN_URL` | `http://127.0.0.1:8091` | Address of Nexus Admin as you open it. Empty: there is no Nexus Admin |
 | `NEXUS_BIND`, `NEXUS_PORT` | `127.0.0.1`, `8090` | Where this machine listens for Nexus. Only the reverse proxy needs it |
 | `NEXUS_ADMIN_BIND`, `NEXUS_ADMIN_PORT` | `127.0.0.1`, `8091` | The same for Nexus Admin. **Leave it at `127.0.0.1`** |
-| `NEXUS_REMOVE_DEVICES_AFTER_DAYS` | Empty: never | Signs out devices that had no contact for so many days |
+| `NEXUS_REMOVE_DEVICES_AFTER_DAYS` | Empty: never. The presets for servers suggest `180` | Signs out devices that had no contact for so many days. Every contact starts the days again; a device in use stays signed in for ever |
 | `NEXUS_HISTORY_DAYS` | `30` | How long calls stay in the history |
 | `NEXUS_AUDIT_DAYS` | `365` | How long audit records stay |
+
+### What users can do
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_PRESENCE` | `true` | People who saved each other see whether the other one is connected. Each user can hide it |
+| `NEXUS_MEETINGS` | `true` | Users can create meetings without a call |
+| `NEXUS_GRAVATAR` | `false` | Users can take over their picture from gravatar.com. Needs mail. [What Gravatar learns](security.md#privacy) |
+| `NEXUS_EMAIL_SIGN_IN` | `false` | Users can sign in with a code sent to their confirmed address. Needs mail. [What that means](security.md#sign-in-by-e-mail) |
+
+### Mail
+
+Without a mail server everything that needs one is hidden. How to set it up: [Mail](deployment.md#mail).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `NEXUS_SMTP_HOST` | Empty: no mail | Name of your mail server |
+| `NEXUS_SMTP_SECURITY` | `StartTls` | `Tls`: encrypted from the beginning. `None`: not encrypted, only inside your own network |
+| `NEXUS_SMTP_PORT` | `587`, with `Tls` `465`, with `None` `25` | Its port |
+| `NEXUS_SMTP_USER`, `NEXUS_SMTP_PASSWORD` 🔑 | Empty: without signing in | Account at the mail server |
+| `NEXUS_SMTP_FROM` | Required with mail | Sender, like `nexus@example.com` or `Nexus <nexus@example.com>` |
 
 ### Database
 
@@ -155,6 +176,18 @@ services:
 | `Nexus:Accounts:CodesPerMinute` | `10` | Codes that a user can create |
 | `Nexus:Accounts:EnrolmentsPerMinute` | `10` | Attempts to sign in a device, per address |
 | `Nexus:Accounts:SearchesPerMinute` | `60` | Searches per user |
+| `Nexus:Accounts:Presence` | `true` | People who saved each other see whether the other one is connected |
+| `Nexus:Mail:Host` | Empty: no mail | Name of the mail server |
+| `Nexus:Mail:Security` | `StartTls` | `StartTls`, `Tls` or `None` |
+| `Nexus:Mail:Port` | `587`, `465` or `25` | Port of the mail server; the default depends on `Security` |
+| `Nexus:Mail:UserName`, `Nexus:Mail:Password` 🔑 | Empty | Account at the mail server |
+| `Nexus:Mail:From` | Required with mail | Sender |
+| `Nexus:Email:SignIn` | `false` | Users can sign in with a code sent to their confirmed address |
+| `Nexus:Email:CodeMinutes` | `10` | How long a code from a mail is valid |
+| `Nexus:Email:MailsPerHour` | `6` | Mails with codes to one address, whoever asks for them |
+| `Nexus:Pictures:Gravatar` | `false` | Users can take over their picture from gravatar.com |
+| `Nexus:Meetings:OnRequest` | `true` | Users can create meetings without a call |
+| `Nexus:Meetings:PerHour` | `20` | Meetings that a user can create |
 | `Nexus:Devices:RemoveAfterUnusedDays` | Empty: never | Signs out devices that had no contact for so many days |
 | `Nexus:Audit:KeepDays` | `365` | How long audit records stay |
 | `Nexus:Calls:ConnectingSeconds` | `20` | Time for a device to report that it rings |

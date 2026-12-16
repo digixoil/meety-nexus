@@ -28,9 +28,10 @@ that it uses only what it may.
 
 | Folder | Responsible for |
 |---|---|
-| `Accounts` | Users, devices, one-time codes, search, personal directory, settings of users |
+| `Accounts` | Users, devices, one-time codes, e-mail addresses, pictures, search, personal directory, who sees whom connected, settings of users |
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
+| `Mail` | Giving mails to the mail server |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
 | `Administration` | Administrators and their sessions, what they do with users, codes and devices, audit records, the state of the installation, help after an incident |
@@ -56,7 +57,7 @@ name. At the port for the client, the administration looks like any unknown
 address. The port for Nexus Admin does not have to be reachable from outside.
 
 A test lists the endpoints that work without signing in: health, version,
-signing in with a code, and signing in as an administrator.
+signing in with a code, asking for a code by e-mail, and signing in as an administrator.
 
 ## Signing in
 
@@ -76,18 +77,45 @@ sequenceDiagram
 ```
 
 - The database holds only hashes of codes and tokens.
-- A user has at most one unused code. Unknown, used, replaced and expired codes get the same answer.
+- A user has at most one unused code from an administrator or an own device. Codes from mails are [apart](#e-mail). Unknown, used, replaced and expired codes get the same answer.
 - If two devices use a code at the same moment, the lock on the user lets one of them win.
 - A browser gets the token in a cookie that pages cannot read and that is sent only to this address. A program sends it as `Authorization: Bearer`. If that header is present, the cookie does not count.
 - A browser names the page that a request comes from (`Origin`). Changes are accepted only from Nexus' own address, so other pages cannot use somebody's sign-in. A request without `Origin` comes from a program and may not use the cookie.
 - Attempts to sign in are limited per address, searches and new codes per user.
+
+- A program can choose its token and send it with the code. If the answer is lost, the same request finds the device by the hash of the token and gives the same answer. A browser cannot: its page must not know the token.
+
+### E-mail
+
+A user can have one address. It counts only when it is confirmed, by a code sent to it or by an administrator.
+
+- **Codes from mails have a table of their own,** with a purpose. Anybody who knows an address can ask for a code to sign in. That must not replace the code that an administrator has given out, and a code to confirm an address must not sign in. For the same reason a new code to sign in does not end the earlier one: using one ends all.
+- **Nobody learns who has an account.** The request for a code is put into a queue, and the answer is the same for every address. The work happens afterwards.
+- **That an address is taken** is told only after the code has shown that the mailbox belongs to the person. The database keeps addresses unique, also if two confirm at the same moment.
+- **An address that changes or goes** ends all open codes of the user and is told by a last mail.
+- **Mails wait only in memory.** They carry codes that live for minutes; after a restart the person asks again, and no code is ever stored in readable form. Each mail is tried up to four times while it is still of use. Four at once, so a slow mail server does not hold up the others, and nobody waits for it.
+
+### Pictures
+
+The client cuts a picture to 256 x 256 and encodes it. The server decodes nothing: it accepts small PNG and JPEG files, judged by their first bytes, and reads the size in points, because a small file can be huge in memory. It gives them out only as that type. The version of a picture is part of its address, so browsers may keep the file.
+
+Gravatar is asked by the server, with the hash of the own confirmed address, and only for the user who has pressed the button. The client then sends the picture like any other.
+
+### Who is connected
+
+People see each other connected if both have the other one in their directory, and the one who is seen does not hide. Hidden, away and not mutual look the same, also in the events.
+
+- **Only in memory.** Every second the server compares the users with an open stream with those it has told about. So many changes become one, and nothing has to be reported by the streams.
+- **Going is told after 10 seconds** without a stream. A reload or a short trouble of the network is no news.
+- **The event says only "ask again".** Who may see whom is decided in one query when the client asks, so it is always the state of now.
+- **Calls do not depend on it.** Whoever is not shown can still be called.
 
 ### Own devices
 
 A user sees the devices in which they are signed in, adds another one, and
 signs any of them out, also the present one ([requests](client-api.md#account-and-devices)).
 
-- **Removed means out at once.** The change deletes the device and the unused code of the user while the user is locked. Every other change checks the device again under the same lock. So whatever a removed device was doing has either happened completely before, or is refused. Then its streams are closed, also one that opens at the same moment.
+- **Removed means out at once.** The change deletes the device and the unused codes to sign in of the user while the user is locked. Every other change checks the device again under the same lock. So whatever a removed device was doing has either happened completely before, or is refused. Then its streams are closed, also one that opens at the same moment.
 - **A removed device cannot come back** with a code that it created before. Devices that were added earlier stay; the user checks the list.
 - **A call goes on** if its device is removed. That device gets no link to the meeting any more. The user can hang up with another device; otherwise the call ends with its meeting, or at its deadline.
 - **The link `/#code=…`** only fills in the code. It is used when the person presses "Sign in". The part after `#` is not sent to servers.
@@ -254,6 +282,14 @@ sequenceDiagram
 - **The link must lead to the configured Meety.** Scheme, host and port are compared, a user name in the link is refused, and its last part must be the `key` of the meeting, as Meety promises. Nexus expects nothing else of the path.
 - **The link is a secret,** because whoever has it can enter the meeting. It is stored encrypted, is readable only together with the ID of its call, and is deleted when the call ends. It appears in no log and no trace.
 
+### Meetings without a call
+
+A signed-in user can ask for a meeting. Nexus asks Meety for an ordinary one, checks the link in the same way, and hands it on. Nothing is stored, and the user is not busy.
+
+- **The key stays on the server.** The user can create meetings, at most 20 an hour, and an operator can switch it off. Both protect the places that calls need.
+- **No options in the link.** It is passed on to others, so everybody chooses the own devices on Meety's page.
+- **Not repeated** if Meety gives no answer: a meeting that nobody enters ends by itself.
+
 ### Media credentials
 
 They are another way into the same meeting, not another kind of meeting. The
@@ -326,7 +362,7 @@ A client learns about changes from an event stream (Server-Sent Events),
 contains no names and no state.
 
 The first event of every stream is `sync`: fetch the current state. `call` has
-the new revision. `heartbeat` comes after 5 seconds without another event.
+the new revision. `presence` says that somebody has come or gone. `heartbeat` comes after 5 seconds without another event.
 
 ```mermaid
 sequenceDiagram
@@ -348,7 +384,7 @@ What a client has to do: [rules for clients](client-api.md#events).
 
 **What the server promises:** every saved change is either passed to each open
 stream of the users involved, or the stream is closed. A stream keeps only the
-newest number, so nothing can overflow. Streams are closed when a client takes
+newest number and whether somebody has come or gone, so nothing can overflow. Streams are closed when a client takes
 nothing for 10 seconds, and when the server stops, loses the database or does
 not know the result of a commit. A device can have 10 open streams; one more is
 refused and does not close the others.

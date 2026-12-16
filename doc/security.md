@@ -34,7 +34,7 @@ flowchart LR
 
 | Against | What Nexus does |
 |---|---|
-| Strangers | There is no registration. Without a code from an administrator or an own device, nobody gets in |
+| Strangers | There is no registration. Without a code from an administrator, an own device or a mail to a confirmed address, nobody gets in |
 | Guessed codes | 60 random bits, valid once and for a short time, 10 attempts a minute for each address |
 | Stolen passwords of users | There are none. Each device has its own token with 256 random bits, and can be signed out alone |
 | A stolen copy of the database | It has only hashes of codes, tokens and passwords, and links to present meetings are encrypted. The key for them is in the same database, so it protects the links only when the links alone are copied |
@@ -47,6 +47,21 @@ flowchart LR
 | A hole in Nexus | The container runs without root, without additional rights and with a read-only file system. The database is in a network without a way out |
 
 Nexus gives up camera and microphone for its own pages. Only Meety uses them.
+
+### Sign-in by e-mail
+
+Off until you set `NEXUS_EMAIL_SIGN_IN=true`. Then **whoever can read the mailbox of a user can sign in as this
+user**, as with most services. What limits it:
+
+- Only confirmed addresses count, and those that an administrator has set.
+- The answer is the same for every address, so nobody learns who has an account.
+- A code works once and for 10 minutes. One address gets at most 6 mails with codes an hour, whoever asks.
+- A code from a mail never replaces the one that an administrator has given out.
+- When an address is changed or removed, the address from before gets a mail.
+- The user sees every new device in the list of devices.
+- Administrators cannot sign in to Nexus Admin by e-mail.
+
+The connection to the mail server is encrypted unless you choose `None`.
 
 ## What you have to do
 
@@ -124,6 +139,9 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Data | How long |
 |---|---|
 | Login name, display name | Until the user is deleted |
+| E-mail address, if there is one. Only the user and administrators see it | Until it is removed or the user is deleted |
+| Picture, if there is one. Everybody who is signed in can see it | The same |
+| Codes sent by e-mail: a hash, and the address | Until used, at most about an hour |
 | Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
 | Personal list and settings | Until the user changes or is deleted |
 | Calls: who, whom, when, audio or video, how it ended | 30 days (`NEXUS_HISTORY_DAYS`). If both have cleared the call from their history, the names are removed earlier |
@@ -134,7 +152,14 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Backups | As long as you keep them |
 
 **Not stored:** what people say or show, how long they talked, whether they
-opened the meeting, addresses of their computers, and e-mail addresses or phone numbers.
+opened the meeting, addresses of their computers, phone numbers, who was connected when, and meetings that users create without a call.
+
+**Who is connected** is known only in memory. People see it of each other if both have saved the other one, and each user can hide it.
+
+**Mails** contain a code or a notice, the address of Nexus, and no names. Your mail server sees them.
+
+**Gravatar** is off until you set `NEXUS_GRAVATAR=true`. Then, when a user presses the button, this server asks gravatar.com once with
+the hash of the confirmed address of this user. Gravatar learns that hash and the address of your server, and nothing about who looks at the picture.
 
 **Addresses of callers** are used in memory to limit attempts to sign in. They are in no log
 of Nexus. The Traefik of this installation writes no access log; another proxy may do it.

@@ -157,7 +157,7 @@ public sealed class AdministratorTests(PostgresServer postgres)
         SignedInAdministrator who = (await server.Services.GetRequiredService<AdminSessions>().FindAsync(token, true, Cancelled))!;
         await server.CommandAsync("admin", "reset", "root");
         await Assert.ThrowsAsync<SignedOutException>(() =>
-            server.Services.GetRequiredService<UserAdministration>().CreateAsync(who.Actor, "alice", "Alice", Cancelled));
+            server.Services.GetRequiredService<UserAdministration>().CreateAsync(who.Actor, "alice", "Alice", null, Cancelled));
         Assert.Equal(0, await CountAsync(server, database => database.Users));
     }
 

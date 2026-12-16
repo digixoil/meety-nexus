@@ -40,8 +40,8 @@ internal static class Accounts
         return output.Split('\n')[0].Split(": ")[1].Trim();
     }
 
-    public static Task<Answer> EnrolAsync(this ITestServer server, string code, string device = "Test device", string? origin = null, string? cookie = null) =>
-        server.SendAsync(HttpMethod.Post, "/api/v1/devices", new { code, deviceName = device }, origin: origin, cookie: cookie);
+    public static Task<Answer> EnrolAsync(this ITestServer server, string code, string device = "Test device", string? origin = null, string? cookie = null, string? chosen = null) =>
+        server.SendAsync(HttpMethod.Post, "/api/v1/devices", new { code, deviceName = device, token = chosen }, origin: origin, cookie: cookie);
 
     /// <summary>A new user with a signed-in program.</summary>
     /// <returns>The token.</returns>

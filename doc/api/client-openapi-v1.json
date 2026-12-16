@@ -121,6 +121,102 @@
         ]
       }
     },
+    "/api/v1/sign-in": {
+      "get": {
+        "tags": [
+          "Meety.Nexus.IntegrationTests"
+        ],
+        "summary": "Which ways there are to sign in, besides a code from the operator",
+        "operationId": "SignInWays",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInWaysAnswer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sign-in/email": {
+      "post": {
+        "tags": [
+          "AccountEndpoints"
+        ],
+        "summary": "Send a code to sign in to the e-mail address of a user",
+        "description": "The answer is the same whether the address belongs to somebody or not. Use the code to sign in this device.",
+        "operationId": "SendSignInCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInByEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me": {
       "get": {
         "tags": [
@@ -466,6 +562,631 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account": {
+      "get": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "What the own user has decided about the account, and what this server offers",
+        "operationId": "Account",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Change some of it",
+        "operationId": "ChangeAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChangeAccountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/email": {
+      "post": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Send a code to a new e-mail address",
+        "description": "The present address stays until the code is entered. An earlier code for another address stops working.",
+        "operationId": "RequestEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Remove the own e-mail address, or withdraw a new one",
+        "operationId": "RemoveEmail",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/email/confirmation": {
+      "post": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Confirm the new e-mail address with the code",
+        "description": "The address from before gets a mail about it.",
+        "operationId": "ConfirmEmail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmEmailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/picture": {
+      "put": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Set the own picture",
+        "description": "The content is the file itself: PNG or JPEG, at most 64 KiB and 512 x 512 points. Cut and encode it in the client, so that places and other details in a photo do not leave the device.",
+        "operationId": "SetPicture",
+        "requestBody": {
+          "content": {
+            "image/jpeg": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            },
+            "image/png": {
+              "schema": {
+                "type": "string",
+                "format": "byte"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PictureAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Remove the own picture",
+        "operationId": "RemovePicture",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/account/gravatar": {
+      "get": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "The picture that gravatar.com has for the own e-mail address",
+        "description": "It changes nothing. Show it, and send it like any other picture. Ask only when the user wants it.",
+        "operationId": "Gravatar",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/users/{id}/picture/{version}": {
+      "get": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "The picture of a user",
+        "description": "`version` is `picture` in the answer that named the user. The content for a version never changes, so it can be kept.",
+        "operationId": "UserPicture",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/presence": {
+      "get": {
+        "tags": [
+          "OwnAccountEndpoints"
+        ],
+        "summary": "Who is connected now",
+        "description": "Only people who saved the own user and were saved by them, and who do not hide. Nothing is said about the others. Ask again after the events `sync` and `presence`.",
+        "operationId": "Presence",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresenceAnswer"
                 }
               }
             }
@@ -1729,13 +2450,80 @@
         ]
       }
     },
+    "/api/v1/meetings": {
+      "post": {
+        "tags": [
+          "MeetingEndpoints"
+        ],
+        "summary": "Create a meeting without a call",
+        "description": "An ordinary meeting of Meety: whoever has the link can enter. Nexus keeps nothing of it and it does not make the user busy. It ends by itself when nobody is in it.",
+        "operationId": "CreateMeeting",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MeetingAnswer"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/events": {
       "get": {
         "tags": [
           "EventEndpoints"
         ],
         "summary": "Says when there is something to fetch",
-        "description": "A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call. `call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event. Send a random `stream` ID, the same for every attempt: a new stream then replaces the earlier one, whose broken connection the server may not have noticed.",
+        "description": "A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call and who is connected. `call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `presence` with `{}`: fetch who is connected. `heartbeat` with `{}` comes after 5 seconds without another event. Send a random `stream` ID, the same for every attempt: a new stream then replaces the earlier one, whose broken connection the server may not have noticed.",
         "operationId": "Events",
         "parameters": [
           {
@@ -1799,6 +2587,39 @@
   },
   "components": {
     "schemas": {
+      "AccountAnswer": {
+        "required": [
+          "email",
+          "emailToConfirm",
+          "showsPresence",
+          "features"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The confirmed e-mail address; `null` if there is none. Nobody else sees it."
+          },
+          "emailToConfirm": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address that a code was sent to; `null` if none is waiting."
+          },
+          "showsPresence": {
+            "type": "boolean",
+            "description": "Whether people who saved each other may see this user connected."
+          },
+          "features": {
+            "description": "What this server offers.",
+            "$ref": "#/components/schemas/FeaturesAnswer"
+          }
+        }
+      },
       "ActionAnswer": {
         "required": [
           "revision",
@@ -1965,11 +2786,37 @@
         ],
         "type": "string"
       },
+      "ChangeAccountRequest": {
+        "type": "object",
+        "properties": {
+          "showsPresence": {
+            "type": [
+              "null",
+              "boolean"
+            ],
+            "description": "Whether people who saved each other may see this user connected."
+          }
+        },
+        "description": "Only what is named changes."
+      },
+      "ConfirmEmailRequest": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "From the mail."
+          }
+        }
+      },
       "ContactAnswer": {
         "required": [
           "id",
           "loginName",
           "displayName",
+          "picture",
           "canCall"
         ],
         "type": "object",
@@ -1986,6 +2833,13 @@
           "displayName": {
             "type": "string",
             "description": "For people to read."
+          },
+          "picture": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version of the picture; `null` if there is none."
           },
           "canCall": {
             "type": "boolean",
@@ -2039,6 +2893,18 @@
           }
         }
       },
+      "EmailRequest": {
+        "required": [
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Where the code is sent."
+          }
+        }
+      },
       "EnrolRequest": {
         "required": [
           "code",
@@ -2047,12 +2913,49 @@
         "type": "object",
         "properties": {
           "code": {
-            "type": "string"
+            "type": "string",
+            "description": "From the operator, another device of the user, or a mail."
           },
           "deviceName": {
-            "type": "string"
+            "type": "string",
+            "description": "For the list of devices."
+          },
+          "token": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Only for programs: a token that the program has made itself, 32 random bytes as base64url without padding. If the answer is lost, the same request again gives the same device. Without it, the server makes one."
           }
         }
+      },
+      "FeaturesAnswer": {
+        "required": [
+          "email",
+          "gravatar",
+          "presence",
+          "meetings"
+        ],
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "boolean",
+            "description": "Users can give an e-mail address."
+          },
+          "gravatar": {
+            "type": "boolean",
+            "description": "The picture can be taken over from gravatar.com."
+          },
+          "presence": {
+            "type": "boolean",
+            "description": "People who saved each other see whether the other one is connected."
+          },
+          "meetings": {
+            "type": "boolean",
+            "description": "Users can create meetings without a call."
+          }
+        },
+        "description": "What this server offers. A client hides the rest."
       },
       "HistoryAnswer": {
         "required": [
@@ -2122,6 +3025,18 @@
         },
         "description": "For clients that show the conversation themselves, with one of LiveKit's SDKs."
       },
+      "MeetingAnswer": {
+        "required": [
+          "url"
+        ],
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Whoever has it can enter. It is shown only in this answer."
+          }
+        }
+      },
       "OneCallAnswer": {
         "required": [
           "call"
@@ -2137,16 +3052,26 @@
       "OtherUser": {
         "required": [
           "id",
-          "displayName"
+          "displayName",
+          "picture"
         ],
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
+            "description": "To call the person.",
             "format": "uuid"
           },
           "displayName": {
-            "type": "string"
+            "type": "string",
+            "description": "For people to read."
+          },
+          "picture": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version of the picture; `null` if there is none."
           }
         }
       },
@@ -2303,22 +3228,61 @@
         "required": [
           "id",
           "loginName",
-          "displayName"
+          "displayName",
+          "picture"
         ],
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
+            "description": "Never changes.",
             "format": "uuid"
           },
           "loginName": {
-            "type": "string"
+            "type": "string",
+            "description": "Unique."
           },
           "displayName": {
-            "type": "string"
+            "type": "string",
+            "description": "For people to read."
+          },
+          "picture": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version of the picture, to fetch it with; `null` if there is none."
           }
         },
         "description": "A user as others may see it."
+      },
+      "PictureAnswer": {
+        "required": [
+          "picture"
+        ],
+        "type": "object",
+        "properties": {
+          "picture": {
+            "type": "string",
+            "description": "The version of the picture, as in other answers."
+          }
+        }
+      },
+      "PresenceAnswer": {
+        "required": [
+          "users"
+        ],
+        "type": "object",
+        "properties": {
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Their IDs, in no order."
+          }
+        }
       },
       "ProblemDetails": {
         "type": "object",
@@ -2503,6 +3467,30 @@
           }
         }
       },
+      "SignInByEmailRequest": {
+        "required": [
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Of the user who wants to sign in."
+          }
+        }
+      },
+      "SignInWaysAnswer": {
+        "required": [
+          "byEmail"
+        ],
+        "type": "object",
+        "properties": {
+          "byEmail": {
+            "type": "boolean",
+            "description": "A code to sign in can be sent to the e-mail address of a user."
+          }
+        }
+      },
       "SituationAnswer": {
         "required": [
           "revision",
@@ -2597,6 +3585,12 @@
       "name": "DeviceEndpoints"
     },
     {
+      "name": "Meety.Nexus.IntegrationTests"
+    },
+    {
+      "name": "OwnAccountEndpoints"
+    },
+    {
       "name": "DirectoryEndpoints"
     },
     {
@@ -2606,7 +3600,7 @@
       "name": "CallEndpoints"
     },
     {
-      "name": "Meety.Nexus.IntegrationTests"
+      "name": "MeetingEndpoints"
     },
     {
       "name": "EventEndpoints"

@@ -33,7 +33,7 @@ internal static class Pages
             {
                 IHeaderDictionary headers = context.Response.Headers;
 
-                // It can contain a code, a token or somebody's name, unless it is a file.
+                // It can contain a code, a token or somebody's name, unless it is a file or a picture.
                 headers.CacheControl = context.Items[s_caching] as string ?? "no-store";
                 headers.ContentSecurityPolicy = ContentSecurityPolicy;
                 headers["Permissions-Policy"] = PermissionsPolicy;
@@ -51,6 +51,9 @@ internal static class Pages
             return next(context);
         });
     }
+
+    /// <summary>For an answer whose address changes with its content. Only the browser of this person may keep it.</summary>
+    public static void Keep(HttpContext context) => context.Items[s_caching] = "private, max-age=604800, immutable";
 
     public static void UsePages(this WebApplication app)
     {

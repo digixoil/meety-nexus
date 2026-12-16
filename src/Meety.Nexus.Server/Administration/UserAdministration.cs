@@ -17,14 +17,19 @@ namespace Meety.Nexus.Server.Administration;
 /// <param name="Devices">How many are signed in.</param>
 /// <param name="Connected">How many of them listen now.</param>
 /// <param name="CodeExpiresAt">Of the unused one-time code; <c>null</c> if there is none.</param>
+/// <param name="Email">The e-mail address; <c>null</c> if there is none. Other users do not see it.</param>
+/// <param name="Picture">The version of the picture; <c>null</c> if there is none.</param>
 public sealed record UserInfo(
-    Guid Id, string LoginName, string DisplayName, bool Disabled, DateTimeOffset CreatedAt, int Devices, int Connected, DateTimeOffset? CodeExpiresAt);
+    Guid Id, string LoginName, string DisplayName, bool Disabled, DateTimeOffset CreatedAt, int Devices, int Connected, DateTimeOffset? CodeExpiresAt,
+    string? Email, string? Picture);
 
 /// <summary>Only what is named changes.</summary>
 /// <param name="LoginName">Follows <see cref="Names.LoginKey"/>.</param>
 /// <param name="DisplayName">Result of <see cref="Names.Clean"/>.</param>
 /// <param name="Disabled">Disabling signs out all devices. Enabling brings none of them back.</param>
-public sealed record UserChange(string? LoginName, string? DisplayName, bool? Disabled);
+/// <param name="Email">Result of <see cref="EmailAddresses.Clean"/>, or empty to remove it. Counts as confirmed. Whoever has the mailbox can
+/// perhaps sign in as this user, so an administrator has to have entered the password recently.</param>
+public sealed record UserChange(string? LoginName, string? DisplayName, bool? Disabled, string? Email = null);
 
 public enum AdministrationOutcome
 {
@@ -32,13 +37,14 @@ public enum AdministrationOutcome
     UnknownUser,
     UnknownDevice,
     LoginNameTaken,
+    EmailTaken,
     UserDisabled,
 }
 
 /// <summary>What operators do with users, their codes and their devices. Every change has the same effects as
 /// one by the user: calls end, streams close, others are told.</summary>
 public sealed class UserAdministration(
-    Changes changes, CallService calls, IDbContextFactory<NexusDbContext> contexts, Subscriptions streams, TimeProvider time)
+    Changes changes, CallService calls, EmailService emails, IDbContextFactory<NexusDbContext> contexts, Subscriptions streams, TimeProvider time)
 {
     public const int PageSize = 50;
 
@@ -71,28 +77,45 @@ public sealed class UserAdministration(
     /// <param name="actor">Who does it.</param>
     /// <param name="loginName">Follows <see cref="Names.LoginKey"/>.</param>
     /// <param name="displayName">Result of <see cref="Names.Clean"/>.</param>
+    /// <param name="email">Result of <see cref="EmailAddresses.Clean"/>, or <c>null</c>.</param>
     /// <param name="cancellationToken">See <see cref="Changes.RunAsync"/>.</param>
-    /// <returns><c>null</c> if the login name is taken.</returns>
-    public async Task<UserInfo?> CreateAsync(Actor actor, string loginName, string displayName, CancellationToken cancellationToken)
+    public async Task<(AdministrationOutcome Outcome, UserInfo? User)> CreateAsync(
+        Actor actor, string loginName, string displayName, string? email, CancellationToken cancellationToken)
     {
         string key = Names.LoginKey(loginName) ?? throw new ArgumentException("Not a login name.", nameof(loginName));
         Guid id = Guid.NewGuid();
         (AdministrationOutcome outcome, DateTimeOffset now) = await UnlessTakenAsync(() => changes.RunAsync([], async change =>
         {
-            change.Database.Users.Add(new User { Id = id, LoginName = loginName, LoginKey = key, DisplayName = displayName, CreatedAt = change.Now });
+            change.Database.Users.Add(new User
+            {
+                Id = id,
+                LoginName = loginName,
+                LoginKey = key,
+                DisplayName = displayName,
+                CreatedAt = change.Now,
+                Email = email,
+                EmailKey = email is null ? null : EmailAddresses.Key(email)
+            });
             await change.RecordAsync(actor, AuditAction.CreateUser, id).ConfigureAwait(false);
             return (AdministrationOutcome.Done, change.Now);
-        }, cancellationToken), (AdministrationOutcome.LoginNameTaken, default)).ConfigureAwait(false);
-        return outcome is AdministrationOutcome.Done ? new UserInfo(id, loginName, displayName, false, now, 0, 0, null) : null;
+        }, cancellationToken), taken => (taken, default)).ConfigureAwait(false);
+        return (outcome, outcome is AdministrationOutcome.Done ? new UserInfo(id, loginName, displayName, false, now, 0, 0, null, email, null) : null);
     }
 
     public async Task<AdministrationOutcome> ChangeAsync(Actor actor, Guid id, UserChange wanted, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(wanted);
         string? key = wanted.LoginName is null ? null : Names.LoginKey(wanted.LoginName) ?? throw new ArgumentException("Not a login name.", nameof(wanted));
-        return await UnlessTakenAsync(
+        string? emailBefore = null;
+        AdministrationOutcome outcome = await UnlessTakenAsync(
             () => wanted.Disabled is true ? calls.EndingCallOfAsync(id, ApplyAsync, cancellationToken) : changes.RunAsync([id], ApplyAsync, cancellationToken),
-            AdministrationOutcome.LoginNameTaken).ConfigureAwait(false);
+            taken => taken).ConfigureAwait(false);
+        if (outcome is AdministrationOutcome.Done)
+        {
+            emails.TellBefore(emailBefore);
+        }
+
+        return outcome;
 
         async Task<AdministrationOutcome> ApplyAsync(Change change)
         {
@@ -102,7 +125,7 @@ public sealed class UserAdministration(
             }
 
             // Their clients show the name.
-            Guid[] others = wanted.DisplayName is { } name && name != user.DisplayName ? await WhoSeesAsync(change, id).ConfigureAwait(false) : [];
+            Guid[] others = wanted.DisplayName is { } name && name != user.DisplayName ? await change.WhoSeesAsync(id).ConfigureAwait(false) : [];
             (user.LoginName, user.LoginKey) = (wanted.LoginName ?? user.LoginName, key ?? user.LoginKey);
             user.DisplayName = wanted.DisplayName ?? user.DisplayName;
             user.Disabled = wanted.Disabled ?? user.Disabled;
@@ -113,6 +136,12 @@ public sealed class UserAdministration(
             }
 
             await change.RaiseRevisionsAsync([id, .. others]).ConfigureAwait(false);
+            if (wanted.Email is { } email)
+            {
+                emailBefore = await change.SetEmailAsync(id, email.Length == 0 ? null : email).ConfigureAwait(false);
+                await change.RecordAsync(actor, AuditAction.ChangeEmail, id, dangerous: true).ConfigureAwait(false);
+            }
+
             if (wanted.LoginName is not null || wanted.DisplayName is not null)
             {
                 await change.RecordAsync(actor, AuditAction.ChangeUser, id).ConfigureAwait(false);
@@ -134,7 +163,7 @@ public sealed class UserAdministration(
         return await calls.EndingCallOfAsync(id, async change =>
         {
             NexusDbContext database = change.Database;
-            Guid[] others = await WhoSeesAsync(change, id).ConfigureAwait(false);
+            Guid[] others = await change.WhoSeesAsync(id).ConfigureAwait(false);
             await change.SignOutAsync(id, null).ConfigureAwait(false);
             await database.StartRequests.Where(request => request.RecipientId == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             if (await database.Users.Where(user => user.Id == id).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false) == 0)
@@ -205,23 +234,26 @@ public sealed class UserAdministration(
             return (AdministrationOutcome.Done, removed);
         }, cancellationToken);
 
+    /// <summary>Repeating it changes nothing.</summary>
+    public Task<AdministrationOutcome> RemovePictureAsync(Actor actor, Guid id, CancellationToken cancellationToken) => changes.RunAsync([id], async change =>
+    {
+        if (!await ExistsAsync(change, id).ConfigureAwait(false))
+        {
+            return AdministrationOutcome.UnknownUser;
+        }
+
+        if (await change.RemovePictureAsync(id).ConfigureAwait(false))
+        {
+            await change.RecordAsync(actor, AuditAction.RemovePicture, id).ConfigureAwait(false);
+        }
+
+        return AdministrationOutcome.Done;
+    }, cancellationToken);
+
     private static Task<bool> ExistsAsync(Change change, Guid id) =>
         change.Database.Users.AnyAsync(user => user.Id == id, CancellationToken.None);
 
-    /// <summary>Everybody who has calls with this user or has them in the directory. They are locked afterwards.</summary>
-    private static async Task<Guid[]> WhoSeesAsync(Change change, Guid id)
-    {
-        NexusDbContext database = change.Database;
-        Guid[] people = await database.Calls.Where(call => call.CallerId == id).Select(call => call.RecipientId)
-            .Union(database.Calls.Where(call => call.RecipientId == id).Select(call => call.CallerId))
-            .Where(person => person != null).Select(person => person!.Value)
-            .Union(database.Directory.Where(entry => entry.UserId == id).Select(entry => entry.OwnerId))
-            .ToArrayAsync(CancellationToken.None).ConfigureAwait(false);
-        change.RequireLocked(people);
-        return people;
-    }
-
-    private static async Task<T> UnlessTakenAsync<T>(Func<Task<T>> change, T taken)
+    private static async Task<T> UnlessTakenAsync<T>(Func<Task<T>> change, Func<AdministrationOutcome, T> taken)
     {
         try
         {
@@ -229,7 +261,7 @@ public sealed class UserAdministration(
         }
         catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return taken;
+            return taken(EmailService.IsTaken(exception) ? AdministrationOutcome.EmailTaken : AdministrationOutcome.LoginNameTaken);
         }
     }
 
@@ -245,7 +277,8 @@ public sealed class UserAdministration(
                     user.Id, user.LoginName, user.DisplayName, user.Disabled, user.CreatedAt,
                     database.Devices.Count(device => device.UserId == user.Id),
                     database.Devices.Count(device => device.UserId == user.Id && connected.Contains(device.Id)),
-                    database.Codes.Where(code => code.UserId == user.Id && code.ExpiresAt > now).Select(code => (DateTimeOffset?)code.ExpiresAt).SingleOrDefault()))
+                    database.Codes.Where(code => code.UserId == user.Id && code.ExpiresAt > now).Select(code => (DateTimeOffset?)code.ExpiresAt).SingleOrDefault(),
+                    user.Email, user.Picture))
                 .ToListAsync(cancellationToken).ConfigureAwait(false);
         }
     }

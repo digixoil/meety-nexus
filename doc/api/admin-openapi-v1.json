@@ -481,6 +481,73 @@
         ]
       }
     },
+    "/admin/v1/mail/test": {
+      "post": {
+        "tags": [
+          "OperationEndpoints"
+        ],
+        "summary": "Send a test mail now",
+        "description": "The answer says whether the mail server has taken it. Whether it arrives shows the mailbox.",
+        "operationId": "TestMail",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestMailRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestMailAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
     "/admin/v1/audit": {
       "get": {
         "tags": [
@@ -757,7 +824,7 @@
         "tags": [
           "UserEndpoints"
         ],
-        "summary": "Rename, disable or enable a user",
+        "summary": "Change, disable or enable a user",
         "operationId": "ChangeUser",
         "parameters": [
           {
@@ -813,6 +880,16 @@
           },
           "400": {
             "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -981,6 +1058,128 @@
         ],
         "summary": "Withdraw the unused code of a user",
         "operationId": "WithdrawUserCode",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users/{id}/picture/{version}": {
+      "get": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "The picture of a user",
+        "operationId": "PictureOfUser",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              },
+              "image/png": {
+                "schema": {
+                  "type": "string",
+                  "format": "byte"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Administrator": [ ]
+          }
+        ]
+      }
+    },
+    "/admin/v1/users/{id}/picture": {
+      "delete": {
+        "tags": [
+          "UserEndpoints"
+        ],
+        "summary": "Remove the picture of a user",
+        "operationId": "RemoveUserPicture",
         "parameters": [
           {
             "name": "id",
@@ -1266,7 +1465,9 @@
           "removeAllDevices",
           "revokeAll",
           "cleanup",
-          "renewKeys"
+          "renewKeys",
+          "changeEmail",
+          "removePicture"
         ],
         "type": "string",
         "description": "What was done. Stored and shown as words, so existing names stay as they are."
@@ -1469,6 +1670,13 @@
               "boolean"
             ],
             "description": "Disabling signs out all devices and ends the present call. Enabling brings no device back."
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "E-mail address, or an empty text to remove it. It counts as confirmed, and the address from before gets a mail. Needs a confirmation."
           }
         },
         "description": "Only what is named changes."
@@ -1512,6 +1720,13 @@
               "string"
             ],
             "description": "What others see. Missing: the login name."
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "E-mail address. It counts as confirmed, and other users do not see it."
           }
         }
       },
@@ -1630,6 +1845,24 @@
           }
         }
       },
+      "LastMailFailure": {
+        "required": [
+          "at",
+          "failure"
+        ],
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When.",
+            "format": "date-time"
+          },
+          "failure": {
+            "description": "Why.",
+            "$ref": "#/components/schemas/MailFailure"
+          }
+        }
+      },
       "LastMeetingRequest": {
         "required": [
           "at",
@@ -1691,6 +1924,50 @@
           }
         },
         "description": "Temporary data from before the last start, for example from a backup."
+      },
+      "MailFailure": {
+        "enum": [
+          "notReachable",
+          "notEncrypted",
+          "signInRefused",
+          "refused",
+          "temporaryProblem"
+        ],
+        "type": "string",
+        "description": "Why a mail was not delivered, in words that contain nothing of it."
+      },
+      "MailStatus": {
+        "required": [
+          "on",
+          "lastSentAt",
+          "lastFailure"
+        ],
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean",
+            "description": "A mail server is set."
+          },
+          "lastSentAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Since the start of Nexus; `null` if there was none.",
+            "format": "date-time"
+          },
+          "lastFailure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Since the start of Nexus; `null` if there was none.",
+                "$ref": "#/components/schemas/LastMailFailure"
+              }
+            ]
+          }
+        }
       },
       "MeetingRequestResult": {
         "enum": [
@@ -1947,7 +2224,8 @@
           "database",
           "accounts",
           "calls",
-          "meety"
+          "meety",
+          "mail"
         ],
         "type": "object",
         "properties": {
@@ -1998,9 +2276,44 @@
                 "$ref": "#/components/schemas/MeetyStatus"
               }
             ]
+          },
+          "mail": {
+            "description": "The mail server.",
+            "$ref": "#/components/schemas/MailStatus"
           }
         },
         "description": "How the installation is doing. A part that cannot be determined is `null`, never zero, and does not hide the others."
+      },
+      "TestMailAnswer": {
+        "required": [
+          "failure"
+        ],
+        "type": "object",
+        "properties": {
+          "failure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "Why the mail server has not taken it; `null` if it has.",
+                "$ref": "#/components/schemas/MailFailure"
+              }
+            ]
+          }
+        }
+      },
+      "TestMailRequest": {
+        "required": [
+          "address"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Who gets it."
+          }
+        }
       },
       "UserDevicesAnswer": {
         "required": [
@@ -2026,7 +2339,9 @@
           "createdAt",
           "devices",
           "connected",
-          "codeExpiresAt"
+          "codeExpiresAt",
+          "email",
+          "picture"
         ],
         "type": "object",
         "properties": {
@@ -2069,6 +2384,20 @@
             ],
             "description": "Of the unused one-time code; `null` if there is none.",
             "format": "date-time"
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The e-mail address; `null` if there is none. Other users do not see it."
+          },
+          "picture": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The version of the picture; `null` if there is none."
           }
         },
         "description": "A user as an operator sees them."

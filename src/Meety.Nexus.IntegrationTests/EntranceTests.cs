@@ -24,7 +24,9 @@ public sealed class EntranceTests(PostgresServer postgres)
         "GET /version",
         "POST /admin/v1/session",
         "POST /admin/v1/setup",
+        "GET /api/v1/sign-in",
         "POST /api/v1/devices",
+        "POST /api/v1/sign-in/email",
         "any /health/live",
         "any /health/ready",
     ];
@@ -172,7 +174,8 @@ public sealed class EntranceTests(PostgresServer postgres)
     private static string Path(RouteEndpoint endpoint)
     {
         string path = endpoint.RoutePattern.RawText!.Replace("{id:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
-            .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal);
+            .Replace("{deviceId:guid}", Guid.NewGuid().ToString(), StringComparison.Ordinal)
+            .Replace("{version}", "0123456789abcdef", StringComparison.Ordinal);
         Assert.DoesNotContain('{', path);
         return path;
     }

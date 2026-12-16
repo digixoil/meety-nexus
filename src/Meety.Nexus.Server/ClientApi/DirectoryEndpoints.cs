@@ -9,8 +9,9 @@ public static class DirectoryEndpoints
     /// <param name="Id">To call the person.</param>
     /// <param name="LoginName">Unique.</param>
     /// <param name="DisplayName">For people to read.</param>
+    /// <param name="Picture">The version of the picture; <c>null</c> if there is none.</param>
     /// <param name="CanCall">The person has not been disabled.</param>
-    public sealed record ContactAnswer(Guid Id, string LoginName, string DisplayName, bool CanCall);
+    public sealed record ContactAnswer(Guid Id, string LoginName, string DisplayName, string? Picture, bool CanCall);
 
     /// <param name="Users">By name.</param>
     public sealed record DirectoryAnswer(IReadOnlyList<ContactAnswer> Users);
@@ -27,7 +28,7 @@ public static class DirectoryEndpoints
 
     private static async Task<DirectoryAnswer> ListAsync(DirectoryService directory, HttpContext context) =>
         new([.. (await directory.ListAsync(context.Device(), context.RequestAborted).ConfigureAwait(false))
-            .Select(contact => new ContactAnswer(contact.Person.Id, contact.Person.LoginName, contact.Person.DisplayName, contact.CanBeCalled))]);
+            .Select(contact => new ContactAnswer(contact.Person.Id, contact.Person.LoginName, contact.Person.DisplayName, contact.Person.Picture, contact.CanBeCalled))]);
 
     private static async Task<IResult> AddAsync(Guid id, DirectoryService directory, HttpContext context) =>
         await directory.AddAsync(context.Device(), id, context.RequestAborted).ConfigureAwait(false)

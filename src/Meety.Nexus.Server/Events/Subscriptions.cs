@@ -25,6 +25,18 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
         }
     }
 
+    /// <summary>The users of these devices.</summary>
+    public IReadOnlySet<Guid> Users
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _byUser.Where(entry => entry.Value.Count > 0).Select(entry => entry.Key).ToHashSet();
+            }
+        }
+    }
+
     public int Count
     {
         get
@@ -94,6 +106,15 @@ public sealed class Subscriptions(DatabaseOwner owner, EventTimes times, IHostAp
             {
                 stream.Announce(revision);
             }
+        }
+    }
+
+    /// <summary>The user has to ask again who is connected.</summary>
+    public void AnnouncePresence(Guid user)
+    {
+        foreach (Subscription stream in Of(user))
+        {
+            stream.AnnouncePresence();
         }
     }
 

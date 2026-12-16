@@ -45,6 +45,13 @@ public static class Problems
     public const string InACall = Prefix + "in-a-call";
     public const string OnAnotherDevice = Prefix + "on-another-device";
     public const string HistoryChanged = Prefix + "history-changed";
+    public const string InvalidToken = Prefix + "invalid-token";
+    public const string InvalidEmail = Prefix + "invalid-email";
+    public const string EmailTaken = Prefix + "email-taken";
+    public const string InvalidPicture = Prefix + "invalid-picture";
+    public const string PictureNotFound = Prefix + "picture-not-found";
+    public const string NoFreeMeeting = Prefix + "no-free-meeting";
+    public const string SwitchedOff = Prefix + "switched-off";
     public const string RequestIdReused = Prefix + "request-id-reused";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>

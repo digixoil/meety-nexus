@@ -12,8 +12,8 @@ public static class EventEndpoints
     /// nothing about how fast the server answers.</summary>
     internal static void MapEventEndpoints(this RouteGroupBuilder api) => api.MapGet("/events", StreamAsync).DisableHttpMetrics()
         .WithName("Events").WithSummary("Says when there is something to fetch")
-        .WithDescription("A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call. "
-            + "`call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `heartbeat` with `{}` comes after 5 seconds without another event. "
+        .WithDescription("A stream of named events with JSON data. `sync` with `{}` is the first one: fetch the current call and who is connected. "
+            + "`call` with `{\"revision\":44}`: fetch it if the number is higher than the known one. `presence` with `{}`: fetch who is connected. `heartbeat` with `{}` comes after 5 seconds without another event. "
             + "Send a random `stream` ID, the same for every attempt: a new stream then replaces the earlier one, whose broken connection the server may not have noticed.")
         .Produces<string>(StatusCodes.Status200OK, "text/event-stream").ProducesProblem(StatusCodes.Status429TooManyRequests);
 

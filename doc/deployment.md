@@ -10,6 +10,7 @@ server. For Kubernetes there is [an example](../deploy/kubernetes/README.md).
 - [A server with Meety](#a-server-with-meety)
 - [Check the installation](#check-the-installation)
 - [The first users](#the-first-users)
+- [Mail](#mail)
 - [Another reverse proxy](#another-reverse-proxy)
 - [Nexus Admin at its own address](#nexus-admin-at-its-own-address)
 - [A PostgreSQL of your own](#a-postgresql-of-your-own)
@@ -244,6 +245,33 @@ that it shows, through a tunnel:
 ```bash
 ./nexus admin create root
 ```
+
+## Mail
+
+Nexus works without mail. With a mail server, users can give an e-mail address, and, if you want that, get their codes to sign in
+by e-mail, so you do not have to hand them over. In `.env`:
+
+```bash
+NEXUS_SMTP_HOST=smtp.example.com
+NEXUS_SMTP_USER=nexus@example.com
+NEXUS_SMTP_PASSWORD=…
+NEXUS_SMTP_FROM=nexus@example.com
+NEXUS_EMAIL_SIGN_IN=true   # read "Sign-in by e-mail" in the security guide first
+```
+
+```bash
+docker compose up -d --wait
+./nexus mail test you@example.com
+```
+
+- Use an account that may send only as this address. Let the domain allow your mail server to send for it
+  (SPF, DKIM), or the mails end up as spam.
+- `./nexus user edit alice --email alice@example.com` sets the address of a user. Users can also enter it in their
+  settings and confirm it with a code.
+- Nexus tries for some minutes to deliver a mail. If the mail server is away for longer, the user asks for another code. Codes from
+  you and from an own device work without mail.
+- What an open sign-in by e-mail means: [Security](security.md#sign-in-by-e-mail). All settings:
+  [Configuration](configuration.md#mail).
 
 ## Another reverse proxy
 

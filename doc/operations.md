@@ -36,15 +36,16 @@ Database  PostgreSQL 18.7, 8 MB, 3 of 100 connections
 Accounts  2 users, 0 disabled, 2 devices, 1 connected
 Calls     0 now, 2 in the last 24 hours
 Meety     answers, version 0.4.3, integration API on
+Mail      last sent 2026-12-11 06:30 UTC
 ```
 
 **Users**
 
 | Command | Effect |
 |---|---|
-| `user create <login name> [--name <display name>]` | Creates a user |
+| `user create <login name> [--name <display name>] [--email <address>]` | Creates a user |
 | `user list [<part of a name>]` | Users with their devices |
-| `user edit <login name> [--login <new>] [--name <new>]` | Renames a user |
+| `user edit <login name> [--login <new>] [--name <new>] [--email <address>]` | Changes a user. `--email ""` removes the address |
 | `user disable <login name>` | Signs out all devices, withdraws the code and ends the present call. Nobody finds the user any more |
 | `user enable <login name>` | The user exists again, without devices. Create a code next |
 | `user delete <login name> --yes` | Removes the user and everything that belongs to them. Without `--yes` it only says what it would do |
@@ -66,7 +67,8 @@ Meety     answers, version 0.4.3, integration API on
 
 | Command | Effect |
 |---|---|
-| `status` | State of the server, the database, calls and Meety |
+| `status` | State of the server, the database, calls, Meety and mail |
+| `mail test <address>` | Sends a test mail now, and says what is wrong if the mail server does not take it |
 | `revoke-all --yes` | Signs out all devices of all users, withdraws all codes and ends all calls |
 | `cleanup [--yes]` | After restoring a backup: shows, or removes, temporary data from before the last start |
 | `keys renew --yes` | New encryption keys. Ends the present calls |
@@ -226,7 +228,7 @@ NEXUS_OTLP_ENDPOINT=http://collector:4317
 The receiver must be reachable from the container. If it is away, requests do not become slower.
 
 **What never leaves the server this way:** paths with IDs, search texts, names of
-browsers, addresses of callers, names of people, codes, tokens and links to meetings. An ID of a
+browsers, addresses of callers, names of people, e-mail addresses, codes, tokens and links to meetings. An ID of a
 call is in the traces, so that you can find everything that belongs together.
 
 Besides the metrics of ASP.NET Core, .NET and Npgsql there are these:
@@ -240,6 +242,7 @@ Besides the metrics of ASP.NET Core, .NET and Npgsql there are these:
 | `nexus.streams.open` | | Open event streams |
 | `nexus.streams.closed` | `reason` | Streams that were closed |
 | `nexus.sign_ins` | `who`, `outcome` | Attempts of devices and administrators |
+| `nexus.mails` | `outcome` | Attempts to deliver a mail |
 | `nexus.admin.actions` | `action` | What administrators do |
 | `nexus.database.lock_wait` | | How long changes wait for each other |
 

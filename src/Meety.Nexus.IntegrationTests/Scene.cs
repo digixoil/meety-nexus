@@ -64,6 +64,12 @@ internal sealed record Device(ITestServer Server, string Token, Guid User)
 
     public Task<Accounts.Answer> PostAsync(string path, object? content = null) => Server.SendAsync(HttpMethod.Post, path, content, Token);
 
+    public Task<Accounts.Answer> PutAsync(string path, object? content = null) => Server.SendAsync(HttpMethod.Put, path, content, Token);
+
+    public Task<Accounts.Answer> PatchAsync(string path, object content) => Server.SendAsync(HttpMethod.Patch, path, content, Token);
+
+    public Task<Accounts.Answer> DeleteAsync(string path) => Server.SendAsync(HttpMethod.Delete, path, token: Token);
+
     public Task<Accounts.Answer> CallAsync(Device other, string type = "audio", Guid? request = null, Guid? endCall = null) =>
         PostAsync("/api/v1/calls", new { requestId = request ?? Guid.NewGuid(), userId = other.User, type, endCall });
 
@@ -150,7 +156,7 @@ internal sealed class Listener : IAsyncDisposable
         }
     }
 
-    /// <summary>Reads until the wanted revision; several changes can be one event.</summary>
+    /// <summary>Reads until the wanted revision; several changes can be one event, and others can come in between.</summary>
     public async Task UntilRevisionAsync(long revision)
     {
         string? text;
@@ -159,7 +165,7 @@ internal sealed class Listener : IAsyncDisposable
             text = await NextAsync();
             Assert.NotNull(text);
         }
-        while (long.Parse(text[("call {\"revision\":".Length)..^1], CultureInfo.InvariantCulture) < revision);
+        while (!text.StartsWith("call ", StringComparison.Ordinal) || long.Parse(text[("call {\"revision\":".Length)..^1], CultureInfo.InvariantCulture) < revision);
     }
 
     public ValueTask DisposeAsync()

@@ -26,4 +26,7 @@ public sealed class AccountOptions
     /// <summary>Searches per user.</summary>
     [Range(1, 10_000)]
     public int SearchesPerMinute { get; set; } = 60;
+
+    /// <summary>People who saved each other see whether the other one is connected, unless that user hides it.</summary>
+    public bool Presence { get; set; } = true;
 }

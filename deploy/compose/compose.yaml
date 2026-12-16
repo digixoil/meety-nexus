@@ -26,6 +26,17 @@ services:
       Nexus__Devices__RemoveAfterUnusedDays: ${NEXUS_REMOVE_DEVICES_AFTER_DAYS:-}
       Nexus__Calls__HistoryDays: ${NEXUS_HISTORY_DAYS:-30}
       Nexus__Audit__KeepDays: ${NEXUS_AUDIT_DAYS:-365}
+      Nexus__Accounts__Presence: ${NEXUS_PRESENCE:-true}
+      Nexus__Meetings__OnRequest: ${NEXUS_MEETINGS:-true}
+      Nexus__Pictures__Gravatar: ${NEXUS_GRAVATAR:-false}
+      # Mail: off as long as no server is named.
+      Nexus__Mail__Host: ${NEXUS_SMTP_HOST:-}
+      Nexus__Mail__Port: ${NEXUS_SMTP_PORT:-}
+      Nexus__Mail__Security: ${NEXUS_SMTP_SECURITY:-StartTls}
+      Nexus__Mail__UserName: ${NEXUS_SMTP_USER:-}
+      Nexus__Mail__Password: ${NEXUS_SMTP_PASSWORD:-}
+      Nexus__Mail__From: ${NEXUS_SMTP_FROM:-}
+      Nexus__Email__SignIn: ${NEXUS_EMAIL_SIGN_IN:-false}
       # Logs, traces and metrics leave the server only if this names a receiver (OpenTelemetry).
       OTEL_EXPORTER_OTLP_ENDPOINT: ${NEXUS_OTLP_ENDPOINT:-}
       OTEL_EXPORTER_OTLP_PROTOCOL: ${NEXUS_OTLP_PROTOCOL:-grpc}

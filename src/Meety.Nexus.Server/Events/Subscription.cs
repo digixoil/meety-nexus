@@ -5,8 +5,8 @@ using Meety.Nexus.Server.Diagnostics;
 
 namespace Meety.Nexus.Server.Events;
 
-/// <summary>One open event stream of a device. It keeps no queue, only the newest revision that was not written yet, so
-/// ten changes in a row can become one event and nothing can overflow.</summary>
+/// <summary>One open event stream of a device. It keeps no queue, only the newest revision that was not written yet, and
+/// whether there is news about who is connected. So ten changes in a row can become one event and nothing can overflow.</summary>
 public sealed class Subscription : IDisposable
 {
     private readonly EventTimes _times;
@@ -15,10 +15,14 @@ public sealed class Subscription : IDisposable
     private readonly CancellationToken _clientGone;
     private readonly Action<Subscription> _forget;
     private readonly Lock _lock = new();
-    private readonly Channel<long> _news = Channel.CreateBounded<long>(
-        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+
+    /// <summary>Only says that there is something to write.</summary>
+    private readonly Channel<bool> _news = Channel.CreateBounded<bool>(
+        new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite, SingleReader = true });
 
     private long _newest;
+    private long? _unwritten;
+    private bool _presence;
     private string? _reason;
 
     internal Subscription(
@@ -58,9 +62,18 @@ public sealed class Subscription : IDisposable
                     continue;
                 }
 
-                while (_news.Reader.TryRead(out long revision))
+                while (_news.Reader.TryRead(out _))
                 {
-                    await WriteAsync(output, "call", string.Create(CultureInfo.InvariantCulture, $"{{\"revision\":{revision}}}")).ConfigureAwait(false);
+                    (long? revision, bool presence) = Take();
+                    if (revision is not null)
+                    {
+                        await WriteAsync(output, "call", string.Create(CultureInfo.InvariantCulture, $"{{\"revision\":{revision}}}")).ConfigureAwait(false);
+                    }
+
+                    if (presence)
+                    {
+                        await WriteAsync(output, "presence", "{}").ConfigureAwait(false);
+                    }
                 }
 
                 news = _news.Reader.WaitToReadAsync(_end).AsTask();
@@ -101,8 +114,18 @@ public sealed class Subscription : IDisposable
             if (revision > _newest)
             {
                 _newest = revision;
-                _news.Writer.TryWrite(revision);
+                _unwritten = revision;
+                _news.Writer.TryWrite(true);
             }
+        }
+    }
+
+    internal void AnnouncePresence()
+    {
+        lock (_lock)
+        {
+            _presence = true;
+            _news.Writer.TryWrite(true);
         }
     }
 
@@ -125,6 +148,16 @@ public sealed class Subscription : IDisposable
                     // Closed already.
                 }
             }
+        }
+    }
+
+    private (long? Revision, bool Presence) Take()
+    {
+        lock (_lock)
+        {
+            (long? revision, bool presence) = (_unwritten, _presence);
+            (_unwritten, _presence) = (null, false);
+            return (revision, presence);
         }
     }
 

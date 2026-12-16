@@ -16,10 +16,11 @@ public sealed class FolderDependencyTests
         ["Calls"] = ["ClientApi", "AdminApi", "Administration", "Events", "Meetings"],
         ["Events"] = ["ClientApi", "AdminApi", "Administration", "Calls"],
         ["Meetings"] = ["ClientApi", "AdminApi", "Administration"],
+        ["Mail"] = ["Accounts", "Calls", "Events", "Meetings", "Storage", "ClientApi", "AdminApi", "Administration"],
         ["ClientApi"] = ["AdminApi", "Administration"],
         ["Administration"] = ["ClientApi"],
         ["AdminApi"] = ["ClientApi"],
-        ["Storage"] = ["Accounts", "Calls", "Events", "Meetings", "ClientApi", "AdminApi", "Administration"],
+        ["Storage"] = ["Accounts", "Calls", "Events", "Meetings", "Mail", "ClientApi", "AdminApi", "Administration"],
         ["Diagnostics"] = ["ClientApi", "AdminApi", "Administration"],
         ["Hosting"] = [],
     };

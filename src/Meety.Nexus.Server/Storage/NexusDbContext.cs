@@ -18,6 +18,10 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<EnrolmentCode> Codes => Set<EnrolmentCode>();
 
+    public DbSet<EmailCode> EmailCodes => Set<EmailCode>();
+
+    public DbSet<Picture> Pictures => Set<Picture>();
+
     public DbSet<DirectoryEntry> Directory => Set<DirectoryEntry>();
 
     public DbSet<UserSetting> UserSettings => Set<UserSetting>();
@@ -56,7 +60,12 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             user.Property(row => row.LoginName).HasMaxLength(User.MaxNameLength);
             user.Property(row => row.LoginKey).HasMaxLength(User.MaxNameLength);
             user.Property(row => row.DisplayName).HasMaxLength(User.MaxNameLength);
+            user.Property(row => row.Email).HasMaxLength(User.MaxEmailLength);
+            user.Property(row => row.EmailKey).HasMaxLength(User.MaxEmailLength);
+            user.Property(row => row.ShowsPresence).HasDefaultValue(true);
+            user.Property(row => row.Picture).HasMaxLength(Picture.MaxVersionLength);
             user.HasIndex(row => row.LoginKey).IsUnique();
+            user.HasIndex(row => row.EmailKey).IsUnique();
         });
 
         modelBuilder.Entity<UserSetting>(setting =>
@@ -92,6 +101,24 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             code.Property(row => row.UserId).ValueGeneratedNever();
             code.HasIndex(row => row.CodeHash).IsUnique();
             code.HasOne<User>().WithOne().HasForeignKey<EnrolmentCode>(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EmailCode>(code =>
+        {
+            code.ToTable("email_codes");
+            code.HasKey(row => row.CodeHash);
+            code.Property(row => row.Purpose).HasConversion(Word<EmailCodePurpose>()).HasMaxLength(MaxWordLength);
+            code.Property(row => row.Email).HasMaxLength(User.MaxEmailLength);
+            code.HasOne<User>().WithMany().HasForeignKey(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<Picture>(picture =>
+        {
+            picture.ToTable("pictures");
+            picture.HasKey(row => row.UserId);
+            picture.Property(row => row.UserId).ValueGeneratedNever();
+            picture.Property(row => row.Type).HasMaxLength(MaxWordLength);
+            picture.HasOne<User>().WithOne().HasForeignKey<Picture>(row => row.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<Call>(call =>

@@ -5,6 +5,7 @@ using Meety.Nexus.Server.Calls;
 using Meety.Nexus.Server.ClientApi;
 using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Events;
+using Meety.Nexus.Server.Mail;
 using Meety.Nexus.Server.Meetings;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Authentication;
@@ -56,6 +57,10 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<AuditOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<CallOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<MeetyOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<MeetingOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<MailOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<EmailOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<PictureOptions>>().Value;
                 }
             }
             catch (OptionsValidationException refused)
@@ -115,6 +120,12 @@ public static partial class NexusServer
         builder.Services.AddOptions<CallOptions>().Bind(builder.Configuration.GetSection(CallOptions.SectionName)).ValidateDataAnnotations();
         builder.Services.AddSingleton<IValidateOptions<MeetyOptions>, MeetyOptionsValidator>();
         builder.Services.AddOptions<MeetyOptions>().Bind(builder.Configuration.GetSection(MeetyOptions.SectionName));
+        builder.Services.AddOptions<MeetingOptions>().Bind(builder.Configuration.GetSection(MeetingOptions.SectionName)).ValidateDataAnnotations();
+        builder.Services.AddSingleton<IValidateOptions<MailOptions>, MailOptionsValidator>();
+        builder.Services.AddOptions<MailOptions>().Bind(builder.Configuration.GetSection(MailOptions.SectionName));
+        builder.Services.AddOptions<EmailOptions>().Bind(builder.Configuration.GetSection(EmailOptions.SectionName)).ValidateDataAnnotations()
+            .Validate<IOptions<MailOptions>>((email, mail) => !email.SignIn || mail.Value.IsOn, $"{EmailOptions.SectionName}:{nameof(EmailOptions.SignIn)} needs {MailOptions.SectionName}.");
+        builder.Services.AddOptions<PictureOptions>().Bind(builder.Configuration.GetSection(PictureOptions.SectionName));
         builder.Services.AddSingleton<PublicAddress>();
         builder.Services.AddSingleton<AdminAddress>();
         builder.Services.AddSingleton(TimeProvider.System);
@@ -126,6 +137,19 @@ public static partial class NexusServer
         // First: hosted services stop in reverse order, so ownership is given up last.
         builder.Services.AddNexusStorage();
         builder.Services.AddHealthChecks().AddCheck<OwnershipHealthCheck>("database", tags: [DiagnosticsEndpoints.ReadyTag]);
+        builder.Services.AddSingleton<SmtpDelivery>();
+        builder.Services.AddSingleton<Mailer>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<Mailer>());
+        builder.Services.AddSingleton<EmailMessages>();
+        builder.Services.AddSingleton<EmailLimits>();
+        builder.Services.AddSingleton<EmailService>();
+        builder.Services.AddSingleton<EmailSignIn>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<EmailSignIn>());
+        builder.Services.AddSingleton<PictureService>();
+        builder.Services.AddSingleton(provider => new GravatarClient(provider.GetRequiredService<IOptions<PictureOptions>>(), provider.GetRequiredService<ILogger<GravatarClient>>()));
+        builder.Services.AddSingleton(new PresenceTimes());
+        builder.Services.AddSingleton<PresenceService>();
+        builder.Services.AddHostedService(provider => provider.GetRequiredService<PresenceService>());
         builder.Services.AddSingleton<AccountService>();
         builder.Services.AddSingleton<DeviceService>();
         builder.Services.AddSingleton<DirectoryService>();

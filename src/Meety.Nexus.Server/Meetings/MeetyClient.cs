@@ -109,10 +109,11 @@ public sealed partial class MeetyClient : IDisposable
 
     /// <summary>Creates one meeting. Only an answer that says "not started" is repeated, once:
     /// otherwise a second meeting could stay behind.</summary>
-    /// <param name="type">Both people have agreed to it: one by calling, the other by accepting.</param>
+    /// <param name="type">Both people have agreed to it: one by calling, the other by accepting. <c>null</c> for a meeting
+    /// without a call: its link is passed on, so everybody decides about the own devices on Meety's page.</param>
     /// <param name="deadline">There is no waiting beyond it.</param>
     /// <param name="stopping">Ends the request and the waiting.</param>
-    public async Task<MeetingAnswer> CreateAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
+    public async Task<MeetingAnswer> CreateAsync(CallType? type, DateTimeOffset deadline, CancellationToken stopping)
     {
         long began = Stopwatch.GetTimestamp();
         MeetingAnswer answer = await AskPatientlyAsync(type, deadline, stopping).ConfigureAwait(false);
@@ -274,7 +275,7 @@ public sealed partial class MeetyClient : IDisposable
         }
     }
 
-    private async Task<MeetingAnswer> AskPatientlyAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
+    private async Task<MeetingAnswer> AskPatientlyAsync(CallType? type, DateTimeOffset deadline, CancellationToken stopping)
     {
         for (bool first = true; ; first = false)
         {
@@ -295,7 +296,7 @@ public sealed partial class MeetyClient : IDisposable
     }
 
     /// <returns>No answer if Meety asks to come back after the pause.</returns>
-    private async Task<(MeetingAnswer? Answer, TimeSpan Pause)> AskAsync(CallType type, DateTimeOffset deadline, CancellationToken stopping)
+    private async Task<(MeetingAnswer? Answer, TimeSpan Pause)> AskAsync(CallType? type, DateTimeOffset deadline, CancellationToken stopping)
     {
         TimeSpan left = deadline - _time.GetUtcNow();
         if (left <= TimeSpan.Zero)
@@ -309,7 +310,9 @@ public sealed partial class MeetyClient : IDisposable
         {
             using HttpRequestMessage request = new(HttpMethod.Post, new Uri("/integration/v1/meetings", UriKind.Relative))
             {
-                Content = JsonContent.Create(new Opening(Camera: type is CallType.Video, Microphone: true, JoinDirectly: true, CloseOnLeave: true)),
+                Content = JsonContent.Create(type is null
+                    ? new Opening(false, false, false, false)
+                    : new Opening(Camera: type is CallType.Video, Microphone: true, JoinDirectly: true, CloseOnLeave: true)),
             };
             request.Headers.Authorization = _key;
             using HttpResponseMessage response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);

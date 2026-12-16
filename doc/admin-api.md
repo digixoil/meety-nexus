@@ -123,12 +123,14 @@ are allowed for each address, and 20 for each name.
 | Request | Body → answer | Problems |
 |---|---|---|
 | `GET /users` | → `users`, `more`. By login name, 50 at a time. `search`: a part of a name, `loginName`: exactly this one, `after`: continue after this login name | `invalid-search` |
-| `POST /users` | `loginName`, optional `displayName` → `201` the user | `invalid-name`, `login-name-taken` |
+| `POST /users` | `loginName`, optional `displayName`, `email` → `201` the user | `invalid-name`, `login-name-taken`, `invalid-email`, `email-taken` |
 | `GET /users/{id}` | → the user | `user-not-found` |
-| `PATCH /users/{id}` | Any of `loginName`, `displayName`, `disabled` → the user | `invalid-name`, `login-name-taken`, `user-not-found` |
+| `PATCH /users/{id}` | Any of `loginName`, `displayName`, `disabled`, `email` → the user. An empty `email` removes the address | `invalid-name`, `login-name-taken`, `invalid-email`, `email-taken`, `confirmation-required`, `user-not-found` |
 | `DELETE /users/{id}` | → `204` | `confirmation-required`, `user-not-found` |
 | `POST /users/{id}/code` | → `201` `code`, `url`, `expiresAt` | `confirmation-required`, `user-disabled`, `user-not-found` |
 | `DELETE /users/{id}/code` | → `204`. The unused code stops working | `user-not-found` |
+| `GET /users/{id}/picture/{version}` | → the picture as a file. `version` is `picture` of the user | `picture-not-found` |
+| `DELETE /users/{id}/picture` | → `204` | `user-not-found` |
 | `GET /users/{id}/devices` | → `devices`: `id`, `name`, `enrolledAt`, `lastContactAt`, `connected` | `user-not-found` |
 | `DELETE /users/{id}/devices` | → `removed`: how many were signed out | `user-not-found` |
 | `DELETE /users/{id}/devices/{deviceId}` | → `204` | `device-not-found`, `user-not-found` |
@@ -144,13 +146,17 @@ A user looks like this:
   "createdAt": "2026-12-11T06:37:25.918+00:00",
   "devices": 2,
   "connected": 1,
-  "codeExpiresAt": null
+  "codeExpiresAt": null,
+  "email": "carla@example.com",
+  "picture": null
 }
 ```
 
 - A login name has 2 to 32 characters: `A`–`Z`, `a`–`z`, `0`–`9`, `.`, `_`,
   `-`, beginning with a letter or digit. Upper and lower case do not make a
   difference. A display name has 1 to 64 visible characters.
+- **An address** that an administrator sets counts as confirmed. If sign-in by e-mail is on, whoever has that mailbox can
+  sign in as the user, so changing it needs the password again. The address from before gets a mail.
 - **Disabling** ends the present call, signs out all devices and withdraws the
   code, in one change. Enabling brings back neither devices nor code.
 - **Deleting** also removes the directory, the settings and the name. Others
@@ -161,7 +167,8 @@ A user looks like this:
 
 | Request | Answer | Problems |
 |---|---|---|
-| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`. A part that is `null` could not be determined | |
+| `GET /status` | `server`, `database`, `accounts`, `calls`, `meety`, `mail`. A part that is `null` could not be determined | |
+| `POST /mail/test` | `address` → `failure`: why the mail server has not taken the mail, or `null` | `invalid-email`, `switched-off` |
 | `GET /audit` | `records`, `more`. The newest first, 50 at a time. `from`, `to`, `action`, `user` choose, `before` continues with older ones | `invalid-search` |
 
 ```json
@@ -175,7 +182,8 @@ A user looks like this:
     "lastDay": [{ "outcome": "ended", "count": 1 }], "lastWeek": [{ "outcome": "ended", "count": 1 }] },
   "meety": { "reachable": true, "integrationApi": true, "version": "0.4.3", "updateTo": null,
     "checkedAt": "2026-12-11T06:37:26.034+00:00",
-    "lastRequest": { "at": "2026-12-11T06:36:58.412+00:00", "result": "created" } }
+    "lastRequest": { "at": "2026-12-11T06:36:58.412+00:00", "result": "created" } },
+  "mail": { "on": true, "lastSentAt": "2026-12-11T06:30:02.118+00:00", "lastFailure": null }
 }
 ```
 
@@ -223,6 +231,10 @@ The format is the one of the [Client API](client-api.md#problems). Decide by
 | `invalid-name` | 400 | See the rules for names above |
 | `login-name-taken` | 409 | Another user has this login name |
 | `user-not-found`, `device-not-found` | 404 | |
+| `invalid-email` | 400 | Not an e-mail address like `name@example.com` |
+| `email-taken` | 409 | Another user has this address |
+| `picture-not-found` | 404 | None, or not this version any more |
+| `switched-off` | 403 | No mail server is set |
 | `user-disabled` | 409 | Enable the user first |
 | `invalid-search` | 400 | Too long, or no such action |
 | `too-many-requests` | 429 | Wait as long as `Retry-After` says |

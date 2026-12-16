@@ -6,6 +6,24 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+Updating from 0.4: the tables change, so make a backup first. Going back to 0.4 needs it. No
+setting has to change; mail, sign-in by e-mail and Gravatar are off until you switch them on. Seeing who is
+connected and new meetings are on, and can be switched off.
+
+### Added
+
+- People who have saved each other in their contacts see whether the other one is connected. Everybody can hide it
+  (`NEXUS_PRESENCE` switches it off for all).
+- Users can have an e-mail address, which they confirm with a code. With `NEXUS_EMAIL_SIGN_IN` they get their
+  codes to sign in by e-mail. It needs a mail server: [Mail](doc/deployment.md#mail).
+- Pictures of users, uploaded or, with `NEXUS_GRAVATAR`, taken from Gravatar.
+- **New meeting**: a signed-in user gets the link of a new meeting, to open it or pass it on, without knowing a
+  creation key of Meety (`NEXUS_MEETINGS`).
+- Nexus Admin, the Admin API and the command line: addresses and pictures of users, the state of the mail server,
+  and a test mail (`./nexus mail test`).
+- Programs can choose their token when they sign in, so a lost answer costs no code.
+
+
 ## [0.4.3] - 2026-12-16
 
 Nexus says when Meety is too old for it. Tested with Meety 0.4.3 and

@@ -47,6 +47,9 @@ spec:
             - name: Nexus__Meety__ApiKey
               valueFrom:
                 secretKeyRef: { name: meety-nexus-secrets, key: meety-api-key }
+            - name: Nexus__Mail__Password
+              valueFrom:
+                secretKeyRef: { name: meety-nexus-secrets, key: mail-password, optional: true }
             # The server makes the folder itself, open to nobody else. Whoever can use the socket in it may
             # administer Nexus.
             - name: Nexus__Admin__SocketPath

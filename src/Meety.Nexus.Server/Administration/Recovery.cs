@@ -31,6 +31,7 @@ public sealed class Recovery(
         await RecordBeginningAsync(actor, AuditAction.RevokeAll, cancellationToken).ConfigureAwait(false);
         Guid[] users = await ReadAsync(database => database.Users
             .Where(user => database.Devices.Any(device => device.UserId == user.Id) || database.Codes.Any(code => code.UserId == user.Id)
+                || database.EmailCodes.Any(code => code.UserId == user.Id)
                 || database.ActiveCalls.Any(active => active.UserId == user.Id))
             .Select(user => user.Id).ToArrayAsync(CancellationToken.None), CancellationToken.None).ConfigureAwait(false);
         int devices = 0;
@@ -105,6 +106,7 @@ public sealed class Recovery(
         (int sessions, int requests) = await changes.RunAsync([], async change =>
         {
             int endedSessions = await change.Database.AdminSessions.Where(LeftSessions(before, actor)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+            await change.Database.EmailCodes.Where(code => code.CreatedAt < before).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             int forgotten = await LeftRequests(change.Database, before).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             await change.RecordAsync(actor, AuditAction.Cleanup, count: endedSessions).ConfigureAwait(false);
             return (endedSessions, forgotten);

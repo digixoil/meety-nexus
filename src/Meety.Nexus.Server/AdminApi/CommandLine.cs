@@ -6,6 +6,7 @@ using System.Text.Json.Serialization;
 using Meety.Nexus.Server.Accounts;
 using Meety.Nexus.Server.Administration;
 using Meety.Nexus.Server.Hosting;
+using Meety.Nexus.Server.Mail;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Meety.Nexus.Server.AdminApi;
@@ -16,9 +17,10 @@ public static class CommandLine
 {
     private const string Usage = """
         Usage:
-          user create <login name> [--name <display name>]
+          user create <login name> [--name <display name>] [--email <address>]
           user list [<part of a name>]
-          user edit <login name> [--login <new login name>] [--name <new display name>]
+          user edit <login name> [--login <new login name>] [--name <new display name>] [--email <address>]
+                           --email "" removes the address
           user disable <login name>
           user enable <login name>
           user delete <login name> --yes
@@ -32,6 +34,7 @@ public static class CommandLine
           admin reset <name>
           admin remove <name>
           status
+          mail test <address>
           revoke-all --yes
           cleanup [--yes]
           keys renew --yes
@@ -64,14 +67,12 @@ public static class CommandLine
 
     private static Task RunAsync(Server server, string[] args, TextWriter output) => args switch
     {
-        ["user", "create", string login] => CreateUserAsync(server, login, null, output),
-        ["user", "create", string login, "--name", string name] => CreateUserAsync(server, login, name, output),
+        ["user", "create", string login, .. string[] more] when Read(more, "--name", "--email") is { } values =>
+            CreateUserAsync(server, new(login, values.GetValueOrDefault("--name"), values.GetValueOrDefault("--email")), output),
         ["user", "list"] => ListUsersAsync(server, null, output),
         ["user", "list", string text] => ListUsersAsync(server, text, output),
-        ["user", "edit", string login, "--login", string newLogin] => EditAsync(server, login, new(LoginName: newLogin), output),
-        ["user", "edit", string login, "--name", string name] => EditAsync(server, login, new(DisplayName: name), output),
-        ["user", "edit", string login, "--login", string newLogin, "--name", string name] => EditAsync(server, login, new(newLogin, name), output),
-        ["user", "edit", string login, "--name", string name, "--login", string newLogin] => EditAsync(server, login, new(newLogin, name), output),
+        ["user", "edit", string login, .. { Length: > 0 } more] when Read(more, "--login", "--name", "--email") is { } values =>
+            EditAsync(server, login, new(values.GetValueOrDefault("--login"), values.GetValueOrDefault("--name"), Email: values.GetValueOrDefault("--email")), output),
         ["user", "disable", string login] => DisableAsync(server, login, true, output),
         ["user", "enable", string login] => DisableAsync(server, login, false, output),
         ["user", "delete", string login] => ExplainDeletionAsync(server, login),
@@ -86,6 +87,7 @@ public static class CommandLine
         ["admin", "reset", string name] => ResetAdministratorAsync(server, name, output),
         ["admin", "remove", string name] => RemoveAdministratorAsync(server, name, output),
         ["status"] => ShowStatusAsync(server, output),
+        ["mail", "test", string address] => TestMailAsync(server, address, output),
         ["revoke-all"] => throw new CommandException("This signs out all devices of all users, withdraws all codes and ends all calls. Everybody needs a new code. Repeat it with --yes."),
         ["revoke-all", "--yes"] => RevokeAllAsync(server, output),
         ["cleanup"] => ShowLeftoversAsync(server, output),
@@ -96,9 +98,24 @@ public static class CommandLine
         _ => throw new CommandException(Usage),
     };
 
-    private static async Task CreateUserAsync(Server server, string login, string? name, TextWriter output)
+    /// <returns>The values by option, or <c>null</c> if it is something else.</returns>
+    private static Dictionary<string, string>? Read(string[] options, params ReadOnlySpan<string> known)
     {
-        UserInfo user = await server.SendAsync<UserInfo>(HttpMethod.Post, "users", new UserEndpoints.CreateUserRequest(login, name)).ConfigureAwait(false);
+        Dictionary<string, string> values = new(StringComparer.Ordinal);
+        for (int i = 0; i < options.Length; i += 2)
+        {
+            if (i + 1 == options.Length || !known.Contains(options[i]) || !values.TryAdd(options[i], options[i + 1]))
+            {
+                return null;
+            }
+        }
+
+        return values;
+    }
+
+    private static async Task CreateUserAsync(Server server, UserEndpoints.CreateUserRequest request, TextWriter output)
+    {
+        UserInfo user = await server.SendAsync<UserInfo>(HttpMethod.Post, "users", request).ConfigureAwait(false);
         await output.WriteLineAsync($"Created {user.LoginName} ({user.DisplayName}).").ConfigureAwait(false);
     }
 
@@ -124,7 +141,7 @@ public static class CommandLine
     {
         UserInfo user = await server.FindAsync(login).ConfigureAwait(false);
         user = await server.SendAsync<UserInfo>(HttpMethod.Patch, $"users/{user.Id}", change).ConfigureAwait(false);
-        await output.WriteLineAsync($"Now {user.LoginName} ({user.DisplayName}).").ConfigureAwait(false);
+        await output.WriteLineAsync($"Now {user.LoginName} ({user.DisplayName}){(user.Email is null ? null : $", {user.Email}")}.").ConfigureAwait(false);
     }
 
     private static async Task DisableAsync(Server server, string login, bool disabled, TextWriter output)
@@ -232,14 +249,36 @@ public static class CommandLine
         string meety = status.Meety is not { } known ? Unknown
             : !known.Reachable ? "does not answer"
             : $"answers, version {known.Version ?? "unknown"}{(known.UpdateTo is { } needed ? $" (TOO OLD, update to {needed})" : string.Empty)}, integration API {known.IntegrationApi switch { true => "on", false => "off", _ => "unknown" }}";
+        string mail = !status.Mail.On ? "off"
+            : (status.Mail.LastSentAt is { } sent ? $"last sent {Text(sent)}" : "nothing sent yet")
+                + (status.Mail.LastFailure is { } failed ? $", last problem {Text(failed.At)}: {Describe(failed.Failure)}" : null);
         await output.WriteLineAsync($"""
             Nexus     {status.Server.Version} ({status.Server.Commit ?? "unknown commit"}), since {Text(status.Server.StartedAt)}, {(status.Server.Ready ? "ready" : "NOT READY")}
             Database  {(status.Database is { } database ? $"PostgreSQL {database.Version}, {database.SizeBytes / 1_000_000} MB, {database.Connections} of {database.MaxConnections} connections" : Unknown)}
             Accounts  {(status.Accounts is { } accounts ? $"{accounts.Users} users, {accounts.DisabledUsers} disabled, {accounts.Devices} devices, {accounts.ConnectedDevices} connected" : Unknown)}
             Calls     {(status.Calls is { } calls ? $"{calls.CurrentCount} now, {calls.LastDay.Sum(outcome => outcome.Count)} in the last 24 hours" : Unknown)}
             Meety     {meety}
+            Mail      {mail}
             """).ConfigureAwait(false);
     }
+
+    private static async Task TestMailAsync(Server server, string address, TextWriter output)
+    {
+        OperationEndpoints.TestMailAnswer answer = await server.SendAsync<OperationEndpoints.TestMailAnswer>(
+            HttpMethod.Post, "mail/test", new OperationEndpoints.TestMailRequest(address)).ConfigureAwait(false);
+        await output.WriteLineAsync(answer.Failure is { } failure
+            ? throw new CommandException($"Not sent: {Describe(failure)}.")
+            : "The mail server has taken the mail. Look into the mailbox.").ConfigureAwait(false);
+    }
+
+    private static string Describe(MailFailure failure) => failure switch
+    {
+        MailFailure.NotReachable => "the mail server does not answer",
+        MailFailure.NotEncrypted => "no encrypted connection, check the security setting and the certificate",
+        MailFailure.SignInRefused => "the mail server refuses the user name or password",
+        MailFailure.Refused => "the mail server refuses the sender or the recipient",
+        _ => "a temporary problem of the mail server",
+    };
 
     private static async Task RevokeAllAsync(Server server, TextWriter output)
     {
