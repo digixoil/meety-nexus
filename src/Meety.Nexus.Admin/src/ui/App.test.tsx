@@ -158,6 +158,16 @@ describe('the overview', () => {
     );
   });
 
+  it('says why the mail server does not take a test mail', async () => {
+    await openSignedIn();
+    expect(await screen.findByRole('region', { name: 'Mail' })).toHaveTextContent('Last sent');
+    type('Send a test mail to', 'root@example.com');
+    click('Send');
+    expect(
+      await screen.findByText('The mail server refuses the user name or password.'),
+    ).toBeVisible();
+  });
+
   it('keeps the last values while Nexus is away, and goes on by itself', async () => {
     await openSignedIn();
     await screen.findByText('Alice Ahl');
@@ -202,6 +212,24 @@ describe('a user', () => {
     });
     expect(await screen.findByText(/There is an unused code/)).toBeVisible();
     expect(screen.queryByText('ABCD-EFGH')).toBeNull();
+  });
+
+  it('gets an e-mail address after the password, and loses the picture', async () => {
+    server.confirmed = false;
+    await openSignedIn(`#/users/${alice.id}`);
+    await screen.findByLabelText('E-mail');
+    type('E-mail', 'alice@example.com');
+    const form = screen.getByRole('form', { name: 'E-mail address' });
+    fireEvent.click(within(form).getByRole('button', { name: 'Save' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    fireEvent.change(dialog.getByLabelText('Password'), { target: { value: 'right' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(server.user.email).toBe('alice@example.com'));
+
+    expect(screen.getByRole('img', { name: 'Picture of Alice Ahl' })).toBeVisible();
+    click('Remove…');
+    click('Remove');
+    await waitFor(() => expect(screen.queryByRole('img', { name: /^Picture/ })).toBeNull());
   });
 
   it('can be disabled and enabled', async () => {

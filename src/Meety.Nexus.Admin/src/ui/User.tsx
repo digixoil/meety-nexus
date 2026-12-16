@@ -33,6 +33,8 @@ export function User({ session, id }: { session: Session; id: string }) {
             user={value.user}
             changed={reload}
           />
+          <Email key={value.user.email} session={session} user={value.user} changed={reload} />
+          {value.user.picture && <Picture session={session} user={value.user} changed={reload} />}
           {!value.user.disabled && <Code session={session} user={value.user} changed={reload} />}
           <Devices session={session} id={id} devices={value.devices} changed={reload} />
           <Account session={session} user={value.user} changed={reload} />
@@ -91,6 +93,59 @@ function Names({ session, user, changed }: Part) {
         Created {timeText(user.createdAt)}. <a href={`#/audit?user=${user.id}`}>Audit records</a>
       </small>
     </form>
+  );
+}
+
+/** What an administrator enters counts as confirmed. */
+function Email({ session, user, changed }: Part) {
+  const [email, setEmail] = useState(user.email ?? '');
+  const { busy, problem, run } = useAction(session);
+  return (
+    <form
+      className="card"
+      aria-label="E-mail address"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void run(async () => {
+          await session.requests.changeUser(user.id, { email: email.trim() });
+          changed();
+        });
+      }}
+    >
+      <div className="line">
+        <Field
+          label="E-mail"
+          hint="With sign-in by e-mail, whoever reads this mailbox can sign in as this user."
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="off"
+        />
+        <button disabled={busy || email.trim() === (user.email ?? '')}>Save</button>
+      </div>
+      <ProblemLine text={problem} />
+    </form>
+  );
+}
+
+function Picture({ session, user, changed }: Part) {
+  return (
+    <section className="card" aria-labelledby="picture">
+      <h2 id="picture">Picture</h2>
+      <img
+        className="picture"
+        src={`/admin/v1/users/${user.id}/picture/${user.picture}`}
+        alt={`Picture of ${user.displayName}`}
+        width="96"
+        height="96"
+      />
+      <Careful
+        label="Remove"
+        effect="Everybody sees the initials again. The user can choose another picture."
+        session={session}
+        work={() => session.requests.removePicture(user.id).then(changed)}
+      />
+    </section>
   );
 }
 

@@ -36,7 +36,9 @@ export type AuditAction =
   | 'removeAllDevices'
   | 'revokeAll'
   | 'cleanup'
-  | 'renewKeys';
+  | 'renewKeys'
+  | 'changeEmail'
+  | 'removePicture';
 
 export interface AuditAnswer {
   /** The newest first. */
@@ -107,6 +109,8 @@ export interface ChangeUserRequest {
   displayName?: null | string;
   /** Disabling signs out all devices and ends the present call. Enabling brings no device back. */
   disabled?: null | boolean;
+  /** E-mail address, or an empty text to remove it. It counts as confirmed, and the address from before gets a mail. Needs a confirmation. */
+  email?: null | string;
 }
 
 export interface CodeAnswer {
@@ -123,6 +127,8 @@ export interface CreateUserRequest {
   loginName: string;
   /** What others see. Missing: the login name. */
   displayName?: null | string;
+  /** E-mail address. It counts as confirmed, and other users do not see it. */
+  email?: null | string;
 }
 
 export interface CurrentCall {
@@ -168,6 +174,13 @@ export interface DeviceInfo {
   connected: boolean;
 }
 
+export interface LastMailFailure {
+  /** When. */
+  at: string;
+  /** Why. */
+  failure: MailFailure;
+}
+
 export interface LastMeetingRequest {
   /** When the answer came. */
   at: string;
@@ -189,6 +202,19 @@ export interface Leftovers {
   sessions: number;
   /** Remembered starts of calls. */
   requests: number;
+}
+
+/** Why a mail was not delivered, in words that contain nothing of it. */
+export type MailFailure =
+  'notReachable' | 'notEncrypted' | 'signInRefused' | 'refused' | 'temporaryProblem';
+
+export interface MailStatus {
+  /** A mail server is set. */
+  on: boolean;
+  /** Since the start of Nexus; `null` if there was none. */
+  lastSentAt: null | string;
+  /** Since the start of Nexus; `null` if there was none. */
+  lastFailure: null | LastMailFailure;
 }
 
 export type MeetingRequestResult = 'created' | 'noFreeMeeting' | 'unavailable';
@@ -282,6 +308,18 @@ export interface Status {
   calls: null | CallStatus;
   /** As far as Nexus knows. It does not know who is in a meeting. */
   meety: null | MeetyStatus;
+  /** The mail server. */
+  mail: MailStatus;
+}
+
+export interface TestMailAnswer {
+  /** Why the mail server has not taken it; `null` if it has. */
+  failure: null | MailFailure;
+}
+
+export interface TestMailRequest {
+  /** Who gets it. */
+  address: string;
 }
 
 export interface UserDevicesAnswer {
@@ -307,6 +345,10 @@ export interface UserInfo {
   connected: number;
   /** Of the unused one-time code; `null` if there is none. */
   codeExpiresAt: null | string;
+  /** The e-mail address; `null` if there is none. Other users do not see it. */
+  email: null | string;
+  /** The version of the picture; `null` if there is none. */
+  picture: null | string;
 }
 
 export interface UsersAnswer {

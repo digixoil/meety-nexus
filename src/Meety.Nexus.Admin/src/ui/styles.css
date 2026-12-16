@@ -307,3 +307,8 @@ dialog::backdrop {
   outline: 3px solid var(--main);
   outline-offset: 2px;
 }
+
+.picture {
+  border-radius: 0.75rem;
+  object-fit: cover;
+}

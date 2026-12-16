@@ -53,6 +53,7 @@ export const status: Status = {
     checkedAt: '2026-12-11T09:00:00Z',
     lastRequest: null,
   },
+  mail: { on: true, lastSentAt: '2026-12-11T08:30:00Z', lastFailure: null },
 };
 
 export const alice: UserInfo = {
@@ -64,6 +65,8 @@ export const alice: UserInfo = {
   devices: 1,
   connected: 1,
   codeExpiresAt: null,
+  email: null,
+  picture: 'v1',
 };
 
 export const record = (id: number): AuditEntry => ({
@@ -159,6 +162,7 @@ export class Server {
       !this.confirmed &&
       ((method !== 'GET' && path.startsWith('recovery')) ||
         path === 'me/password' ||
+        (method === 'PATCH' && content?.email !== undefined) ||
         request === `DELETE users/${alice.id}`)
     ) {
       return problem(403, 'confirmation-required', 'Enter your password again.');
@@ -181,6 +185,11 @@ export class Server {
       case `PATCH /users/${alice.id}`:
         this.user = { ...this.user, ...content };
         return [200, this.user];
+      case `DELETE /users/${alice.id}/picture`:
+        this.user = { ...this.user, picture: null };
+        return [204];
+      case 'POST /mail/test':
+        return [200, { failure: 'signInRefused' }];
       case `DELETE /users/${alice.id}`:
         return [204];
       case `POST /users/${alice.id}/code`: {

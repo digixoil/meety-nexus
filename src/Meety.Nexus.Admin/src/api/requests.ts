@@ -6,6 +6,7 @@ import type {
   RemovedAnswer,
   SessionAnswer,
   Status,
+  TestMailAnswer,
   UserDevicesAnswer,
   UserInfo,
   UsersAnswer,
@@ -78,6 +79,7 @@ export class Requests {
   changePassword = (password: string) => this.#send<undefined>('PUT', 'me/password', { password });
 
   status = (signal: AbortSignal) => this.#send<Status>('GET', 'status', undefined, signal);
+  testMail = (address: string) => this.#send<TestMailAnswer>('POST', 'mail/test', { address });
   audit = (filter: AuditFilter, signal?: AbortSignal) =>
     this.#send<AuditAnswer>('GET', `audit?${query({ ...filter })}`, undefined, signal);
 
@@ -85,12 +87,17 @@ export class Requests {
     this.#send<UsersAnswer>('GET', `users?${query({ search, after })}`, undefined, signal);
   user = (id: string, signal?: AbortSignal) =>
     this.#send<UserInfo>('GET', `users/${id}`, undefined, signal);
-  createUser = (loginName: string, displayName: string) =>
-    this.#send<UserInfo>('POST', 'users', { loginName, displayName: displayName || null });
+  createUser = (loginName: string, displayName: string, email: string) =>
+    this.#send<UserInfo>('POST', 'users', {
+      loginName,
+      displayName: displayName || null,
+      email: email || null,
+    });
   changeUser = (
     id: string,
-    change: { loginName?: string; displayName?: string; disabled?: boolean },
+    change: { loginName?: string; displayName?: string; disabled?: boolean; email?: string },
   ) => this.#send<UserInfo>('PATCH', `users/${id}`, change);
+  removePicture = (id: string) => this.#send<undefined>('DELETE', `users/${id}/picture`);
   deleteUser = (id: string) => this.#send<undefined>('DELETE', `users/${id}`);
   createCode = (id: string) => this.#send<CodeAnswer>('POST', `users/${id}/code`);
   withdrawCode = (id: string) => this.#send<undefined>('DELETE', `users/${id}/code`);

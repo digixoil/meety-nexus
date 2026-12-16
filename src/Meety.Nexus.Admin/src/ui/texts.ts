@@ -1,4 +1,4 @@
-import type { AuditAction, AuditEntry, CallState } from '../api';
+import type { AuditAction, AuditEntry, CallState, MailFailure } from '../api';
 
 export const notAvailable = 'not available';
 
@@ -58,6 +58,16 @@ export const actionTexts: Record<AuditAction, string> = {
   revokeAll: 'Sign out everybody',
   cleanup: 'Clean up',
   renewKeys: 'Renew keys',
+  changeEmail: 'Change e-mail',
+  removePicture: 'Remove picture',
+};
+
+export const mailTexts: Record<MailFailure, string> = {
+  notReachable: 'The mail server does not answer.',
+  notEncrypted: 'No encrypted connection to the mail server.',
+  signInRefused: 'The mail server refuses the user name or password.',
+  refused: 'The mail server refuses the mail.',
+  temporaryProblem: 'The mail server cannot take it now.',
 };
 
 const short = (id: string) => id.slice(0, 8);

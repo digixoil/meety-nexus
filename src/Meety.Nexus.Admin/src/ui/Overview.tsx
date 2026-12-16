@@ -1,7 +1,8 @@
+import { useState, type ReactNode } from 'react';
 import type { CallState, MeetingRequestResult, OutcomeCount, Session, Status } from '../api';
-import { useLoaded } from './hooks';
-import { PageTitle, ProblemLine } from './parts';
-import { durationText, notAvailable, sizeText, stateTexts, timeText } from './texts';
+import { useAction, useLoaded } from './hooks';
+import { Field, PageTitle, ProblemLine } from './parts';
+import { durationText, mailTexts, notAvailable, sizeText, stateTexts, timeText } from './texts';
 
 const every = 5_000;
 
@@ -11,12 +12,22 @@ export function Overview({ session }: { session: Session }) {
     <main>
       <PageTitle>Overview</PageTitle>
       <ProblemLine text={problem} />
-      {status ? <Parts status={status} /> : !problem && <p>Loading…</p>}
+      {status ? <Parts session={session} status={status} /> : !problem && <p>Loading…</p>}
     </main>
   );
 }
 
-function Parts({ status: { server, database, accounts, calls, meety } }: { status: Status }) {
+function Parts({
+  session,
+  status: { server, database, accounts, calls, meety, mail },
+}: {
+  session: Session;
+  status: Status;
+}) {
+  const failed =
+    mail.lastFailure && !(mail.lastSentAt && mail.lastSentAt > mail.lastFailure.at)
+      ? mail.lastFailure
+      : null;
   return (
     <>
       <div className="tiles">
@@ -87,6 +98,26 @@ function Parts({ status: { server, database, accounts, calls, meety } }: { statu
           }
         />
         <Part
+          title="Mail"
+          good={mail.on && !failed}
+          state={mail.on ? (failed ? mailTexts[failed.failure] : 'On') : undefined}
+          values={
+            mail.on
+              ? [
+                  [
+                    'Last sent',
+                    mail.lastSentAt ? timeText(mail.lastSentAt) : 'None since the start',
+                  ],
+                  ...(mail.lastFailure
+                    ? [['Last failure', timeText(mail.lastFailure.at)] as const]
+                    : []),
+                ]
+              : null
+          }
+        >
+          {mail.on ? <TestMail session={session} /> : <p>Off: no mail server is set.</p>}
+        </Part>
+        <Part
           title="Users and devices"
           state={accounts ? undefined : notAvailable}
           values={
@@ -153,11 +184,13 @@ function Part({
   state,
   good,
   values,
+  children,
 }: {
   title: string;
   state?: string;
   good?: boolean;
   values: (readonly [string, string | number])[] | null;
+  children?: ReactNode;
 }) {
   return (
     <section className="card" aria-label={title}>
@@ -173,7 +206,39 @@ function Part({
           ))}
         </dl>
       )}
+      {children}
     </section>
+  );
+}
+
+function TestMail({ session }: { session: Session }) {
+  const [address, setAddress] = useState('');
+  const [result, setResult] = useState('');
+  const { busy, problem, run } = useAction(session);
+  return (
+    <form
+      className="line"
+      aria-label="Test mail"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setResult('');
+        void run(async () => {
+          const { failure } = await session.requests.testMail(address);
+          setResult(failure ? mailTexts[failure] : 'The mail server has taken it.');
+        });
+      }}
+    >
+      <Field
+        label="Send a test mail to"
+        type="email"
+        value={address}
+        onChange={(event) => setAddress(event.target.value)}
+        required
+      />
+      <button disabled={busy}>Send</button>
+      <p role="status">{result}</p>
+      <ProblemLine text={problem} />
+    </form>
   );
 }
 

@@ -106,6 +106,7 @@ function List({
 function NewUser({ session }: { session: Session }) {
   const [login, setLogin] = useState('');
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
   const { busy, problem, run } = useAction(session);
   return (
     <form
@@ -114,7 +115,7 @@ function NewUser({ session }: { session: Session }) {
       onSubmit={(event) => {
         event.preventDefault();
         void run(async () => {
-          const user = await session.requests.createUser(login, name);
+          const user = await session.requests.createUser(login, name, email);
           location.hash = `#/users/${user.id}`;
         });
       }}
@@ -137,6 +138,13 @@ function NewUser({ session }: { session: Session }) {
           onChange={(event) => setName(event.target.value)}
           autoComplete="off"
           maxLength={64}
+        />
+        <Field
+          label="E-mail (optional)"
+          type="email"
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          autoComplete="off"
         />
         <button className="main" disabled={busy}>
           Create
