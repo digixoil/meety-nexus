@@ -43,8 +43,8 @@ public sealed class PresenceTests(PostgresServer postgres)
         Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
         await SaveAsync(scene.Alice, scene.Bob);
         await SaveAsync(scene.Bob, scene.Alice);
+        await SettledAsync(scene); // That they saved each other is told before she listens.
         await using Listener alice = await scene.Alice.ListenAsync();
-        await SettledAsync(scene);
         Assert.Empty(await ConnectedAsync(scene.Alice));
 
         Listener first = await scene.Bob.ListenAsync();
@@ -69,10 +69,11 @@ public sealed class PresenceTests(PostgresServer postgres)
         await using Scene scene = await SceneAsync();
         await SaveAsync(scene.Alice, scene.Bob);
         await SaveAsync(scene.Bob, scene.Alice);
-        await using Listener alice = await scene.Alice.ListenAsync();
         Listener bob = await scene.Bob.ListenAsync();
-        await UntilPresenceAsync(alice);
         await scene.Server.UntilAsync(async () => (await ConnectedAsync(scene.Alice)).Length == 1);
+        await SettledAsync(scene); // What has happened so far is told before she listens.
+        await using Listener alice = await scene.Alice.ListenAsync();
+        await scene.Server.UntilAsync(async () => (await ConnectedAsync(scene.Bob)).Length == 1);
 
         Assert.Equal(HttpStatusCode.NoContent, (await scene.Bob.PatchAsync("/api/v1/account", new { showsPresence = false })).Status);
         await UntilPresenceAsync(alice);

@@ -6,9 +6,17 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
-Updating from 0.4: the tables change, so make a backup first. Going back to 0.4 needs it. No
-setting has to change; mail, sign-in by e-mail and Gravatar are off until you switch them on. Seeing who is
-connected and new meetings are on, and can be switched off.
+## [0.4.4] - 2026-12-16
+
+Who is connected, pictures, e-mail addresses, sign-in by e-mail, and new meetings without a call. Tested with
+Meety 0.4.3 and PostgreSQL 18.
+
+**This release changes the tables, so make a backup first.** Going back to 0.4.3 needs it. That also concerns
+installations that follow `0.4` or `latest`.
+
+Updating from 0.4.3: make the [backup](doc/deployment.md#update), then set `NEXUS_VERSION=0.4.4`. No setting has to
+change. Every Meety 0.4.x works. Seeing who is connected and new meetings are on; `NEXUS_PRESENCE=false` and
+`NEXUS_MEETINGS=false` switch them off. Mail, sign-in by e-mail and Gravatar are off until you switch them on.
 
 ### Added
 
@@ -27,6 +35,7 @@ connected and new meetings are on, and can be switched off.
 
 - New installations from the presets `complete` and `existing-meety` sign out devices that had no contact for 180 days.
   Existing ones stay as they are; set `NEXUS_REMOVE_DEVICES_AFTER_DAYS` to have it too.
+- The web client uses Meety Nexus UI 0.2.0.
 
 ## [0.4.3] - 2026-12-16
 
@@ -268,7 +277,8 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.3...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.4...HEAD
+[0.4.4]: https://github.com/russlank/meety-nexus/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/russlank/meety-nexus/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/russlank/meety-nexus/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/russlank/meety-nexus/compare/v0.4.0...v0.4.1

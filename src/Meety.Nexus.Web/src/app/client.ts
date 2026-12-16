@@ -29,7 +29,7 @@ export interface ClientState {
   offeredCode: string | null;
   user: Person | null;
   /** What the user has decided, and what the server offers. `null` until it is known, and always
-   * with servers before 0.5. */
+   * with servers before 0.4.4. */
   own: OwnAccount | null;
   /** The IDs of people who are known to be connected. Nothing is known about the others. */
   online: ReadonlySet<string>;
@@ -275,7 +275,7 @@ export class Client {
   version = (signal?: AbortSignal) => this.#api.version(signal);
 
   /** Whether this server sends codes to sign in by e-mail. */
-  signsInByEmail = (signal: AbortSignal) => this.#api.signInByEmail(signal).catch(() => false); // Servers before 0.5 do not know the question.
+  signsInByEmail = (signal: AbortSignal) => this.#api.signInByEmail(signal).catch(() => false); // Servers before 0.4.4 do not know the question.
 
   requestSignInCode = (address: string) => this.#api.requestSignInCode(address);
 

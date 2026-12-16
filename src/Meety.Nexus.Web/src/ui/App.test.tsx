@@ -562,7 +562,7 @@ test('a new meeting: its link is shown until it is closed', async () => {
 
 test('what the server does not offer is not shown', async () => {
   open();
-  server.account = null; // Before 0.5.
+  server.account = null; // Before 0.4.4.
   await answer(signedIn);
   await act(() => server.event('sync'));
   await answer({ revision: 1, current: null });

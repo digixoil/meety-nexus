@@ -759,7 +759,7 @@ test('what the user decided on another device arrives here, with the new picture
   leave();
 });
 
-test('a server before 0.5 has nothing to decide, and is not asked again and again', async () => {
+test('a server before 0.4.4 has nothing to decide, and is not asked again and again', async () => {
   server.account = null;
   await connect();
   client.watchOwn();

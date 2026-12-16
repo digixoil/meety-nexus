@@ -441,14 +441,14 @@ docker compose up -d --wait
 
 | `NEXUS_VERSION` | Follows |
 |---|---|
-| `0.4.3` | Nothing. Recommended |
-| `0.4` | Corrections of 0.4 |
+| `0.4.4` | Nothing. Recommended |
+| `0.4` | Every release of 0.4. They can change the tables, as 0.4.4 does. Only with backups that you have tried |
 | `latest` | Every release. Only with backups that you have tried |
 
 ### Which Meety
 
 **Take the same first two numbers:** every Nexus 0.4.x works with every Meety 0.4.x.
-The last number is a correction of one of the two and may differ.
+The last number may differ.
 
 - **Updating: Meety first, then Nexus.** With `compose.meety.yaml` both come
   together, unless `MEETY_IMAGE` is set.
