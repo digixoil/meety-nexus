@@ -13,7 +13,7 @@ public sealed record RevokedSignIns(int Users, int Devices);
 /// <param name="Before">The last start of the server. Only what nobody has used since counts.</param>
 /// <param name="Calls">That are not over.</param>
 /// <param name="MeetingsReady">Those among them with a meeting. People may still be talking there.</param>
-/// <param name="Codes">Unused one-time codes.</param>
+/// <param name="Codes">Unused one-time codes, also those sent by e-mail.</param>
 /// <param name="Sessions">Of other administrators, or other sign-ins of the same one.</param>
 /// <param name="Requests">Remembered starts of calls.</param>
 public sealed record Leftovers(DateTimeOffset Before, int Calls, int MeetingsReady, int Codes, int Sessions, int Requests);
@@ -57,7 +57,8 @@ public sealed class Recovery(
             before,
             await database.Calls.CountAsync(LeftCalls(before), cancellationToken).ConfigureAwait(false),
             await database.Calls.Where(LeftCalls(before)).CountAsync(call => call.State == CallState.Ready, cancellationToken).ConfigureAwait(false),
-            await database.Codes.CountAsync(code => code.CreatedAt < before, cancellationToken).ConfigureAwait(false),
+            await database.Codes.CountAsync(code => code.CreatedAt < before, cancellationToken).ConfigureAwait(false)
+                + await database.EmailCodes.CountAsync(code => code.CreatedAt < before, cancellationToken).ConfigureAwait(false),
             await database.AdminSessions.CountAsync(LeftSessions(before, actor), cancellationToken).ConfigureAwait(false),
             await LeftRequests(database, before).CountAsync(cancellationToken).ConfigureAwait(false)), cancellationToken).ConfigureAwait(false);
     }
@@ -88,11 +89,14 @@ public sealed class Recovery(
 
         int codes = 0;
         foreach (Guid user in await ReadAsync(database => database.Codes.Where(code => code.CreatedAt < before).Select(code => code.UserId)
+            .Union(database.EmailCodes.Where(code => code.CreatedAt < before).Select(code => code.UserId))
             .ToArrayAsync(CancellationToken.None), CancellationToken.None).ConfigureAwait(false))
         {
             codes += await changes.RunAsync([user], async change =>
             {
                 int withdrawn = await change.Database.Codes.Where(code => code.UserId == user && code.CreatedAt < before)
+                    .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false)
+                    + await change.Database.EmailCodes.Where(code => code.UserId == user && code.CreatedAt < before)
                     .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
                 if (withdrawn > 0)
                 {
@@ -106,7 +110,6 @@ public sealed class Recovery(
         (int sessions, int requests) = await changes.RunAsync([], async change =>
         {
             int endedSessions = await change.Database.AdminSessions.Where(LeftSessions(before, actor)).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
-            await change.Database.EmailCodes.Where(code => code.CreatedAt < before).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             int forgotten = await LeftRequests(change.Database, before).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
             await change.RecordAsync(actor, AuditAction.Cleanup, count: endedSessions).ConfigureAwait(false);
             return (endedSessions, forgotten);

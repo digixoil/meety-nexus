@@ -225,6 +225,47 @@ public sealed class OperationTests(PostgresServer postgres) : IAsyncLifetime
             string.Join(' ', ((string[])["calls", "meetingsReady", "codes", "sessions", "requests"]).Select(name => answer.GetProperty(name).GetInt32()));
     }
 
+    /// <summary>Codes sent by e-mail are leftovers too: counted before, removed and counted by the cleanup.</summary>
+    [Fact]
+    public async Task Cleanup_CountsCodesSentByEmail()
+    {
+        AdjustableClock clock;
+        string connection;
+        AdminPage used;
+        await using (Scene before = await SceneAsync(withMeetings: false))
+        {
+            (clock, connection) = (before.Clock, before.Connection);
+            used = await AdminPage.SignInAsync(before.Server);
+            await AddEmailCodeAsync("alice", "confirm"); // Only one sent by e-mail.
+            await AddEmailCodeAsync("bob", "signin");
+            await before.Server.CreateCodeAsync("bob"); // Both kinds.
+        }
+
+        clock.Forward(TimeSpan.FromSeconds(5));
+        await using RunningServer server = await RunningServer.StartReadyAsync(connection, configure: builder =>
+        {
+            builder.Services.AddSingleton<TimeProvider>(clock);
+            RunningServer.WithoutBackgroundWork(builder);
+        });
+        clock.Forward(TimeSpan.FromSeconds(5));
+        await AddEmailCodeAsync("carol", "confirm"); // After the start: it stays.
+        AdminPage page = new(server) { Cookie = used.Cookie };
+
+        Assert.Equal(3, (await page.GetAsync("recovery/cleanup")).Body.GetProperty("codes").GetInt32());
+        Assert.Equal(3, (await page.SendAsync(HttpMethod.Post, "recovery/cleanup")).Body.GetProperty("codes").GetInt32());
+        Assert.Equal(0, (await page.SendAsync(HttpMethod.Post, "recovery/cleanup")).Body.GetProperty("codes").GetInt32());
+        Assert.Equal(0, (await page.GetAsync("recovery/cleanup")).Body.GetProperty("codes").GetInt32());
+        Assert.Equal((0L, "carol"), (
+            await PostgresServer.ReadAsync<long>(connection, "SELECT count(*) FROM codes"),
+            await PostgresServer.ReadAsync<string>(connection, "SELECT string_agg(u.login_name, ' ') FROM email_codes e JOIN users u ON u.id = e.user_id")));
+
+        Task AddEmailCodeAsync(string login, string purpose) => PostgresServer.ExecuteAsync(connection, $"""
+            INSERT INTO email_codes (code_hash, user_id, purpose, email, created_at, expires_at)
+            SELECT decode(md5(random()::text), 'hex'), id, '{purpose}', '{login}@example.com', '{clock.GetUtcNow():O}', '{clock.GetUtcNow().AddMinutes(10):O}'
+            FROM users WHERE login_name = '{login}'
+            """);
+    }
+
     [Fact]
     public async Task NewKeys_EndPresentCalls_AndNobodyIsSignedOut()
     {

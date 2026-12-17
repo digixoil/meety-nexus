@@ -241,6 +241,49 @@ public sealed class HistoryTests(PostgresServer postgres)
         Assert.Equal("unavailable", await scene.Alice.StateAsync(going));
     }
 
+    /// <summary>A forgotten call changes what both people see: their clients are told at once.</summary>
+    [Fact]
+    public async Task ForgottenCalls_AreToldToTheirPeople()
+    {
+        await using Scene scene = await SceneAsync();
+        CallService calls = scene.Server.Services.GetRequiredService<CallService>();
+        await EndAsync(scene, "cancel"); // Missed by Bob.
+        Assert.Equal(1, (await HistoryAsync(scene.Bob)).GetProperty("newMissed").GetInt32());
+        (long alice, long bob, long carol) = (await scene.Alice.RevisionAsync(), await scene.Bob.RevisionAsync(), await scene.Carol.RevisionAsync());
+        await using Listener listening = await scene.Bob.ListenAsync();
+
+        scene.Clock.Forward(TimeSpan.FromDays(31));
+        Assert.Equal(1, await calls.DeleteOldAsync(TestContext.Current.CancellationToken));
+        await listening.UntilRevisionAsync(bob + 1);
+        Assert.Equal((alice + 1, bob + 1, carol), (await scene.Alice.RevisionAsync(), await scene.Bob.RevisionAsync(), await scene.Carol.RevisionAsync()));
+        Assert.Equal(0, (await HistoryAsync(scene.Bob)).GetProperty("newMissed").GetInt32());
+        Assert.Equal(0, await calls.DeleteOldAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(bob + 1, await scene.Bob.RevisionAsync());
+    }
+
+    /// <summary>Who sees a user in the history is told when an administrator changes what they see of them.</summary>
+    [Fact]
+    public async Task OthersAreTold_WhenTheLoginOrTheStateOfAUserChanges()
+    {
+        await using Scene scene = await SceneAsync();
+        await EndAsync(scene, "cancel"); // Alice in Bob's history.
+        AdminPage page = await AdminPage.SignInAsync(scene.Server);
+        string path = $"users/{scene.Alice.User}";
+        await using Listener listening = await scene.Bob.ListenAsync();
+        long carol = await scene.Carol.RevisionAsync();
+
+        foreach (object change in (object[])[new { loginName = "alicia" }, new { disabled = true }, new { disabled = false }])
+        {
+            long bob = await scene.Bob.RevisionAsync();
+            Assert.Equal(HttpStatusCode.OK, (await page.SendAsync(HttpMethod.Patch, path, change)).Status);
+            await listening.UntilRevisionAsync(bob + 1);
+        }
+
+        JsonElement call = Calls(await HistoryAsync(scene.Bob))[0];
+        Assert.True(call.GetProperty("canCall").GetBoolean());
+        Assert.Equal(carol, await scene.Carol.RevisionAsync()); // Has nothing to do with Alice.
+    }
+
     [Fact]
     public async Task Cleanup_HappensByItself()
     {

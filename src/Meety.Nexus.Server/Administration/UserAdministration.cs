@@ -124,8 +124,11 @@ public sealed class UserAdministration(
                 return AdministrationOutcome.UnknownUser;
             }
 
-            // Their clients show the name.
-            Guid[] others = wanted.DisplayName is { } name && name != user.DisplayName ? await change.WhoSeesAsync(id).ConfigureAwait(false) : [];
+            // Their clients show the names, and whether the user can be called.
+            bool seen = (wanted.DisplayName is { } name && name != user.DisplayName)
+                || (wanted.LoginName is not null && wanted.LoginName != user.LoginName)
+                || (wanted.Disabled is { } disabling && disabling != user.Disabled);
+            Guid[] others = seen ? await change.WhoSeesAsync(id).ConfigureAwait(false) : [];
             (user.LoginName, user.LoginKey) = (wanted.LoginName ?? user.LoginName, key ?? user.LoginKey);
             user.DisplayName = wanted.DisplayName ?? user.DisplayName;
             user.Disabled = wanted.Disabled ?? user.Disabled;

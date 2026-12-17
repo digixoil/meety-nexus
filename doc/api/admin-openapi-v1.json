@@ -1909,7 +1909,7 @@
           },
           "codes": {
             "type": "integer",
-            "description": "Unused one-time codes.",
+            "description": "Unused one-time codes, also those sent by e-mail.",
             "format": "int32"
           },
           "sessions": {

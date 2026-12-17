@@ -54,6 +54,9 @@ public sealed partial class CallService(
     /// <summary>So long a call that is over counts in the sums for the operator, also if nobody sees it any more.</summary>
     private static readonly TimeSpan Counted = TimeSpan.FromDays(7);
 
+    /// <summary>Calls whose people are forgotten in one change, and so at most twice as many users locked.</summary>
+    internal const int OldPerBatch = 200;
+
     public Task<CallResult> StartAsync(SignedInDevice device, StartOrder order, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(device);
@@ -160,19 +163,45 @@ public sealed partial class CallService(
 
     /// <summary>Forgets whose calls those were that are too old, or that nobody sees any more because both people
     /// have cleared them or were removed. The latter stay as long as a repeated start still has to find them.
-    /// Without people a call only counts in the sums for the operator, and is deleted when it is too old for them.</summary>
-    internal Task<int> DeleteOldAsync(CancellationToken cancellationToken) =>
+    /// Without people a call only counts in the sums for the operator, and is deleted when it is too old for them.
+    /// The people get a new revision, so that their clients show it. In batches, so that few are locked at a time.</summary>
+    internal async Task<int> DeleteOldAsync(CancellationToken cancellationToken)
+    {
+        int forgotten = 0;
+        while (true)
+        {
+            int batch = await DeleteOldBatchAsync(cancellationToken).ConfigureAwait(false);
+            forgotten += batch;
+            if (batch < OldPerBatch)
+            {
+                return forgotten;
+            }
+        }
+    }
+
+    private Task<int> DeleteOldBatchAsync(CancellationToken cancellationToken) =>
         RunAsync([], async work =>
         {
             DateTimeOffset old = work.Change.Now.AddDays(-options.Value.HistoryDays);
             DateTimeOffset settled = work.Change.Now - RequestIdLifetime;
             DateTimeOffset uncounted = work.Change.Now - Counted;
             NexusDbContext database = work.Change.Database;
-            int forgotten = await database.Calls
+            var found = await database.Calls
                 .Where(call => (call.CallerId != null || call.RecipientId != null) && (call.EndedAt < old || (call.EndedAt < settled
                     && (call.ClearedByCaller || call.CallerId == null) && (call.ClearedByRecipient || call.RecipientId == null))))
+                .OrderBy(call => call.Id).Take(OldPerBatch).Select(call => new { call.Id, call.CallerId, call.RecipientId })
+                .ToListAsync(CancellationToken.None).ConfigureAwait(false);
+            Guid[] ids = [.. found.Select(call => call.Id)];
+            Guid[] people = [.. found.SelectMany(call => new[] { call.CallerId, call.RecipientId }).OfType<Guid>().Distinct()];
+            work.Change.RequireLocked(people);
+            int forgotten = await database.Calls.Where(call => ids.Contains(call.Id))
                 .ExecuteUpdateAsync(set => set.SetProperty(call => call.CallerId, (Guid?)null).SetProperty(call => call.RecipientId, (Guid?)null), CancellationToken.None)
                 .ConfigureAwait(false);
+            if (people.Length > 0)
+            {
+                await work.Change.RaiseRevisionsAsync(people).ConfigureAwait(false);
+            }
+
             IQueryable<Call> nobodys = database.Calls.Where(call => call.CallerId == null && call.RecipientId == null);
             await database.StartRequests.Where(request => nobodys.Any(call => call.Id == request.CallId))
                 .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);

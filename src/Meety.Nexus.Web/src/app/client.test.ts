@@ -1,4 +1,4 @@
-import { Api } from '../protocol';
+import { Api, type PastCall } from '../protocol';
 import { call, FakeServer, ownAccount, page, past, settle } from '../test/fakeServer';
 import { FakeBrowser, FakeNotifications, fakePlatform, FakeSound } from '../test/platform';
 import { Client } from './client';
@@ -566,26 +566,79 @@ describe('the history', () => {
     expect(server.requests).toHaveLength(0);
   });
 
-  test('older calls stay when new ones come, unless something would be missing', async () => {
-    server.history = page(1, [past('d'), past('c')], { more: true });
-    await connect();
-    server.history = page(1, [past('b'), past('a')]);
-    await client.olderCalls();
-    expect(server.histories.at(-1)).toBe('/calls?before=c');
-    expect([ids(), history().more]).toEqual([['d', 'c', 'b', 'a'], false]);
+  /** A server with these calls, newest first, in pages of two. */
+  const pages = (revision: number, calls: PastCall[]) => (path: string) => {
+    const before = new URLSearchParams(path.split('?')[1]).get('before');
+    const from = before ? calls.findIndex(({ id }) => id === before) + 1 : 0;
+    return page(revision, calls.slice(from, from + 2), { more: calls.length > from + 2 });
+  };
+  const named = (id: string, displayName: string, canCall = true) =>
+    past(id, false, { otherUser: { id: `u${id}`, displayName, picture: null }, canCall });
 
-    server.history = page(2, [past('e'), past('d')], { more: true });
+  test('older calls on the screen are fetched again when something has changed', async () => {
+    server.history = pages(
+      1,
+      ['e', 'd', 'c', 'b'].map((id) => named(id, 'Bob')),
+    );
+    await connect();
+    await client.olderCalls();
+    expect([ids(), history().more]).toEqual([['e', 'd', 'c', 'b'], false]);
+
+    // Renamed, then removed: the older page shows it too.
+    server.history = pages(2, [
+      named('e', 'Bob'),
+      named('d', 'Bob'),
+      named('c', 'Rob'),
+      named('b', 'Bob'),
+    ]);
     await news(2, null);
-    expect([ids(), history().more]).toEqual([['e', 'd', 'c', 'b', 'a'], false]);
-    server.history = page(3, [past('e'), past('d')]); // The others were too old.
+    expect(history().calls?.[2]?.otherUser?.displayName).toBe('Rob');
+    server.history = pages(3, [
+      named('e', 'Bob'),
+      named('d', 'Bob'),
+      named('c', 'Removed', false),
+      named('b', 'Bob'),
+    ]);
     await news(3, null);
-    expect(ids()).toEqual(['e', 'd']);
-    server.history = page(4, [past('h'), past('g')], { more: true });
+    expect(history().calls?.[2]).toMatchObject({ canCall: false });
+
+    // Kept no longer.
+    server.history = pages(
+      4,
+      ['e', 'd', 'c'].map((id) => named(id, 'Bob')),
+    );
     await news(4, null);
-    expect([ids(), history().more]).toEqual([['h', 'g'], true]);
-    server.history = page(5, []);
+    expect([ids(), history().more]).toEqual([['e', 'd', 'c'], false]);
+
+    // A new call: nothing twice, nothing missing, as many as before.
+    server.history = pages(
+      5,
+      ['f', 'e', 'd', 'c'].map((id) => named(id, 'Bob')),
+    );
     await news(5, null);
-    expect(ids()).toEqual([]);
+    expect([ids(), history().more]).toEqual([['f', 'e', 'd', 'c'], false]);
+    expect(server.histories.slice(-2)).toEqual(['/calls', '/calls?before=e']);
+
+    // Only the first page is left.
+    server.history = pages(
+      6,
+      ['f', 'e'].map((id) => named(id, 'Bob')),
+    );
+    await news(6, null);
+    expect([ids(), history().more]).toEqual([['f', 'e'], false]);
+  });
+
+  test('an older page that comes after a refresh is thrown away', async () => {
+    server.history = page(1, [named('b', 'Bob')], { more: true });
+    await connect();
+    let arrive: (late: ReturnType<typeof page>) => void = () => undefined;
+    server.history = new Promise((resolve) => (arrive = resolve));
+    const older = client.olderCalls();
+    server.history = page(2, [named('b', 'Bob')], { more: true });
+    await news(2, null);
+    arrive(page(1, [named('a', 'Old name')]));
+    await older;
+    expect([ids(), history().more]).toEqual([['b'], true]);
   });
 
   test('an answer about all calls does not land among the missed ones', async () => {

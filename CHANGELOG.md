@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The history showed older calls as they were when they were loaded: names, whether somebody can be called, and
+  calls that are no longer kept. Now the client fetches everything on the screen again after a change, and drops
+  an answer that comes too late.
+- The cleanup after a restore also removes codes sent by e-mail, but did not count them. Nexus Admin then said
+  that nothing was left and offered no cleanup. They are counted now, in the preview and in the result.
+- Clients were not told when calls left the history because they were too old, or when an administrator changed
+  only the login name of a user or disabled or enabled them. They are told now, without reconnecting.
+
 ## [0.4.4] - 2026-12-16
 
 Who is connected, pictures, e-mail addresses, sign-in by e-mail, and new meetings without a call. Tested with

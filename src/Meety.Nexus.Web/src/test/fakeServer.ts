@@ -13,8 +13,9 @@ export class FakeServer {
   refuseStreams: (() => Response) | null = null;
   attempts: number[] = [];
   streamIds = new Set<string>();
-  /** Answered at once, because the history is fetched beside everything else. `null`: not now. */
-  history: HistoryPage | Promise<HistoryPage> | null = page(1, []);
+  /** Answered at once, because the history is fetched beside everything else. `null`: not now. A
+   * function answers each request by its path. */
+  history: Answer | ((path: string) => Answer) = page(1, []);
   histories: string[] = [];
   contacts: Contact[] = [];
   /** Answered at once, too. `null`: a server before 0.5. */
@@ -43,8 +44,9 @@ export class FakeServer {
     }
     if (init?.method === 'GET' && /^\/calls(\?|$)/.test(path)) {
       this.histories.push(path);
-      const status = this.history ? 200 : 503;
-      return Promise.resolve(this.history ?? {}).then(
+      const history = typeof this.history === 'function' ? this.history(path) : this.history;
+      const status = history ? 200 : 503;
+      return Promise.resolve(history ?? {}).then(
         (answer) => new Response(JSON.stringify(answer), { status }),
       );
     }
@@ -113,6 +115,8 @@ export const ownAccount = (rest: Partial<OwnAccount> = {}): OwnAccount => ({
   features: { email: true, gravatar: true, presence: true, meetings: true },
   ...rest,
 });
+
+type Answer = HistoryPage | Promise<HistoryPage> | null;
 
 export const page = (
   revision: number,

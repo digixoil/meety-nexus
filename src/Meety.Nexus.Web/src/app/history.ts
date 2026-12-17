@@ -34,6 +34,8 @@ export class History {
   /** New calls of which the server knows that they have been seen. */
   #told = new Set<string>();
   #loading = new AbortController();
+  /** Counts up with every refresh: an answer for an older one is out of date. */
+  #generation = 0;
   /** How many places show the history now. Only they count as seen. */
   #looking = 0;
   readonly #lookers = new Set<() => void>();
@@ -69,7 +71,7 @@ export class History {
     const { signal } = (this.#loading = new AbortController());
     const { missedOnly } = this.#state;
     void repeat(signal, this.#random, async () => {
-      const page = await this.#api.history({ missedOnly }, signal);
+      const page = await this.#visible(missedOnly, signal);
       if (signal.aborted) {
         return;
       }
@@ -106,6 +108,7 @@ export class History {
   /** The calls stay on the screen, but nothing is fetched or reported. */
   stop() {
     this.#loading.abort();
+    this.#generation++;
   }
 
   /** For another user. */
@@ -136,9 +139,14 @@ export class History {
     if (!before) {
       return;
     }
+    const generation = this.#generation;
     const page = await this.#api.history({ missedOnly, before });
     const now = this.#state;
-    if (now.missedOnly === missedOnly && now.calls?.at(-1)?.id === before) {
+    if (
+      generation === this.#generation &&
+      now.missedOnly === missedOnly &&
+      now.calls?.at(-1)?.id === before
+    ) {
       this.#update({ calls: [...now.calls, ...page.calls], more: page.more });
     }
   }
@@ -158,15 +166,26 @@ export class History {
     }
   }
 
+  /** The newest calls, and as many older ones as are on the screen now. Those are fetched again too,
+   * because names, accounts and what is kept may have changed. */
+  async #visible(missedOnly: boolean, signal: AbortSignal): Promise<HistoryPage> {
+    const shown = this.#state.calls?.length ?? 0;
+    const page = await this.#api.history({ missedOnly }, signal);
+    let { calls, more } = page;
+    while (more && calls.length < shown && !signal.aborted) {
+      const older = await this.#api.history({ missedOnly, before: calls.at(-1)?.id }, signal);
+      calls = [...calls, ...older.calls.filter((call) => !calls.some(({ id }) => id === call.id))];
+      more = older.more && older.calls.length > 0;
+    }
+    return { ...page, calls, more };
+  }
+
   #show(page: HistoryPage) {
-    const { calls, more, fresh } = this.#state;
+    const { fresh } = this.#state;
     this.#revision = page.revision;
-    // Older calls that are on the screen already stay there, if nothing is missing between.
-    const last = page.calls.at(-1)?.id;
-    const known = page.more ? (calls ?? []).findIndex((call) => call.id === last) : -1;
     this.#update({
-      calls: known < 0 ? page.calls : [...page.calls, ...(calls ?? []).slice(known + 1)],
-      more: known < 0 ? page.more : more,
+      calls: page.calls,
+      more: page.more,
       unseen: page.newMissed,
       fresh: new Set([
         ...[...fresh].filter((id) => this.#told.has(id)),
