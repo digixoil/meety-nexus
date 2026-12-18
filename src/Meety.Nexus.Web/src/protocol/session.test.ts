@@ -1,7 +1,7 @@
 import { Api } from './api';
 import { Session } from './session';
-import { call, FakeServer, settle } from '../test/fakeServer';
-import type { CallData } from './types';
+import { call, FakeServer, ownAccount, settle } from '../test/fakeServer';
+import type { CallData, OwnAccount } from './types';
 
 let server: FakeServer;
 let session: Session;
@@ -265,4 +265,37 @@ test('a list that is none counts as a bad answer', async () => {
   const meeting = expect(api.createMeeting()).rejects.toMatchObject({ status: 502 });
   await server.answer({ url: 'javascript:alert(1)' }, 201);
   await meeting;
+  const planned = expect(api.createMeeting({ mailMe: true })).rejects.toMatchObject({
+    status: 502,
+  });
+  await server.answer({ url: 'https://meety.example/m/k', mailedTo: 'alice@example.com' }, 201);
+  await planned;
+});
+
+test('a planned meeting is sent with its order and comes back with its times', async () => {
+  const api = new Api({ fetch: server.fetch });
+  const order = {
+    startsAt: '2027-01-14T09:30:00+01:00',
+    endsAt: '2027-01-14T10:30:00+01:00',
+    mailMe: true,
+    invite: ['bob@example.com'],
+  };
+  const meeting = api.createMeeting(order);
+  expect(server.requests[0]).toMatchObject({ path: '/meetings', content: order });
+  const answer = {
+    url: 'https://meety.example/m/k',
+    startsAt: order.startsAt,
+    endsAt: order.endsAt,
+    mailedTo: ['alice@example.com', 'bob@example.com'],
+  };
+  await server.answer(answer, 201);
+  await expect(meeting).resolves.toMatchObject(answer);
+});
+
+test('an account from before 0.4.5 sends no invitations', async () => {
+  const api = new Api({ fetch: server.fetch });
+  const features: Partial<OwnAccount['features']> = { ...ownAccount().features };
+  delete features.invitations;
+  server.account = { ...ownAccount(), features: features as OwnAccount['features'] };
+  await expect(api.account()).resolves.toMatchObject({ features: { invitations: false } });
 });

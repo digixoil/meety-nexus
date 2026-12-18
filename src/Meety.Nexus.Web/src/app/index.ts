@@ -14,6 +14,7 @@ export {
   isOver,
   type Call,
   type CallType,
+  type Meeting,
   type Contact,
   type NewCode,
   type OwnAccount,

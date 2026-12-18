@@ -148,6 +148,17 @@ For several people, or for guests without an account:
 
 If **New meeting** is not there, the person who runs the server has switched it off.
 
+### For later
+
+Press **Plan**, choose the day and the time, and press **Plan** again. An end before the start is on the next
+day; a meeting is at most 12 hours long and at most 90 days ahead.
+
+- **Mail me the link** sends it to your confirmed address, with a file for your calendar.
+- **Invite by e-mail** sends it to others, if the server allows that: at most 10 addresses.
+- The link opens 15 minutes before the start. **It cannot be withdrawn**, and Nexus does not keep it.
+
+If planning is not possible, Nexus says so when you press **Plan**.
+
 ## Your devices
 
 **Devices** shows where you are signed in.

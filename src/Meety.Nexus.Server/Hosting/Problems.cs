@@ -52,6 +52,8 @@ public static class Problems
     public const string PictureNotFound = Prefix + "picture-not-found";
     public const string NoFreeMeeting = Prefix + "no-free-meeting";
     public const string SwitchedOff = Prefix + "switched-off";
+    public const string InvalidMeeting = Prefix + "invalid-meeting";
+    public const string EmailRequired = Prefix + "email-required";
     public const string RequestIdReused = Prefix + "request-id-reused";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>

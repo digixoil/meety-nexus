@@ -11,6 +11,8 @@ const problems: Record<string, string> = {
   'urn:meety-nexus:invalid-picture': 'Choose another picture.',
   'urn:meety-nexus:picture-not-found': 'Gravatar has no picture for your address.',
   'urn:meety-nexus:no-free-meeting': 'No free meeting. Try again later.',
+  'urn:meety-nexus:invalid-meeting': 'At most 12 hours, 90 days ahead and 10 addresses.',
+  'urn:meety-nexus:email-required': 'Confirm your e-mail address first.',
   'urn:meety-nexus:switched-off': 'This server does not offer that.',
   'urn:meety-nexus:user-not-found': 'This person is no longer here.',
 };

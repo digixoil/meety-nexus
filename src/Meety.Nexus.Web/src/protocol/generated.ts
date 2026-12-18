@@ -129,8 +129,10 @@ export interface FeaturesAnswer {
   gravatar: boolean;
   /** People who saved each other see whether the other one is connected. */
   presence: boolean;
-  /** Users can create meetings without a call. */
+  /** Users can create meetings without a call, now or for later. */
   meetings: boolean;
+  /** Users can mail the link of a meeting to others, not only to themselves. */
+  invitations: boolean;
 }
 
 export interface HistoryAnswer {
@@ -160,8 +162,26 @@ export interface MediaCredentialsAnswer {
 }
 
 export interface MeetingAnswer {
-  /** Whoever has it can enter. It is shown only in this answer. */
+  /** Whoever has it can enter. It is shown only in this answer and in the mails. */
   url: string;
+  /** Of a planned meeting. */
+  startsAt?: null | string;
+  /** Of a planned meeting. */
+  endsAt?: null | string;
+  /** The addresses that a mail goes to. */
+  mailedTo?: null | string[];
+}
+
+/** All fields can be left out: a meeting now, mailed to nobody. */
+export interface MeetingRequest {
+  /** Planned start, with the offset in which the mails show the times. Only with EndsAt. */
+  startsAt?: null | string;
+  /** Planned end: at most 12 hours after the start, and at most 90 days from now. */
+  endsAt?: null | string;
+  /** Mail the link to the own confirmed address. */
+  mailMe?: boolean;
+  /** Mail the link to these addresses: if the server allows it (`features.invitations`), at most 10 with the own one. */
+  invite?: null | string[];
 }
 
 /** It has no revision, because it says nothing about the current call. */

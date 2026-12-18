@@ -560,6 +560,52 @@ test('a new meeting: its link is shown until it is closed', async () => {
   expect(screen.queryByRole('link')).toBeNull();
 });
 
+test('a planned meeting: mailed to the user and others, with its times', async () => {
+  open();
+  server.account = ownAccount({
+    email: 'alice@example.com',
+    features: { email: true, gravatar: true, presence: true, meetings: true, invitations: true },
+  });
+  await answer(signedIn);
+  await act(() => server.event('sync'));
+  await answer({ revision: 1, current: null });
+  await press('Plan');
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2027-01-14' } });
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '23:30' } });
+  fireEvent.change(screen.getByLabelText('To'), { target: { value: '00:30' } });
+  fireEvent.click(screen.getByLabelText('Mail me the link'));
+  fireEvent.change(screen.getByLabelText('Invite by e-mail'), {
+    target: { value: 'bob@example.com; carol@example.com' },
+  });
+  await press('Plan');
+  const { content } = server.requests[0] ?? {};
+  expect(content).toMatchObject({ mailMe: true, invite: ['bob@example.com', 'carol@example.com'] });
+  const { startsAt, endsAt } = content as { startsAt: string; endsAt: string };
+  expect(startsAt).toMatch(/^2027-01-14T23:30:00[+-]\d\d:\d\d$/);
+  expect(Date.parse(endsAt) - Date.parse(startsAt)).toBe(3_600_000);
+  await answer({ type: 'urn:meety-nexus:invalid-meeting' }, 400);
+  expect(screen.getByText('At most 12 hours, 90 days ahead and 10 addresses.')).toBeInTheDocument();
+  await press('Plan');
+  await answer(
+    { url: link, startsAt, endsAt, mailedTo: ['alice@example.com', 'bob@example.com'] },
+    201,
+  );
+  expect(screen.getByText(/^Planned: /)).toBeInTheDocument();
+  expect(screen.getByText('Mailed to alice@example.com, bob@example.com.')).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', link);
+  await press('Close');
+  expect(screen.getByRole('button', { name: 'Plan' })).toBeInTheDocument();
+});
+
+test('planning without mail where the server or the account has none', async () => {
+  await connect();
+  await press('Plan');
+  expect(screen.queryByLabelText('Mail me the link')).toBeNull();
+  expect(screen.queryByLabelText('Invite by e-mail')).toBeNull();
+  await press('Cancel');
+  expect(screen.getByRole('button', { name: 'New meeting' })).toBeInTheDocument();
+});
+
 test('what the server does not offer is not shown', async () => {
   open();
   server.account = null; // Before 0.4.4.
@@ -567,6 +613,7 @@ test('what the server does not offer is not shown', async () => {
   await act(() => server.event('sync'));
   await answer({ revision: 1, current: null });
   expect(screen.queryByRole('button', { name: 'New meeting' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Plan' })).toBeNull();
   await goTo('Settings');
   expect(screen.queryByText('Account')).toBeNull();
   expect(screen.getByText('Theme')).toBeInTheDocument();

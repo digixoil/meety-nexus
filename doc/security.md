@@ -63,6 +63,19 @@ user**, as with most services. What limits it:
 
 The connection to the mail server is encrypted unless you choose `None`.
 
+### Invitations
+
+Off until you set `NEXUS_INVITATIONS=true`. Then users can have Nexus mail the link of a planned meeting to
+any address, from your mail server. What limits it:
+
+- The text is fixed: the name of the user, the time and the link, with a calendar file. Users cannot add words.
+- At most 10 addresses a meeting, and 50 mails to others per user in 24 hours (`NEXUS_INVITATIONS_PER_DAY`).
+- Nexus keeps neither the meeting nor the addresses. The audit does not list them either.
+- **A link cannot be withdrawn.** Whoever has it can enter from 15 minutes before the start until the end.
+
+A user can still annoy strangers within these limits. Switch it on if you trust your users, and disable a user who
+misuses it.
+
 ## What you have to do
 
 1. **Keep Nexus Admin closed.** `NEXUS_ADMIN_BIND` stays `127.0.0.1`. If it needs

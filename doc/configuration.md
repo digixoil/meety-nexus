@@ -52,7 +52,9 @@ flowchart LR
 | Variable | Default | Meaning |
 |---|---|---|
 | `NEXUS_PRESENCE` | `true` | People who saved each other see whether the other one is connected. Each user can hide it |
-| `NEXUS_MEETINGS` | `true` | Users can create meetings without a call |
+| `NEXUS_MEETINGS` | `true` | Users can create meetings without a call, and plan them if Meety can |
+| `NEXUS_INVITATIONS` | `false` | Users can mail planned meetings to others too. Needs mail. [What that means](security.md#invitations) |
+| `NEXUS_INVITATIONS_PER_DAY` | `50` | Mails to others per user in 24 hours |
 | `NEXUS_GRAVATAR` | `false` | Users can take over their picture from gravatar.com. Needs mail. [What Gravatar learns](security.md#privacy) |
 | `NEXUS_EMAIL_SIGN_IN` | `false` | Users can sign in with a code sent to their confirmed address. Needs mail. [What that means](security.md#sign-in-by-e-mail) |
 
@@ -119,6 +121,7 @@ and can be added in a file of your own.
 | `MEETY_IMAGE` | `docker.io/russlank/meety:0.4.3` | Image of Meety |
 | `MEETY_MEET_HOST` | `meet.localhost` | Name of Meety, for Traefik |
 | `MEETY_CREATION_CODE` 🔑 | Empty: everybody may | Code for starting a meeting on Meety's own page |
+| `MEETY_SCHEDULING_SIGNING_SECRET` 🔑 | Empty: no planning | Signs the links of planned meetings (`openssl rand -base64 32`). A new one ends all planned links |
 | `MEETY_APP_BIND`, `MEETY_APP_PORT` | `127.0.0.1`, `8080` | Where this machine listens for Meety |
 | `MEETY_LIVEKIT_IMAGE` | `livekit/livekit-server:v1.13.11` | Image of LiveKit. Take the one that belongs to the version of Meety |
 | `MEETY_LIVEKIT_PUBLIC_URL` | Required | Address for signalling, `wss://…` |

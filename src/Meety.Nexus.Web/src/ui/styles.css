@@ -224,6 +224,17 @@ small {
   margin: 0;
 }
 
+form.callpanel {
+  display: grid;
+  gap: 10px;
+}
+
+.switchline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .info {
   flex: 1;
   min-width: 0;

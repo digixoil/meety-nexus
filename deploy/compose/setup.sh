@@ -36,6 +36,7 @@ secret() { od -An -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 fill NEXUS_DATABASE_PASSWORD "$(secret)"
 fill MEETY_LIVEKIT_API_SECRET "$(secret)"
 fill MEETY_CREATION_CODE "$(secret | cut -c1-12)"
+fill MEETY_SCHEDULING_SIGNING_SECRET "$(head -c32 /dev/urandom | base64)"
 if [ "$1" != existing-meety ]; then fill NEXUS_MEETY_API_KEY "$(secret)"; fi
 if [ "$1" = local ]; then fill MEETY_RTC_NODE_IP "$(own_address || true)"; fi
 printf '%s\n' "$text" > .env

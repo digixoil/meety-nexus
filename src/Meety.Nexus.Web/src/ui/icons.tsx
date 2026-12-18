@@ -1,4 +1,5 @@
 import {
+  CalendarPlus,
   ChevronLeft,
   History,
   Info,
@@ -29,6 +30,7 @@ const icons = {
   search: Search,
   audio: Phone,
   video: Video,
+  calendar: CalendarPlus,
   star: Star,
   outgoing: PhoneOutgoing,
   incoming: PhoneIncoming,

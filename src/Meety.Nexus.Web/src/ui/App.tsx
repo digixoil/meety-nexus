@@ -259,7 +259,7 @@ function Workspace({
           contacts={state.contacts}
           online={state.online}
           newMeeting={
-            own?.features.meetings && <NewMeeting client={client} connected={connected} />
+            own?.features.meetings && <NewMeeting client={client} connected={connected} own={own} />
           }
           history={history}
           connected={connected}

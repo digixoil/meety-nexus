@@ -1,12 +1,50 @@
+using System.Globalization;
 using Meety.Nexus.Server.Hosting;
 using Meety.Nexus.Server.Mail;
+using Meety.Nexus.Server.Meetings;
 
 namespace Meety.Nexus.Server.Accounts;
 
-/// <summary>The texts of all mails. They contain no name that somebody has chosen, so nobody can write to others
-/// through them.</summary>
-public sealed class EmailMessages(PublicAddress address)
+/// <summary>The texts of all mails. They contain no text that a user has written, so nobody can write to others
+/// through them: an invitation names the user only as the operator has named them.</summary>
+public sealed class EmailMessages(PublicAddress address, TimeProvider time)
 {
+    /// <summary>The link of a meeting, for the inviter or for others.</summary>
+    /// <param name="to">One address.</param>
+    /// <param name="inviter">The name of the user as the operator has set it.</param>
+    /// <param name="link">Of the meeting.</param>
+    /// <param name="startsAt">With the offset of the inviter, in which the times are shown. <c>null</c>: now.</param>
+    /// <param name="endsAt">With <paramref name="startsAt"/>.</param>
+    public MailMessage Invitation(string to, string inviter, string link, DateTimeOffset? startsAt, DateTimeOffset? endsAt)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        if (startsAt is not { } start || endsAt is not { } end)
+        {
+            return new(to, $"{inviter} invites you to a meeting", $"""
+                {inviter} invites you to a meeting that has begun:
+
+                {link}
+
+                Sent by Meety Nexus at {address.Origin}.
+                """, now.AddHours(1));
+        }
+
+        end = end.ToOffset(start.Offset);
+        string when = $"{start.ToString("dddd d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture)} to "
+            + (end.Date == start.Date ? end.ToString("HH:mm", CultureInfo.InvariantCulture) : end.ToString("dddd d MMMM yyyy, HH:mm", CultureInfo.InvariantCulture))
+            + $" (UTC{(start.Offset < TimeSpan.Zero ? "-" : "+")}{start.Offset.ToString(@"hh\:mm", CultureInfo.InvariantCulture)})";
+        return new(to, $"{inviter} invites you to a meeting", $"""
+            {inviter} invites you to a meeting:
+
+            {when}
+
+            {link}
+
+            The link opens 15 minutes before the start. The attached file adds the meeting to a calendar.
+            Sent by Meety Nexus at {address.Origin}.
+            """, end, MeetingCalendar.Meeting($"Meeting with {inviter}", link, start, end, new Uri(address.Origin).Host, now));
+    }
+
     public MailMessage Confirm(string to, string code, int minutes, DateTimeOffset expiresAt) => new(to, "Confirm your e-mail address", $"""
         Your code for Meety Nexus at {address.Origin}:
 

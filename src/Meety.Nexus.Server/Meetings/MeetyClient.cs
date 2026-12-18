@@ -12,6 +12,21 @@ namespace Meety.Nexus.Server.Meetings;
 /// <summary>What became of the request for a meeting: a link, or the reason why there is none.</summary>
 public sealed record MeetingAnswer(string? Link, CallFailure? Failure);
 
+public enum PlanningFailure
+{
+    /// <summary>Meety plans no meetings: it has no signing secret.</summary>
+    Off,
+
+    /// <summary>Meety does not take these times; <see cref="PlanningAnswer.Field"/> says which one.</summary>
+    InvalidTimes,
+
+    /// <summary>Meety was not reachable, or refused for another reason.</summary>
+    Unavailable,
+}
+
+/// <summary>The link of a planned meeting, or why there is none.</summary>
+public sealed record PlanningAnswer(string? Link, PlanningFailure? Failure, string? Field = null);
+
 /// <summary>What Nexus knows about Meety, and since when.</summary>
 /// <param name="Reachable">It answered.</param>
 /// <param name="IntegrationApi">Whether it accepts requests for meetings from other programs; <c>null</c> if unknown.</param>
@@ -63,6 +78,7 @@ public sealed partial class MeetyClient : IDisposable
 {
     private const string ServerBusy = "urn:meety:server-busy";
     private const string CapacityReached = "urn:meety:capacity-reached";
+    private const string InvalidSchedule = "urn:meety:invalid-schedule";
     private const string ConferenceNotFound = "urn:meety:conference-not-found";
     private const string ConferenceFull = "urn:meety:conference-full";
 
@@ -126,6 +142,53 @@ public sealed partial class MeetyClient : IDisposable
         LastRequest = new LastMeetingRequest(_time.GetUtcNow(), result);
         Metrics.MeetingRequests.Record(Stopwatch.GetElapsedTime(began).TotalSeconds, new KeyValuePair<string, object?>("outcome", result.ToString()));
         return answer;
+    }
+
+    /// <summary>A link for a meeting at a planned time. Meety creates nothing now and keeps nothing; the link starts
+    /// the meeting when somebody joins from shortly before the start until the end. It cannot be withdrawn.</summary>
+    public async Task<PlanningAnswer> ScheduleAsync(DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken)
+    {
+        using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(Patience);
+        try
+        {
+            using HttpRequestMessage request = new(HttpMethod.Post, new Uri("/integration/v1/scheduled-meetings", UriKind.Relative))
+            {
+                Content = JsonContent.Create(new Schedule(startsAt, endsAt)),
+            };
+            request.Headers.Authorization = _key;
+            using HttpResponseMessage response = await _http.SendAsync(request, limit.Token).ConfigureAwait(false);
+            string body = await response.Content.ReadAsStringAsync(limit.Token).ConfigureAwait(false);
+            switch (response.StatusCode, Text(body, "type"))
+            {
+                case (HttpStatusCode.Created, _):
+                    string? link = Text(body, "url");
+                    if (MeetingLinks.LeadsTo(_meety, link, Text(body, "key")))
+                    {
+                        return new PlanningAnswer(link, null);
+                    }
+
+                    ForeignLink(_logger, $"{MeetyOptions.SectionName}:{nameof(MeetyOptions.PublicUrl)}");
+                    return new PlanningAnswer(null, PlanningFailure.Unavailable);
+                case (HttpStatusCode.BadRequest, InvalidSchedule):
+                    return new PlanningAnswer(null, PlanningFailure.InvalidTimes, Text(body, "field"));
+                case (HttpStatusCode.NotFound, _):
+                    PlansNothing(_logger);
+                    return new PlanningAnswer(null, PlanningFailure.Off);
+                case ( >= HttpStatusCode.InternalServerError, _):
+                    NotCreated(_logger, (int)response.StatusCode);
+                    return new PlanningAnswer(null, PlanningFailure.Unavailable);
+                default:
+                    Refused(_logger, (int)response.StatusCode, WhyRefused(response.StatusCode));
+                    return new PlanningAnswer(null, PlanningFailure.Unavailable);
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or IOException
+            || (exception is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            NotReachable(_logger, exception is OperationCanceledException ? "no answer in time" : exception.GetType().Name);
+            return new PlanningAnswer(null, PlanningFailure.Unavailable);
+        }
     }
 
     /// <summary>Asks for nothing that Meety would have to create, and without using the key for it.</summary>
@@ -380,6 +443,8 @@ public sealed partial class MeetyClient : IDisposable
 
     private sealed record Entrant(string DisplayName, string Participant);
 
+    private sealed record Schedule(DateTimeOffset StartsAt, DateTimeOffset EndsAt);
+
     [LoggerMessage(EventId = 4000, Level = LogLevel.Warning, Message = "Meety has no free meeting")]
     private static partial void NoFreeMeeting(ILogger logger);
 
@@ -406,6 +471,9 @@ public sealed partial class MeetyClient : IDisposable
 
     [LoggerMessage(EventId = 4008, Level = LogLevel.Error, Message = "Meety answered with media credentials that are incomplete, or with an address of the media server that is not encrypted. They are not used")]
     private static partial void UnusableCredentials(ILogger logger);
+
+    [LoggerMessage(EventId = 4010, Level = LogLevel.Warning, Message = "Meety plans no meetings: it has no signing secret, or its integration API is off")]
+    private static partial void PlansNothing(ILogger logger);
 
     [LoggerMessage(EventId = 4009, Level = LogLevel.Warning, Message = "Meety {Version} is older than this Nexus needs. Update it to {Needed} or later")]
     private static partial void TooOld(ILogger logger, string version, string needed);

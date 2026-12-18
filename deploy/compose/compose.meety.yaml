@@ -22,6 +22,8 @@ services:
       Meety__DataProtection__KeysPath: /data/keys
       # With a code, strangers cannot start meetings on Meety's own page. Calls do not need it.
       Meety__Abuse__CreationCode: ${MEETY_CREATION_CODE:-}
+      # Signs the links of meetings planned for later. Empty: nobody can plan.
+      Meety__Scheduling__SigningSecret: ${MEETY_SCHEDULING_SIGNING_SECRET:-}
     volumes:
       - meety-keys:/data/keys
     ports:

@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using Aspire.Hosting.Dotnet;
 using Aspire.Hosting.JavaScript;
 using Meety.Nexus.AppHost;
@@ -126,6 +127,8 @@ void AddMeety(string media)
         .WithEnvironment("Meety__LiveKit__ApiSecret", liveKitSecret)
         .WithEnvironment("Meety__Integration__ApiKeys__0", integrationKey)
         .WithEnvironment("Meety__Integration__ReferencePage", "true")
+        // New at every start: links planned before a restart no longer open.
+        .WithEnvironment("Meety__Scheduling__SigningSecret", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)))
         .WithHttpHealthCheck("/health/ready", endpointName: "http")
         .WithUrlForEndpoint("http", url => url.DisplayText = "Meety")
         .WaitFor(livekit);

@@ -26,7 +26,9 @@ function typeOf(schema) {
   if (schema.type === 'array') {
     return `(${typeOf(schema.items)})[]`;
   }
-  const types = [schema.type].flat().map((type) => simple[type]);
+  const types = [schema.type]
+    .flat()
+    .map((type) => (type === 'array' ? `(${typeOf(schema.items)})[]` : simple[type]));
   if (types.length === 0 || types.includes(undefined)) {
     throw new Error(`Not supported, extend this script: ${JSON.stringify(schema)}`);
   }

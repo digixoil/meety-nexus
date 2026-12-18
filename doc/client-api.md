@@ -512,7 +512,8 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `DELETE /account/picture` | → `204` | |
 | `GET /account/gravatar` | → a picture file that gravatar.com has for the own address. Changes nothing | `switched-off`, `picture-not-found`, `unavailable` |
 
-- `features` says what this server offers: `email`, `gravatar`, `presence`, `meetings`. Hide the rest.
+- `features` says what this server offers: `email`, `gravatar`, `presence`, `meetings`, `invitations`. Hide the rest.
+  Servers before 0.4.5 do not send `invitations`: treat it as `false`.
 - Fetch the account again when the revision has grown.
 - **A picture** has at most 64 KiB and 512 x 512 points. Cut it to a square of 256 x 256 in the client and encode it
   again: then the file is small enough, and places or other details in a photo do not leave the device.
@@ -577,11 +578,24 @@ missing in `GET /calls/current`:
 
 | Request | Body → answer | Problems |
 |---|---|---|
-| `POST /meetings` | → `201` `url` | `switched-off`, `no-free-meeting`, `unavailable`, `too-many-requests` |
+| `POST /meetings` | Nothing, or `startsAt`, `endsAt`, `mailMe`, `invite` → `201` `url`, and `startsAt`, `endsAt`, `mailedTo` if given | `invalid-meeting`, `invalid-email`, `email-required`, `switched-off`, `no-free-meeting`, `unavailable`, `too-many-requests` |
 
 An ordinary meeting of Meety: whoever has the link can enter, also without an account. Nexus keeps
 nothing of it: show the link at once, let the person copy it, and do not store it. The meeting does not make the user busy, and it ends by itself
 when nobody is in it. Do not repeat the request by itself after a lost answer: that makes a second meeting.
+
+**For later:** with `startsAt` and `endsAt` (ISO 8601 with the offset of the person, at most 12 hours apart and at most
+90 days ahead) the link opens the meeting from 15 minutes before the start until the end. Nothing is created before.
+The link cannot be withdrawn or changed: say so before it is passed on. Meety plans meetings only with its signing
+secret; without it the answer is `switched-off`.
+
+**By mail:** `mailMe: true` sends the link to the own confirmed address, `invite` to at most 10 addresses with it, if
+`features.invitations` is `true`. A planned meeting comes with a calendar file. The mails show the times in the offset
+of `startsAt`. Each user may send a limited number of mails to others in a day.
+
+```json
+{ "startsAt": "2027-01-14T09:30:00+01:00", "endsAt": "2027-01-14T10:30:00+01:00", "mailMe": true, "invite": ["guest@example.com"] }
+```
 
 ### History
 
@@ -706,6 +720,8 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `invalid-picture` | 400 | Not PNG or JPEG, or too large |
 | `picture-not-found` | 404 | None, or not this version any more |
 | `switched-off` | 403 | The operator has switched this off |
+| `invalid-meeting` | 400 | Times that do not fit together, or too many addresses |
+| `email-required` | 409 | Mail to the own address needs a confirmed address |
 | `no-free-meeting` | 503 | Meety has no place for another meeting. Try later |
 | `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
 | `result-unknown` | 503 | The change was saved, or not. Repeat the same request, or look |

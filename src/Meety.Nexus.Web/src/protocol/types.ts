@@ -9,6 +9,8 @@ export type {
   ContactAnswer as Contact,
   DeviceAnswer,
   HistoryAnswer as HistoryPage,
+  MeetingAnswer as Meeting,
+  MeetingRequest as MeetingOrder,
   OwnCodeAnswer as NewCode,
   OwnDeviceAnswer as OwnDevice,
   PastCallAnswer as PastCall,

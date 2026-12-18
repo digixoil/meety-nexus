@@ -32,6 +32,7 @@ services:
       Meety__LiveKit__ApiSecret: it-secret-0123456789-0123456789-0123456
       Meety__Integration__ApiKeys__0: it-integration-key-0123456789-0123456789
       Meety__Abuse__MaxActiveRooms: "1"
+      Meety__Scheduling__SigningSecret: TPb9gQcNwqQ6bmXmAwQFbVyY4dQ144gk3/Azqt62W6k=
 
 steps:
   dotnet:

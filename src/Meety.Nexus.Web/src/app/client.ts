@@ -8,6 +8,7 @@ import {
   type CallAction,
   type CallType,
   type Contact,
+  type MeetingOrder,
   type OwnAccount,
   type OwnDevice,
   type Person,
@@ -300,7 +301,7 @@ export class Client {
   gravatar = () => this.#api.gravatar();
 
   /** The link to a new meeting. Keep it only in memory. */
-  createMeeting = () => this.#api.createMeeting();
+  createMeeting = (order?: MeetingOrder) => this.#api.createMeeting(order);
 
   /** Keeps `online` up to date until the returned function is called. */
   watchOnline = () => this.#online.watch();

@@ -13,4 +13,12 @@ public sealed class MeetingOptions
     /// <summary>Meetings that a user can create. They need places in Meety that calls need too.</summary>
     [Range(1, 10_000)]
     public int PerHour { get; set; } = 20;
+
+    /// <summary>Users may mail the link of a meeting to addresses that are not their own. Off: only to their own
+    /// confirmed address. The mail server of the operator sends these mails.</summary>
+    public bool InviteOthers { get; set; }
+
+    /// <summary>Mails to addresses that are not the own one, for each user in 24 hours.</summary>
+    [Range(1, 10_000)]
+    public int InvitationsPerDay { get; set; } = 50;
 }

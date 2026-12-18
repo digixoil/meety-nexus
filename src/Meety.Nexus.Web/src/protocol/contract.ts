@@ -5,6 +5,7 @@ import type {
   CallState,
   ContactAnswer,
   HistoryAnswer,
+  MeetingAnswer as Meeting,
   OwnCodeAnswer,
   OwnDeviceAnswer,
   PastCallAnswer,
@@ -98,7 +99,9 @@ export function isAccount(value: unknown): value is AccountAnswer {
     isObject(features) &&
     ['email', 'gravatar', 'presence', 'meetings'].every(
       (name) => typeof features[name] === 'boolean',
-    )
+    ) &&
+    // Servers before 0.4.5 do not know it.
+    (features.invitations === undefined || typeof features.invitations === 'boolean')
   );
 }
 
@@ -107,6 +110,18 @@ export const isPictureVersion = (value: unknown): value is { picture: string } =
 
 export const isLink = (value: unknown): value is { url: string } =>
   isObject(value) && typeof value.url === 'string' && /^https?:\/\//.test(value.url);
+
+export function isMeeting(value: unknown): value is Meeting {
+  if (!isLink(value)) {
+    return false;
+  }
+  const { startsAt, endsAt, mailedTo } = value as Record<string, unknown>;
+  return (
+    [startsAt, endsAt].every((time) => time == null || typeof time === 'string') &&
+    (mailedTo == null ||
+      (Array.isArray(mailedTo) && mailedTo.every((to: unknown) => typeof to === 'string')))
+  );
+}
 
 export const isSignInWays = (value: unknown): value is { byEmail: boolean } =>
   isObject(value) && typeof value.byEmail === 'boolean';

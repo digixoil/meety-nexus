@@ -8,6 +8,7 @@ import {
   isIdText,
   isLink,
   isListOf,
+  isMeeting,
   isNewCode,
   isObject,
   isOwnDevice,
@@ -33,6 +34,8 @@ import type {
   CallData,
   Contact,
   HistoryPage,
+  Meeting,
+  MeetingOrder,
   NewCode,
   OwnAccount,
   OwnDevice,
@@ -177,7 +180,11 @@ export class Api {
 
   /** What the user has decided about the account, and what the server offers. */
   async account(signal?: AbortSignal): Promise<OwnAccount> {
-    return valid((await this.#json('GET', '/account', { signal })).body, isAccount);
+    const account = valid((await this.#json('GET', '/account', { signal })).body, isAccount);
+    return {
+      ...account,
+      features: { ...account.features, invitations: account.features.invitations === true },
+    };
   }
 
   async showPresence(showsPresence: boolean): Promise<void> {
@@ -228,11 +235,14 @@ export class Api {
     return valid((await this.#json('GET', '/presence', { signal })).body, ids).users;
   }
 
-  /** A meeting without a call. Whoever has the link can enter, so keep it only in memory. It is not
-   * repeated if no answer comes: a meeting that nobody enters ends by itself. */
-  async createMeeting(): Promise<string> {
-    const { body } = await this.#json('POST', '/meetings', { timeout: meetingTimeout });
-    return valid(body, isLink).url;
+  /** A meeting without a call, now or for later, perhaps mailed. Whoever has the link can enter, so keep it
+   * only in memory. It is not repeated if no answer comes: a meeting that nobody enters ends by itself. */
+  async createMeeting(order: MeetingOrder = {}): Promise<Meeting> {
+    const { body } = await this.#json('POST', '/meetings', {
+      content: order,
+      timeout: meetingTimeout,
+    });
+    return valid(body, isMeeting);
   }
 
   /** Keys and values that clients keep for the user. Ignore those you do not know. */

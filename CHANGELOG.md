@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Meetings for later: users choose the day and the time, and get a link that opens 15 minutes before the start.
+  Meety plans them (from 0.4.3, with `MEETY_SCHEDULING_SIGNING_SECRET`); Nexus keeps nothing. `setup.sh` sets the
+  secret for new installations with Meety.
+- The link can be mailed to the user, with a calendar file. `NEXUS_INVITATIONS=true` lets users mail it to others
+  too: at most 10 addresses a meeting and 50 mails per user a day (`NEXUS_INVITATIONS_PER_DAY`). The text is fixed.
+- Client API: `POST /meetings` takes `startsAt`, `endsAt`, `mailMe` and `invite`; `GET /account` tells
+  `invitations`. Without a body it works as before.
+
 ### Fixed
 
 - The history showed older calls as they were when they were loaded: names, whether somebody can be called, and

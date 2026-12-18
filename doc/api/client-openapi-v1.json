@@ -2493,9 +2493,25 @@
         "tags": [
           "MeetingEndpoints"
         ],
-        "summary": "Create a meeting without a call",
-        "description": "An ordinary meeting of Meety: whoever has the link can enter. Nexus keeps nothing of it and it does not make the user busy. It ends by itself when nobody is in it.",
+        "summary": "Create a meeting without a call, now or for later",
+        "description": "An ordinary meeting of Meety: whoever has the link can enter. Nexus keeps nothing of it and it does not make the user busy. Without times it begins now and ends by itself when nobody is in it. With `startsAt` and `endsAt` the link opens 15 minutes before the start and starts the meeting until the end; it cannot be withdrawn. The link can be mailed, with a calendar file for a planned meeting.",
         "operationId": "CreateMeeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/MeetingRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "503": {
             "description": "Service Unavailable",
@@ -2527,8 +2543,28 @@
               }
             }
           },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2977,7 +3013,8 @@
           "email",
           "gravatar",
           "presence",
-          "meetings"
+          "meetings",
+          "invitations"
         ],
         "type": "object",
         "properties": {
@@ -2995,7 +3032,11 @@
           },
           "meetings": {
             "type": "boolean",
-            "description": "Users can create meetings without a call."
+            "description": "Users can create meetings without a call, now or for later."
+          },
+          "invitations": {
+            "type": "boolean",
+            "description": "Users can mail the link of a meeting to others, not only to themselves."
           }
         },
         "description": "What this server offers. A client hides the rest."
@@ -3076,9 +3117,72 @@
         "properties": {
           "url": {
             "type": "string",
-            "description": "Whoever has it can enter. It is shown only in this answer."
+            "description": "Whoever has it can enter. It is shown only in this answer and in the mails."
+          },
+          "startsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of a planned meeting.",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Of a planned meeting.",
+            "format": "date-time"
+          },
+          "mailedTo": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The addresses that a mail goes to."
           }
         }
+      },
+      "MeetingRequest": {
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Planned start, with the offset in which the mails show the times. Only with EndsAt.",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Planned end: at most 12 hours after the start, and at most 90 days from now.",
+            "format": "date-time"
+          },
+          "mailMe": {
+            "type": "boolean",
+            "description": "Mail the link to the own confirmed address.",
+            "default": false
+          },
+          "invite": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Mail the link to these addresses: if the server allows it (`features.invitations`), at most 10 with the own one."
+          }
+        },
+        "description": "All fields can be left out: a meeting now, mailed to nobody."
       },
       "OneCallAnswer": {
         "required": [

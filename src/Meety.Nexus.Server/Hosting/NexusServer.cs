@@ -142,6 +142,7 @@ public static partial class NexusServer
         builder.Services.AddHostedService(provider => provider.GetRequiredService<Mailer>());
         builder.Services.AddSingleton<EmailMessages>();
         builder.Services.AddSingleton<EmailLimits>();
+        builder.Services.AddSingleton<InvitationLimits>();
         builder.Services.AddSingleton<EmailService>();
         builder.Services.AddSingleton<EmailSignIn>();
         builder.Services.AddHostedService(provider => provider.GetRequiredService<EmailSignIn>());

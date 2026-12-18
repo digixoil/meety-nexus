@@ -112,7 +112,7 @@ export const ownAccount = (rest: Partial<OwnAccount> = {}): OwnAccount => ({
   email: null,
   emailToConfirm: null,
   showsPresence: true,
-  features: { email: true, gravatar: true, presence: true, meetings: true },
+  features: { email: true, gravatar: true, presence: true, meetings: true, invitations: false },
   ...rest,
 });
 

@@ -13,8 +13,9 @@ public static class OwnAccountEndpoints
     /// <param name="Email">Users can give an e-mail address.</param>
     /// <param name="Gravatar">The picture can be taken over from gravatar.com.</param>
     /// <param name="Presence">People who saved each other see whether the other one is connected.</param>
-    /// <param name="Meetings">Users can create meetings without a call.</param>
-    public sealed record FeaturesAnswer(bool Email, bool Gravatar, bool Presence, bool Meetings);
+    /// <param name="Meetings">Users can create meetings without a call, now or for later.</param>
+    /// <param name="Invitations">Users can mail the link of a meeting to others, not only to themselves.</param>
+    public sealed record FeaturesAnswer(bool Email, bool Gravatar, bool Presence, bool Meetings, bool Invitations);
 
     /// <param name="User">As others see the own user, with the present name and picture.</param>
     /// <param name="Email">The confirmed e-mail address; <c>null</c> if there is none. Nobody else sees it.</param>
@@ -87,7 +88,8 @@ public static class OwnAccountEndpoints
         OwnEmail email = await emails.GetAsync(me, context.RequestAborted).ConfigureAwait(false);
         return new AccountAnswer(
             me.User, email.Email, email.Waiting, await presence.ShowsAsync(me, context.RequestAborted).ConfigureAwait(false),
-            new FeaturesAnswer(emails.IsOn, emails.IsOn && gravatar.IsOn, presence.IsOn, meetings.Value.OnRequest));
+            new FeaturesAnswer(emails.IsOn, emails.IsOn && gravatar.IsOn, presence.IsOn, meetings.Value.OnRequest,
+                emails.IsOn && meetings.Value.OnRequest && meetings.Value.InviteOthers));
     }
 
     private static async Task<IResult> ChangeAsync(ChangeAccountRequest request, PresenceService presence, HttpContext context)

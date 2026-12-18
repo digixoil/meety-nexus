@@ -164,6 +164,9 @@ openssl rand -base64 32                 # put it into Meety's .env:
 docker compose up -d --wait             # in the folder of Meety
 ```
 
+Users can plan meetings for later only if Meety has a signing secret
+(`MEETY_SCHEDULING_SIGNING_SECRET` there). Without it, they get meetings for now.
+
 ### 2. Install
 
 Let `nexus.your-domain.org` lead to the reverse proxy. Then, in
@@ -270,6 +273,8 @@ docker compose up -d --wait
   settings and confirm it with a code.
 - Nexus tries for some minutes to deliver a mail. If the mail server is away for longer, the user asks for another code. Codes from
   you and from an own device work without mail.
+- With mail, users can get the link of a planned meeting by mail, with a calendar file. `NEXUS_INVITATIONS=true`
+  lets them mail it to others too: read [Invitations](security.md#invitations) first.
 - What an open sign-in by e-mail means: [Security](security.md#sign-in-by-e-mail). All settings:
   [Configuration](configuration.md#mail).
 

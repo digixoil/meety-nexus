@@ -48,6 +48,21 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         Assert.Equal(("failed", "noFreeMeeting", null), await CallAsync());
     }
 
+    /// <summary>Meety creates nothing for a planned meeting: the link works only in its time.</summary>
+    [Fact]
+    public async Task PlannedMeeting_GetsALink_OrTheReasonWhyNot()
+    {
+        await using RunningServer server = await RunningServer.StartAsync(await postgres.CreateDatabaseAsync(), configure: builder => meety.Configure(builder));
+        MeetyClient client = server.Services.GetRequiredService<MeetyClient>();
+        DateTimeOffset start = DateTimeOffset.UtcNow.AddDays(2).ToOffset(TimeSpan.FromHours(1));
+        PlanningAnswer planned = await client.ScheduleAsync(start, start.AddHours(1), Cancelled);
+        Assert.Null(planned.Failure);
+        Assert.Matches($"^{MeetyServer.PublicUrl}/conference/[A-Za-z0-9_.-]+$", planned.Link);
+
+        Assert.Equal(PlanningFailure.InvalidTimes, (await client.ScheduleAsync(start, start.AddHours(13), Cancelled)).Failure);
+        Assert.Equal(PlanningFailure.InvalidTimes, (await client.ScheduleAsync(start, start.AddHours(-1), Cancelled)).Failure);
+    }
+
     [Fact]
     public async Task Description_NamesEverythingThatNexusUses()
     {
@@ -61,6 +76,13 @@ public sealed class MeetyContractTests(PostgresServer postgres, MeetyServer meet
         JsonElement status = description.GetProperty("paths").GetProperty("/integration/v1/meetings/{key}").GetProperty("get").GetProperty("responses");
         Assert.Contains("running", status.GetProperty("200").ToString() + description.GetProperty("components").GetProperty("schemas"), StringComparison.Ordinal);
         Assert.True(status.TryGetProperty("503", out _));
+
+        JsonElement plan = description.GetProperty("paths").GetProperty("/integration/v1/scheduled-meetings").GetProperty("post");
+        string times = plan.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString()!;
+        JsonElement fields = description.GetProperty("components").GetProperty("schemas").GetProperty(times.Split('/')[^1]).GetProperty("properties");
+        Assert.All((string[])["startsAt", "endsAt"], field => Assert.True(fields.TryGetProperty(field, out _), field));
+        Assert.Contains("urn:meety:invalid-schedule", plan.GetProperty("responses").ToString(), StringComparison.Ordinal);
+        Assert.True(plan.GetProperty("responses").TryGetProperty("404", out _));
 
         // This Meety is never busy and always has its LiveKit, so only the description can say these.
         JsonElement unavailable = create.GetProperty("responses").GetProperty("503");

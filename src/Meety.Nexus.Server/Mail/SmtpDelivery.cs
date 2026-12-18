@@ -7,12 +7,13 @@ using MimeKit;
 
 namespace Meety.Nexus.Server.Mail;
 
-/// <summary>One mail, only text.</summary>
+/// <summary>One mail: text, perhaps with a calendar file.</summary>
 /// <param name="To">One address.</param>
 /// <param name="Subject">One line.</param>
 /// <param name="Text">It can contain a code, so it is in no log.</param>
 /// <param name="ExpiresAt">Afterwards it is of no use, so it is not sent any more.</param>
-public sealed record MailMessage(string To, string Subject, string Text, DateTimeOffset ExpiresAt);
+/// <param name="Calendar">A calendar file (<c>text/calendar</c>) as an attachment.</param>
+public sealed record MailMessage(string To, string Subject, string Text, DateTimeOffset ExpiresAt, string? Calendar = null);
 
 /// <summary>Why a mail was not delivered, in words that contain nothing of it.</summary>
 public enum MailFailure
@@ -48,7 +49,18 @@ public sealed class SmtpDelivery(IOptions<MailOptions> options)
         message.To.Add(new MailboxAddress(null, mail.To));
         message.Subject = mail.Subject;
         message.Headers.Add("Auto-Submitted", "auto-generated"); // No answers from absent people.
-        message.Body = new TextPart("plain") { Text = mail.Text };
+        TextPart text = new("plain") { Text = mail.Text };
+        if (mail.Calendar is { } calendar)
+        {
+            TextPart file = new("calendar") { Text = calendar, FileName = "meeting.ics" };
+            file.ContentType.Parameters.Add("method", "PUBLISH");
+            file.ContentDisposition = new ContentDisposition(ContentDisposition.Attachment) { FileName = "meeting.ics" };
+            message.Body = new Multipart("mixed") { text, file };
+        }
+        else
+        {
+            message.Body = text;
+        }
 
         using CancellationTokenSource limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);
         limit.CancelAfter(Patience);

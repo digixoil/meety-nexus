@@ -97,6 +97,7 @@ public sealed class MeetyServer : IAsyncLifetime
                 ["Meety__LiveKit__ApiSecret"] = LiveKitSecret,
                 ["Meety__Integration__ApiKeys__0"] = Key,
                 ["Meety__Abuse__MaxActiveRooms"] = "1",
+                ["Meety__Scheduling__SigningSecret"] = "TPb9gQcNwqQ6bmXmAwQFbVyY4dQ144gk3/Azqt62W6k=",
             })
             .Build();
         foreach (IContainer container in (IContainer[])[liveKit, meety])
