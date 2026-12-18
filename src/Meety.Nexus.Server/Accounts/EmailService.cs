@@ -65,6 +65,13 @@ public sealed partial class EmailService(
             return EmailOutcome.TooMany;
         }
 
+        // Before the code from before is replaced: with a full queue it stays as it is.
+        using MailPlace? place = mailer.Hold();
+        if (place is null)
+        {
+            return EmailOutcome.TooMany;
+        }
+
         Guid me = device.User.Id;
         (string code, byte[] hash) = Secrets.NewCodeWithHash();
         DateTimeOffset expires = await changes.RunAsync([me], async change =>
@@ -85,7 +92,8 @@ public sealed partial class EmailService(
             await change.RaiseRevisionsAsync(me).ConfigureAwait(false);
             return added.ExpiresAt;
         }, cancellationToken).ConfigureAwait(false);
-        return mailer.Send(messages.Confirm(email, code, options.Value.CodeMinutes, expires)) ? EmailOutcome.Done : EmailOutcome.TooMany;
+        place.Send(messages.Confirm(email, code, options.Value.CodeMinutes, expires));
+        return EmailOutcome.Done;
     }
 
     /// <summary>The address counts from now on.</summary>
@@ -176,6 +184,13 @@ public sealed partial class EmailService(
             return;
         }
 
+        // With a full queue no code is kept that nobody gets.
+        using MailPlace? place = mailer.Hold();
+        if (place is null)
+        {
+            return;
+        }
+
         (string code, byte[] hash) = Secrets.NewCodeWithHash();
         (string Email, DateTimeOffset ExpiresAt)? sent = await changes.RunAsync<(string, DateTimeOffset)?>([], async change =>
         {
@@ -205,7 +220,7 @@ public sealed partial class EmailService(
 
         if (sent is { } mail)
         {
-            mailer.Send(messages.SignIn(mail.Email, code, options.Value.CodeMinutes, mail.ExpiresAt));
+            place.Send(messages.SignIn(mail.Email, code, options.Value.CodeMinutes, mail.ExpiresAt));
         }
     }
 

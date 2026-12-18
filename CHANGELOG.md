@@ -15,6 +15,10 @@ All notable changes are recorded here. The format follows
   that nothing was left and offered no cleanup. They are counted now, in the preview and in the result.
 - Clients were not told when calls left the history because they were too old, or when an administrator changed
   only the login name of a user or disabled or enabled them. They are told now, without reconnecting.
+- Signing out everybody (`revoke-all`) left codes that confirm an e-mail address. They are withdrawn now, as the
+  Admin API says.
+- With too many mails waiting, asking for a new address replaced the code for the address that was waiting, although
+  no mail went out. Now it is refused before anything changes.
 
 ## [0.4.4] - 2026-12-16
 

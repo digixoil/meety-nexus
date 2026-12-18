@@ -237,6 +237,53 @@ public sealed class EmailTests(PostgresServer postgres)
         Assert.Equal((HttpStatusCode.BadRequest, Problems.CodeNotValid), Short(await scene.Server.EnrolAsync(code, "Laptop", chosen: token)));
     }
 
+    /// <summary>A full queue of mails refuses a new address before anything changes: the one waiting stays.</summary>
+    [Fact]
+    public async Task FullQueue_KeepsTheAddressThatWaits()
+    {
+        await using FakeMailServer mail = new();
+        await using Scene scene = await SceneAsync(mail);
+        Mailer mailer = scene.Server.Services.GetRequiredService<Mailer>();
+        Assert.Equal(HttpStatusCode.Accepted, (await RequestAsync(scene.Alice, Alice)).Status);
+        string waiting = await mail.CodeAsync(Alice);
+
+        mailer.MaxWaiting = 0;
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await RequestAsync(scene.Alice, "a.new@example.test")).Status);
+        Assert.Equal((null, Alice), await EmailAsync(scene.Alice));
+        Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(scene.Alice, waiting)).Status);
+        Assert.Equal((Alice, null), await EmailAsync(scene.Alice));
+
+        // The next attempt sends one mail.
+        mailer.MaxWaiting = 500;
+        Assert.Equal(HttpStatusCode.Accepted, (await RequestAsync(scene.Alice, "a.new@example.test")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await EnterAsync(scene.Alice, await mail.CodeAsync("a.new@example.test"))).Status);
+        Assert.Single(mail.Mails, sent => sent.To == "a.new@example.test");
+    }
+
+    /// <summary>Signing out everybody withdraws every code, also those that confirm an address.</summary>
+    [Fact]
+    public async Task RevokeAll_WithdrawsCodesToConfirm()
+    {
+        await using FakeMailServer mail = new();
+        await using Scene scene = await SceneAsync(mail);
+        Assert.Equal(HttpStatusCode.Accepted, (await RequestAsync(scene.Alice, Alice)).Status); // Only this one.
+        string toConfirm = await mail.CodeAsync(Alice);
+        await ConfirmAsync(scene.Bob, mail, Bob);
+        Assert.Equal(HttpStatusCode.Accepted, (await RequestAsync(scene.Bob, "bob.new@example.test")).Status); // Both kinds.
+        Assert.Equal(HttpStatusCode.Accepted, (await AskAsync(scene, Bob)).Status);
+        await mail.CodeAsync(Bob, 2);
+        Assert.Equal(3L, await scene.CountAsync("email_codes"));
+
+        Assert.Equal(0, (await DoneAsync(scene, "revoke-all", "--yes")).Item1);
+        Assert.Equal(0L, await scene.CountAsync("email_codes"));
+        Assert.Equal(0, (await DoneAsync(scene, "revoke-all", "--yes")).Item1);
+
+        Accounts.Answer again = await scene.Server.EnrolAsync(await scene.Server.CreateCodeAsync("alice"));
+        Device alice = scene.Alice with { Token = again.Body.GetProperty("token").GetString()! };
+        Assert.Equal((HttpStatusCode.BadRequest, Problems.CodeNotValid), Short(await EnterAsync(alice, toConfirm)));
+        Assert.Equal((null, null), await EmailAsync(alice));
+    }
+
     [Fact]
     public async Task Administrator_SetsAndRemovesAddresses_AfterThePassword()
     {

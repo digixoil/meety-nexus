@@ -40,6 +40,8 @@ public sealed class Recovery(
             devices += await calls.EndingCallOfAsync(user, async change =>
             {
                 int removed = await change.SignOutAsync(user, null).ConfigureAwait(false);
+                // Signing out leaves them, for a device that only signs itself out. Here all codes go.
+                await change.Database.EmailCodes.Where(code => code.UserId == user).ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
                 await change.RecordAsync(actor, AuditAction.RevokeAll, user, count: removed).ConfigureAwait(false);
                 return removed;
             }, CancellationToken.None).ConfigureAwait(false);
