@@ -196,7 +196,7 @@ export interface Leftovers {
   calls: number;
   /** Those among them with a meeting. People may still be talking there. */
   meetingsReady: number;
-  /** Unused one-time codes. */
+  /** Unused one-time codes, also those sent by e-mail. */
   codes: number;
   /** Of other administrators, or other sign-ins of the same one. */
   sessions: number;
