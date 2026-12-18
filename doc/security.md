@@ -165,11 +165,13 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Backups | As long as you keep them |
 
 **Not stored:** what people say or show, how long they talked, whether they
-opened the meeting, addresses of their computers, phone numbers, who was connected when, and meetings that users create without a call.
+opened the meeting, addresses of their computers, phone numbers, who was connected when, and meetings that users create without a call,
+planned or not, with the addresses they are mailed to.
 
 **Who is connected** is known only in memory. People see it of each other if both have saved the other one, and each user can hide it.
 
-**Mails** contain a code or a notice, the address of Nexus, and no names. Your mail server sees them.
+**Mails** contain a code or a notice and the address of Nexus. A meeting by mail also contains the display name of
+the user who planned it, the times and the link. Your mail server sees them.
 
 **Gravatar** is off until you set `NEXUS_GRAVATAR=true`. Then, when a user presses the button, this server asks gravatar.com once with
 the hash of the confirmed address of this user. Gravatar learns that hash and the address of your server, and nothing about who looks at the picture.

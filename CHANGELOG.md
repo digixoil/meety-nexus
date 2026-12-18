@@ -19,7 +19,7 @@ you set `NEXUS_INVITATIONS=true`.
 ### Added
 
 - Meetings for later: users choose the day and the time, and get a link that opens 15 minutes before the start.
-  Meety plans them (from 0.4.3, with `MEETY_SCHEDULING_SIGNING_SECRET`); Nexus keeps nothing. `setup.sh` sets the
+  Meety plans them (every Meety 0.4.x, with `MEETY_SCHEDULING_SIGNING_SECRET`); Nexus keeps nothing. `setup.sh` sets the
   secret for new installations with Meety.
 - The link can be mailed to the user, with a calendar file. `NEXUS_INVITATIONS=true` lets users mail it to others
   too: at most 10 addresses a meeting and 50 mails per user a day (`NEXUS_INVITATIONS_PER_DAY`). The text is fixed.

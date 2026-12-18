@@ -146,6 +146,9 @@ kubectl -n meety-nexus port-forward svc/meety-nexus 8091:8091
 
 ## Meety in the same cluster
 
+Planned meetings need a signing secret in Meety (`Meety__Scheduling__SigningSecret` there); without it, users get
+meetings for now only.
+
 Nexus can use the public address of Meety. The way inside is shorter: in `config.properties`,
 
 ```properties

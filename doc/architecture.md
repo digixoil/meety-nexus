@@ -290,6 +290,16 @@ A signed-in user can ask for a meeting. Nexus asks Meety for an ordinary one, ch
 - **No options in the link.** It is passed on to others, so everybody chooses the own devices on Meety's page.
 - **Not repeated** if Meety gives no answer: a meeting that nobody enters ends by itself.
 
+**For later**, with a start and an end, Nexus asks Meety for a scheduled meeting instead
+(`POST /integration/v1/scheduled-meetings`). Meety signs the link with its own secret and stores nothing either; the link
+opens 15 minutes before the start and cannot be withdrawn. Without that secret Meety answers that it plans nothing, and
+the user is told so.
+
+- **By mail, if asked:** to the user's confirmed address and, if the operator switches it on, to at most 10 others. The
+  text is fixed and has a calendar file. A place in the mail queue is held for every address before Meety is asked, so a
+  full queue refuses before a link exists.
+- **Limits in memory:** mails to others per user in a sliding day (50 by default). They start again with the server.
+
 ### Media credentials
 
 They are another way into the same meeting, not another kind of meeting. The
