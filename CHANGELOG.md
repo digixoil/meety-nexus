@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.5] - 2026-12-18
+
+Meetings for later with their links by mail, and the corrections of a review of 0.4.4. Tested with Meety 0.4.3 and
+PostgreSQL 18.
+
+Updating from 0.4.4: set `NEXUS_VERSION=0.4.5`. The tables do not change, and no setting has to. To let users plan
+meetings, give Meety a signing secret (`MEETY_SCHEDULING_SIGNING_SECRET`, see
+[Configuration](doc/configuration.md)); without it they get meetings for now, as before. Mail to others stays off until
+you set `NEXUS_INVITATIONS=true`.
+
 ### Added
 
 - Meetings for later: users choose the day and the time, and get a link that opens 15 minutes before the start.
@@ -301,7 +311,8 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.4...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.5...HEAD
+[0.4.5]: https://github.com/russlank/meety-nexus/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/russlank/meety-nexus/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/russlank/meety-nexus/compare/v0.4.2...v0.4.3
 [0.4.2]: https://github.com/russlank/meety-nexus/compare/v0.4.1...v0.4.2

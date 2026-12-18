@@ -446,7 +446,7 @@ docker compose up -d --wait
 
 | `NEXUS_VERSION` | Follows |
 |---|---|
-| `0.4.4` | Nothing. Recommended |
+| `0.4.5` | Nothing. Recommended |
 | `0.4` | Every release of 0.4. They can change the tables, as 0.4.4 does. Only with backups that you have tried |
 | `latest` | Every release. Only with backups that you have tried |
 
