@@ -21,6 +21,8 @@ All notable changes are recorded here. The format follows
 - **Show older** during a refresh of the history lost what it had loaded when the refresh ended. The refresh loads it
   now. A refresh fetches at most five pages again (250 calls) instead of everything on the screen, one page after the
   other; older calls can be loaded again. Paging also stops on a page that brings nothing new.
+- With `NEXUS_PRESENCE=false`, saving and removing contacts still noted people to tell, and nobody ever took them out.
+  Nothing is noted now.
 
 ## [0.4.5] - 2026-12-18
 

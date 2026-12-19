@@ -116,6 +116,23 @@ public sealed class PresenceTests(PostgresServer postgres)
         await SettledAsync(scene);
         Assert.Empty(await ConnectedAsync(scene.Alice));
         Assert.False((await scene.Alice.GetAsync("/api/v1/account")).Body.GetProperty("features").GetProperty("presence").GetBoolean());
+
+        // Nobody looks, so nothing waits to be told: saving and removing each other leaves no trace.
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Carol.PutAsync($"/api/v1/directory/{scene.Alice.User}")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.PutAsync($"/api/v1/directory/{scene.Carol.User}")).Status);
+        Assert.Equal(HttpStatusCode.NoContent, (await scene.Alice.DeleteAsync($"/api/v1/directory/{scene.Bob.User}")).Status);
+        Assert.Equal(0, scene.Server.Services.GetRequiredService<PresenceService>().Waiting);
+    }
+
+    [Fact]
+    public async Task SwitchedOn_ThoseToTell_AreToldAndForgotten()
+    {
+        await using Scene scene = await SceneAsync();
+        await SaveAsync(scene.Alice, scene.Bob);
+        await using Listener alice = await scene.Alice.ListenAsync();
+        await SaveAsync(scene.Bob, scene.Alice); // now they see each other
+        await UntilPresenceAsync(alice);
+        await scene.Server.UntilAsync(() => Task.FromResult(scene.Server.Services.GetRequiredService<PresenceService>().Waiting == 0));
     }
 
     private static async Task SaveAsync(Device owner, Device person) =>

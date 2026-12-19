@@ -91,12 +91,30 @@ public sealed partial class PresenceService(
         Tell(viewers);
     }
 
-    /// <summary>These people have to look again, for example because somebody has removed them.</summary>
+    /// <summary>These people have to look again, for example because somebody has removed them. Switched off, nobody
+    /// looks, and nothing may pile up.</summary>
     public void Tell(params IEnumerable<Guid> viewers)
     {
+        if (!IsOn)
+        {
+            return;
+        }
+
         lock (_lock)
         {
             _tell.UnionWith(viewers);
+        }
+    }
+
+    /// <summary>For tests: how many people are waiting to be told.</summary>
+    internal int Waiting
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _tell.Count + _moved.Count;
+            }
         }
     }
 
