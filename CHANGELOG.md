@@ -8,17 +8,17 @@ All notable changes are recorded here. The format follows
 
 ### Added
 
-- Notifications for closed browsers: with `NEXUS_WEB_PUSH=true` and a key, users can let a device be woken for calls
-  while Nexus is closed, also Chrome on Android and Nexus on the Home Screen of an iPhone or iPad. Each device
-  decides under **Settings**. The notification names the caller, and a call not answered shows as missed, with the
-  number on the icon of the installed app. While only the notification shows a call, the caller sees
-  **Notified…** instead of **Ringing…**: a new call state `notified` with `POST /calls/{id}/notified`, and one
-  migration that admits it. The wake is empty: the push service learns no name, call or link; the
-  browser asks Nexus. Off by default; the Desktop program keeps its own connection and needs none of it. One new table; see
-  [Notifications](doc/deployment.md#notifications).
+- Notifications for closed browsers, also Chrome on Android and Nexus on the Home Screen of an iPhone or iPad: with
+  `NEXUS_WEB_PUSH=true` and a key, each device can be woken for calls under **Settings**. The notification names the
+  caller; a call that was not answered shows as missed, with the number on the icon of the installed app. The wake is
+  empty: the push service learns no name, call or link, because the browser asks Nexus. See
+  [Notifications](doc/deployment.md#notifications). The Desktop program keeps its own connection and needs none of it.
+- While only the notification shows a call, the caller sees **Notified…** instead of **Ringing…**, and the call has
+  the time of ringing.
 - A page of Nexus that stays open, as an installed app on a phone does, says "Nexus has been updated." with
   **Reload** after the server has been updated.
-- `GET`, `PUT` and `DELETE /api/v1/devices/current/notifications/…` for clients, the same for every provider.
+- Client API: the call state `notified` and `POST /calls/{id}/notified`; `GET`, `PUT` and
+  `DELETE /devices/current/notifications/…`, the same for every provider.
 
 ### Fixed
 

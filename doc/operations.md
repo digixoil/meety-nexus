@@ -188,7 +188,8 @@ If somebody may have had a copy of **the server, the database or `.env`**:
 4. **Change the secrets in `.env`:** [the password of the
    database](#change-the-password-of-the-database), and the key of Meety's
    integration API, in Meety and here. If LiveKit belongs to this
-   installation, also `MEETY_LIVEKIT_API_SECRET`. Then
+   installation, also `MEETY_LIVEKIT_API_SECRET`. With notifications, also
+   `NEXUS_WEB_PUSH_PRIVATE_KEY`: browsers subscribe again when their users open Nexus. Then
    `docker compose up -d --wait` and `./verify.sh`.
 5. **Read the audit records** for actions that nobody of you has done. Somebody with access to the
    server could have changed them, too.
@@ -248,7 +249,9 @@ Besides the metrics of ASP.NET Core, .NET and Npgsql there are these:
 
 Worth a warning: `/health/ready` fails for more than a minute; many
 `nexus.calls.ended` with the outcome `failed` or `unavailable`; many refused
-`nexus.sign_ins`.
+`nexus.sign_ins`. With [notifications](deployment.md#notifications): many lines
+"has refused a wake" for the same push service (the line names it and its answer), or the error that a provider
+"does not work until the server starts again".
 
 ## Exit codes
 
