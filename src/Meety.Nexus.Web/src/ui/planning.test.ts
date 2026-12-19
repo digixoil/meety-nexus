@@ -1,4 +1,4 @@
-import { periodText, planProblemText, planTimes } from './planning';
+import { ahead, periodText, planProblemText, planTimes, proposal } from './planning';
 
 const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } })
   .process.env;
@@ -61,4 +61,35 @@ test('a time that the clock skips or shows twice is refused, not guessed', () =>
 test('unreadable fields give nothing', () => {
   expect(planTimes('', '09:00', '10:00')).toBeNull();
   expect(planTimes('2027-02-01', '9', '10:00')).toBeNull();
+});
+
+test('the form proposes the next full hour, for an hour', () => {
+  expect(proposal(new Date(2027, 1, 1, 14, 20))).toEqual({
+    day: '2027-02-01',
+    from: '15:00',
+    to: '16:00',
+  });
+  expect(proposal(new Date(2027, 1, 1, 22, 0))).toEqual({
+    day: '2027-02-01',
+    from: '23:00',
+    to: '00:00',
+  });
+  expect(proposal(new Date(2027, 1, 28, 23, 10))).toEqual({
+    day: '2027-03-01',
+    from: '00:00',
+    to: '01:00',
+  });
+  expect(proposal(new Date(2027, 11, 31, 23, 59))).toEqual({
+    day: '2028-01-01',
+    from: '00:00',
+    to: '01:00',
+  });
+});
+
+test('only times that still lie ahead are kept', () => {
+  const now = new Date(2027, 1, 1, 14, 20);
+  expect(ahead('2027-02-01', '15:00', '16:00', now)).toBe(true);
+  expect(ahead('2027-02-01', '14:00', '15:00', now)).toBe(false);
+  expect(ahead('2027-01-31', '15:00', '16:00', now)).toBe(false);
+  expect(ahead('', '', '', now)).toBe(false);
 });

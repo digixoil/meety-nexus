@@ -2,13 +2,8 @@ import { useState } from 'react';
 import { Button, ButtonLink, ErrorMessage, Switch, TextField } from '@meety-labs/ui';
 import type { Client, Meeting, OwnAccount } from '../app';
 import { Icon } from './icons';
-import { addresses, periodText, planProblemText, planTimes } from './planning';
+import { addresses, ahead, periodText, planProblemText, planTimes, proposal } from './planning';
 import { useAction } from './useAction';
-
-const today = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-};
 
 /** A meeting without a call, now or for later: its link, to open it, pass it on or mail it. The link
  * stays only here. */
@@ -25,13 +20,25 @@ export function NewMeeting({
   const [meeting, setMeeting] = useState<Meeting | null>(null);
   const [planning, setPlanning] = useState(false);
   const [copied, setCopied] = useState<boolean | null>(null);
-  const [day, setDay] = useState(today);
-  const [from, setFrom] = useState('09:00');
-  const [to, setTo] = useState('10:00');
+  const [day, setDay] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
   const [mailMe, setMailMe] = useState(false);
   const [others, setOthers] = useState('');
   const canMailMe = own.features.email && own.email !== null;
   const canInvite = own.features.invitations;
+
+  /** Times that still lie ahead stay as a draft; others give way to the next full hour. */
+  const startPlanning = () => {
+    const now = new Date();
+    if (!ahead(day, from, to, now)) {
+      const next = proposal(now);
+      setDay(next.day);
+      setFrom(next.from);
+      setTo(next.to);
+    }
+    setPlanning(true);
+  };
 
   /** Who is invited belongs to one meeting: the next plan starts without them. Times stay as a draft. */
   const forgetGuests = () => {
@@ -135,11 +142,7 @@ export function NewMeeting({
           >
             {busy ? 'Creating…' : 'New meeting'}
           </Button>
-          <Button
-            icon={<Icon name="calendar" />}
-            disabled={!connected}
-            onClick={() => setPlanning(true)}
-          >
+          <Button icon={<Icon name="calendar" />} disabled={!connected} onClick={startPlanning}>
             Plan
           </Button>
         </div>

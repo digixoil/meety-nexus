@@ -46,6 +46,8 @@ notification. Open pages of Nexus say that they should be reloaded.
 - Inviting more others at once than `NEXUS_INVITATIONS_PER_DAY` allows ended in an error of the server. It is refused
   as `invalid-meeting` now. Only mails that were queued count: a refused request (a full queue, wrong times) costs
   nothing.
+- The plan form always offered 09:00 to 10:00 today, also later in the day. It offers the next full hour now, and
+  keeps times that were typed while they still lie ahead.
 - After a planned meeting, the next plan started with the guests of the last one. It starts without them now; a plan
   that the server refuses keeps what was typed. **Cancel** waits for an answer, because the server may still mail the
   meeting, and the result says that the mail is queued rather than sent.

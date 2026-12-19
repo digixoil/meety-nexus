@@ -636,6 +636,24 @@ test('a time that the clock skips cannot be planned', async () => {
   }
 });
 
+test('the plan opens at the next full hour, and keeps a draft that still lies ahead', async () => {
+  await connect();
+  const before = new Date();
+  await press('Plan');
+  const day = () => (screen.getByLabelText('Day') as HTMLInputElement).value;
+  const from = () => (screen.getByLabelText('From') as HTMLInputElement).value;
+  expect(from()).toMatch(/^\d\d:00$/);
+  expect(new Date(`${day()}T${from()}`) > before).toBe(true);
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2099-05-04' } });
+  await press('Cancel');
+  await press('Plan');
+  expect(day()).toBe('2099-05-04');
+  fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2000-05-04' } });
+  await press('Cancel');
+  await press('Plan');
+  expect(new Date(`${day()}T${from()}`) > before).toBe(true);
+});
+
 test('planning without mail where the server or the account has none', async () => {
   await connect();
   await press('Plan');

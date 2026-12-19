@@ -1,6 +1,7 @@
+const two = (value: number) => String(value).padStart(2, '0');
+
 /** A time on this device with its offset, as the server wants it: `2027-01-14T09:30:00+01:00`. */
 export function localIso(date: Date) {
-  const two = (value: number) => String(value).padStart(2, '0');
   const offset = -date.getTimezoneOffset();
   const sign = offset < 0 ? '-' : '+';
   return (
@@ -35,6 +36,23 @@ function wallTime(year: number, month: number, day: number, hours: number, minut
     return 'repeated' as const;
   }
   return at;
+}
+
+/** What the form shows first: the next full hour, for an hour. Before 23:00 that is today. */
+export function proposal(now: Date) {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours() + 1);
+  const clock = (hours: number) => `${two(hours % 24)}:00`;
+  return {
+    day: `${start.getFullYear()}-${two(start.getMonth() + 1)}-${two(start.getDate())}`,
+    from: clock(start.getHours()),
+    to: clock(start.getHours() + 1),
+  };
+}
+
+/** Whether the times in the form still lie ahead, so that they are worth keeping as a draft. */
+export function ahead(day: string, from: string, to: string, now: Date) {
+  const plan = planTimes(day, from, to);
+  return plan !== null && 'startsAt' in plan && new Date(plan.startsAt) > now;
 }
 
 /** From the fields of the form: a day and two clock times. An end before the start is on the next day. */
