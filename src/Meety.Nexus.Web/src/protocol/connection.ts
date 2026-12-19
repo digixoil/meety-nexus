@@ -126,15 +126,20 @@ export class Connection {
     this.#stream = stream;
     let timer = setTimeout(() => stream.abort(), syncTimeout);
     let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-    const aborted = new Promise<{ done: true }>((resolve) =>
-      stream.signal.addEventListener('abort', () => resolve({ done: true })),
-    );
     try {
-      reader = (await this.#open(stream.signal)).getReader();
+      const opened = (await this.#open(stream.signal)).getReader();
+      reader = opened;
+      // Not only the abort of the request: nothing may keep a dead stream alive. Cancelling ends a
+      // waiting read. One listener for the whole stream, not one wait per read, so that a long stream
+      // keeps nothing of the pieces it has read.
+      const cancel = () => void opened.cancel().catch(() => undefined);
+      stream.signal.addEventListener('abort', cancel, { once: true });
+      if (stream.signal.aborted) {
+        cancel();
+      }
       const text = new EventText();
       while (!stream.signal.aborted) {
-        // Not only the abort of the request: nothing may keep a dead stream alive.
-        const piece = await Promise.race([reader.read(), aborted]);
+        const piece = await opened.read();
         if (piece.done) {
           break;
         }

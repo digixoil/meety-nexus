@@ -26,5 +26,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     restoreMocks: true,
+    // For the test that a long event stream keeps no memory: it measures after garbage collection.
+    execArgv: ['--expose-gc'],
   },
 });
