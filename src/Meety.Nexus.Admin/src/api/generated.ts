@@ -77,6 +77,7 @@ export interface AuditEntry {
 
 export type CallState =
   | 'connecting'
+  | 'notified'
   | 'ringing'
   | 'provisioning'
   | 'ready'

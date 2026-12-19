@@ -21,25 +21,31 @@ async function push(answers: Record<string, unknown>, visible = false) {
       getNotifications: async () => [{ close: () => closed.push('nexus-call') }],
     },
   };
-  const fetch = async (path: string) =>
-    path in answers
+  const posted: string[] = [];
+  const fetch = async (path: string, init?: { method?: string }) => {
+    if (init?.method === 'POST') {
+      posted.push(path);
+    }
+    return path in answers
       ? { ok: true, json: async () => answers[path] }
       : { ok: false, status: 503, json: async () => ({}) };
+  };
   new Function('self', 'fetch', worker)(self, fetch);
   let work: Promise<unknown> = Promise.resolve();
   listeners.push?.({ waitUntil: (promise) => (work = promise) });
   await work;
-  return { shown, closed, badge };
+  return { shown, closed, badge, posted };
 }
 
 const alice = { displayName: 'Alice Berg' };
 const ringing = {
-  current: { role: 'recipient', state: 'ringing', type: 'video', otherUser: alice },
+  current: { id: 'c1', role: 'recipient', state: 'connecting', type: 'video', otherUser: alice },
 };
 
 describe('push worker', () => {
-  it('names the caller of a call that rings', async () => {
-    const { shown, closed } = await push({ '/api/v1/calls/current': ringing });
+  it('names the caller of a call that rings and reports that it is shown', async () => {
+    const { shown, closed, posted } = await push({ '/api/v1/calls/current': ringing });
+    expect(posted).toEqual(['/api/v1/calls/c1/notified']);
     expect(shown).toMatchObject([
       { title: 'Alice Berg is calling', options: { body: 'Video call', tag: 'nexus-call' } },
     ]);

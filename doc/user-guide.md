@@ -72,6 +72,7 @@ The page says what happens:
 | You see | What it means |
 |---|---|
 | Connecting… | Nexus is looking for a device of the other person |
+| Notified… | Nexus is closed there, but the phone or computer shows the call. You hear the waiting tone |
 | Ringing… | It rings there. You hear the waiting tone |
 | … is in a call | Try again later |
 | … cannot be reached | None of their devices is connected. They will see a missed call |
@@ -123,7 +124,8 @@ is enough.
 
 If your administrator has set it up, **Settings** shows **Notify me about calls on this device**. Turn it on
 on each device that should learn of calls while Nexus is closed, and allow notifications. A call then shows
-"Alice Berg is calling"; tap it to open Nexus and answer. A call you did not answer shows "Missed call from
+"Alice Berg is calling"; tap it to open Nexus and answer. Whoever calls you sees **Notified…** until Nexus itself
+rings, then **Ringing…**. A call you did not answer shows "Missed call from
 Alice Berg", and Nexus on the Home Screen or installed on a computer shows the number of missed calls on its icon
 until you open **History**.
 

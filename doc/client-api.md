@@ -263,14 +263,20 @@ stateDiagram-v2
     [*] --> connecting
     [*] --> busy
     connecting --> ringing: a device reports that it rings
+    connecting --> notified: a device reports that its system shows it
+    notified --> ringing: a device reports that it rings
     connecting --> provisioning: accept
+    notified --> provisioning: accept
     ringing --> provisioning: accept
     provisioning --> ready: the meeting exists
     connecting --> unavailable: 20 s
+    notified --> missed: 45 s
     ringing --> missed: 45 s
     connecting --> declined: decline
+    notified --> declined: decline
     ringing --> declined: decline
     connecting --> cancelled: cancel
+    notified --> cancelled: cancel
     ringing --> cancelled: cancel
     provisioning --> cancelled: cancel, hang up
     provisioning --> failed: no meeting, or 30 s
@@ -280,6 +286,7 @@ stateDiagram-v2
 | State | Show the caller | Show the recipient | Over |
 |---|---|---|---|
 | `connecting` | "Connecting…", no tone | Incoming call | |
+| `notified` | "Notified…" and the waiting tone | Incoming call | |
 | `ringing` | "Ringing…" and the waiting tone | Incoming call | |
 | `provisioning` | "Preparing the meeting…" | The same on the device that accepted; "On another device" on others | |
 | `ready` | A way into the meeting | The same | |
@@ -552,6 +559,7 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `GET /calls/current` | → the situation | |
 | `GET /calls/{id}` | → `call`, also if it is over | `call-not-found` |
 | `POST /calls/{id}/ringing` | → the situation. This device has begun to present the call | `call-moved-on`, `call-not-found` |
+| `POST /calls/{id}/notified` | → the situation. The system of this device shows the call while the app is closed, after a [wake](#wakes) | The same |
 | `POST /calls/{id}/accept` | → the situation | The same |
 | `POST /calls/{id}/decline` | → the situation. For all devices | The same |
 | `POST /calls/{id}/cancel` | → the situation. Only the caller, until it is `ready` | The same |
@@ -561,7 +569,10 @@ are possible in many places and not repeated here; see [Problems](#problems).
 
 **`ringing` is a promise** to the caller that somebody can notice the call: it
 is on a visible page, it can be heard, or the system shows it. Do not send it
-before that is true.
+before that is true. **`notified`** says less: only the system shows the call,
+because a wake has reached a closed app. It gives the call the time of ringing,
+and the caller sees the difference. Send `ringing` as soon as the app presents
+the call; a later `notified` changes nothing.
 
 #### Situation
 
@@ -772,7 +783,7 @@ switched on a provider. The only one so far is `web-push`, for browsers.
 - A wake is **empty**. It says only "look now": the device opens the event
   stream or asks `GET /calls/current`, like after any pause. If no call rings,
   `GET /calls?missed=true` tells which call was missed. Show names only from these
-  answers.
+  answers. After showing a call that rings, send `POST /calls/{id}/notified`.
 - It comes once per call and device while the call rings, and not to a device
   that has reported `ringing`. It comes once more to every registered device when
   the recipient has missed the call, unless they have seen it, within 10 minutes

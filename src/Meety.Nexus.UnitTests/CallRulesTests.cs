@@ -16,6 +16,11 @@ public sealed class CallRulesTests
     private static readonly (CallState From, CallAction Action, CallRole Role, CallState To)[] Changes =
     [
         (CallState.Connecting, CallAction.ReportRinging, CallRole.Recipient, CallState.Ringing),
+        (CallState.Connecting, CallAction.ReportNotified, CallRole.Recipient, CallState.Notified),
+        (CallState.Notified, CallAction.ReportRinging, CallRole.Recipient, CallState.Ringing),
+        (CallState.Notified, CallAction.Accept, CallRole.Recipient, CallState.Provisioning),
+        (CallState.Notified, CallAction.Decline, CallRole.Recipient, CallState.Declined),
+        (CallState.Notified, CallAction.Cancel, CallRole.Caller, CallState.Cancelled),
         (CallState.Connecting, CallAction.Accept, CallRole.Recipient, CallState.Provisioning),
         (CallState.Connecting, CallAction.Decline, CallRole.Recipient, CallState.Declined),
         (CallState.Connecting, CallAction.Cancel, CallRole.Caller, CallState.Cancelled),
@@ -33,6 +38,8 @@ public sealed class CallRulesTests
     private static readonly (CallState State, CallAction Action, CallRole Role)[] Repetitions =
     [
         (CallState.Ringing, CallAction.ReportRinging, CallRole.Recipient),
+        (CallState.Notified, CallAction.ReportNotified, CallRole.Recipient),
+        (CallState.Ringing, CallAction.ReportNotified, CallRole.Recipient),
         (CallState.Provisioning, CallAction.Accept, CallRole.Recipient),
         (CallState.Ready, CallAction.Accept, CallRole.Recipient),
         (CallState.Declined, CallAction.Decline, CallRole.Recipient),
@@ -80,6 +87,12 @@ public sealed class CallRulesTests
         // A second device that reports does not give more time.
         Assert.Equal(report.AddSeconds(45), CallRules.Apply(call, CallAction.ReportRinging, CallRole.Recipient, OtherDevice, report.AddSeconds(9), Times).Call.Deadline);
 
+        // The system shows it first, then the app rings: the time does not grow either.
+        CallProgress notified = CallRules.Apply(CallRules.New(Now, Times), CallAction.ReportNotified, CallRole.Recipient, Device, report, Times).Call;
+        Assert.Equal((CallState.Notified, report.AddSeconds(45)), (notified.State, notified.Deadline));
+        notified = CallRules.Apply(notified, CallAction.ReportRinging, CallRole.Recipient, Device, report.AddSeconds(9), Times).Call;
+        Assert.Equal((CallState.Ringing, report.AddSeconds(45)), (notified.State, notified.Deadline));
+
         DateTimeOffset accepted = report.AddSeconds(44);
         call = CallRules.Apply(call, CallAction.Accept, CallRole.Recipient, Device, accepted, Times).Call;
         Assert.Equal((accepted.AddSeconds(30), accepted, Device), (call.Deadline, call.AcceptedAt, call.AcceptingDevice));
@@ -87,6 +100,7 @@ public sealed class CallRulesTests
 
     [Theory]
     [InlineData(CallState.Connecting, CallState.Unavailable)]
+    [InlineData(CallState.Notified, CallState.Missed)]
     [InlineData(CallState.Ringing, CallState.Missed)]
     [InlineData(CallState.Provisioning, CallState.Failed)]
     [InlineData(CallState.Ready, CallState.Ended)]

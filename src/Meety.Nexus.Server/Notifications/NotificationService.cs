@@ -159,7 +159,7 @@ public sealed class NotificationService(
             DateTimeOffset began = now - Grace;
             var rows = await (
                 from call in database.Calls
-                where (call.State == CallState.Connecting || call.State == CallState.Ringing) && call.Deadline > now && call.CreatedAt <= began
+                where (call.State == CallState.Connecting || call.State == CallState.Notified || call.State == CallState.Ringing) && call.Deadline > now && call.CreatedAt <= began
                 join device in database.Devices on call.RecipientId equals device.UserId
                 join binding in database.NotificationBindings on device.Id equals binding.DeviceId
                 where working.Contains(binding.Provider)

@@ -13,6 +13,9 @@ public enum CallAction
     /// <summary>A device says that it presents the call.</summary>
     ReportRinging,
 
+    /// <summary>A device says that its system shows the call while the app is closed.</summary>
+    ReportNotified,
+
     Accept,
     Decline,
 
@@ -76,7 +79,7 @@ public static class CallRules
             ? call.State switch
             {
                 CallState.Connecting => End(call, deadline, CallState.Unavailable),
-                CallState.Ringing => End(call, deadline, CallState.Missed),
+                CallState.Notified or CallState.Ringing => End(call, deadline, CallState.Missed),
                 CallState.Provisioning => End(call, deadline, CallState.Failed) with { Failure = CallFailure.Unavailable },
                 CallState.Ready => End(call, deadline, CallState.Ended) with { EndReason = CallEndReason.TimeLimit },
                 _ => throw new InvalidOperationException($"{call.State} has no deadline."),
@@ -128,19 +131,23 @@ public static class CallRules
         {
             (CallAction.ReportRinging, CallRole.Recipient, CallState.Connecting) =>
                 Done(Next(call, CallState.Ringing, now.AddSeconds(times.RingingSeconds))),
+            (CallAction.ReportNotified, CallRole.Recipient, CallState.Connecting) =>
+                Done(Next(call, CallState.Notified, now.AddSeconds(times.RingingSeconds))),
 
             // Another report, also from another device, does not give more time.
+            (CallAction.ReportRinging, CallRole.Recipient, CallState.Notified) => Done(Next(call, CallState.Ringing, call.Deadline!.Value)),
             (CallAction.ReportRinging, CallRole.Recipient, CallState.Ringing) => Same(),
+            (CallAction.ReportNotified, CallRole.Recipient, CallState.Notified or CallState.Ringing) => Same(),
 
             // Also without a report: whoever accepts has evidently seen the call.
-            (CallAction.Accept, CallRole.Recipient, CallState.Connecting or CallState.Ringing) =>
+            (CallAction.Accept, CallRole.Recipient, CallState.Connecting or CallState.Notified or CallState.Ringing) =>
                 Done(Next(call, CallState.Provisioning, now.AddSeconds(times.ProvisioningSeconds)) with { AcceptingDevice = device, AcceptedAt = now }),
             (CallAction.Accept, CallRole.Recipient, CallState.Provisioning or CallState.Ready) when call.AcceptingDevice == device => Same(),
 
-            (CallAction.Decline, CallRole.Recipient, CallState.Connecting or CallState.Ringing) => Done(End(call, now, CallState.Declined)),
+            (CallAction.Decline, CallRole.Recipient, CallState.Connecting or CallState.Notified or CallState.Ringing) => Done(End(call, now, CallState.Declined)),
             (CallAction.Decline, CallRole.Recipient, CallState.Declined) => Same(),
 
-            (CallAction.Cancel, CallRole.Caller, CallState.Connecting or CallState.Ringing or CallState.Provisioning) =>
+            (CallAction.Cancel, CallRole.Caller, CallState.Connecting or CallState.Notified or CallState.Ringing or CallState.Provisioning) =>
                 Done(End(call, now, CallState.Cancelled)),
             (CallAction.Cancel, CallRole.Caller, CallState.Cancelled) => Same(),
 

@@ -428,7 +428,8 @@ Web Push sends `POST` with an empty body, `TTL` (the seconds that the call still
 VAPID signature (ES256) for the origin of the push service. It answers 201; 404 and 410 mean gone, 429 and 5xx
 later, 400, 401 and 413 broken. The page's service worker `push-worker.js` does nothing while
 a page of Nexus is visible. Otherwise it asks `GET /calls/current` and `GET /calls?missed=true` with the device's
-cookie and shows "Alice is calling" or "Missed call from Alice"; it shows something for every wake, as browsers
+cookie and shows "Alice is calling" (then reports `notified`, so the caller sees "Notified…" and the call gets
+the time of ringing) or "Missed call from Alice"; it shows something for every wake, as browsers
 require. For a missed call it puts `newMissed` on the icon of the installed app (Badging API); the page keeps the
 icon in step with the history and clears it once the calls are seen. A click opens or focuses Nexus, which asks for the current state.
 

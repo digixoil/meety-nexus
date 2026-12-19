@@ -48,10 +48,11 @@ export class Ringer {
 
   #toneFor(call: Call, ringing: Ringing | null, silenced: string | null) {
     if (call.role === 'caller') {
-      return call.state === 'ringing' ? 'waiting' : null;
+      return ['notified', 'ringing'].includes(call.state) ? 'waiting' : null;
     }
     // Whoever has the page that becomes the meeting has accepted already.
-    const rings = ['connecting', 'ringing'].includes(call.state) && !this.#platform.becomesMeeting;
+    const rings =
+      ['connecting', 'notified', 'ringing'].includes(call.state) && !this.#platform.becomesMeeting;
     return rings && ringing?.sound && silenced !== call.id ? ringing.tone : null;
   }
 

@@ -125,7 +125,7 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
         modelBuilder.Entity<Call>(call =>
         {
-            const string Open = "state IN ('connecting', 'ringing', 'provisioning', 'ready')";
+            const string Open = "state IN ('connecting', 'notified', 'ringing', 'provisioning', 'ready')";
             call.ToTable("calls", table =>
             {
                 table.HasCheckConstraint("ck_calls_state", $"{Open} OR state IN ('busy', 'unavailable', 'missed', 'declined', 'cancelled', 'failed', 'ended')");

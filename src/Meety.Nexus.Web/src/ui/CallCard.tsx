@@ -14,6 +14,7 @@ const actions: Record<CallAction, string> = {
 function actionsFor(call: Call): CallAction[] {
   switch (call.state) {
     case 'connecting':
+    case 'notified':
     case 'ringing':
       return call.role === 'caller' ? ['cancel'] : ['accept', 'decline'];
     case 'provisioning':

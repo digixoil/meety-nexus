@@ -34,6 +34,8 @@ export function stateText(call: Call) {
   switch (call.state) {
     case 'connecting':
       return call.role === 'caller' ? 'Connecting…' : 'Incoming call';
+    case 'notified':
+      return call.role === 'caller' ? 'Notified…' : 'Incoming call';
     case 'ringing':
       return call.role === 'caller' ? 'Ringing…' : 'Incoming call';
     case 'provisioning':

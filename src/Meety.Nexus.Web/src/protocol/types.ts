@@ -46,6 +46,6 @@ export interface ActionResult extends Situation {
   refused: string | null;
 }
 
-const open: readonly CallState[] = ['connecting', 'ringing', 'provisioning', 'ready'];
+const open: readonly CallState[] = ['connecting', 'notified', 'ringing', 'provisioning', 'ready'];
 
 export const isOver = (call: { state: CallState }) => !open.includes(call.state);

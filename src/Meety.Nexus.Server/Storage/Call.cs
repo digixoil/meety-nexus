@@ -13,6 +13,9 @@ public enum CallState
     /// <summary>No device of the recipient has reported yet that it rings.</summary>
     Connecting,
 
+    /// <summary>The system of a device shows the call, but no app presents it yet.</summary>
+    Notified,
+
     Ringing,
 
     /// <summary>Accepted; the meeting is being created.</summary>

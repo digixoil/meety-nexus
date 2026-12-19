@@ -2,7 +2,7 @@
 // Nexus itself, with the cookie of this browser, so names never pass through the push service. Keep this
 // file small; it is no part of the bundle.
 
-const ringing = ['connecting', 'ringing'];
+const ringing = ['connecting', 'notified', 'ringing'];
 const kinds = { audio: 'Audio call', video: 'Video call' };
 
 self.addEventListener('push', (event) => event.waitUntil(show()));
@@ -12,7 +12,7 @@ async function show() {
   if (pages.some((page) => page.visibilityState === 'visible')) {
     return; // The page shows the call itself.
   }
-  const [title, options] = await describe().catch(() => [
+  const [title, options, call] = await describe().catch(() => [
     'Nexus',
     { body: 'Open Nexus to see your calls.', tag: 'nexus-call' },
   ]);
@@ -20,7 +20,13 @@ async function show() {
     icon: '/branding/nexus-icon-192.png',
     ...options,
   });
-  if (options.tag !== 'nexus-call') {
+  if (call) {
+    // The caller sees "Notified…" until the app itself rings. Nothing to do if this fails.
+    await fetch(`/api/v1/calls/${call}/notified`, {
+      method: 'POST',
+      credentials: 'same-origin',
+    }).catch(() => undefined);
+  } else if (options.tag !== 'nexus-call') {
     for (const old of await self.registration.getNotifications({ tag: 'nexus-call' })) {
       old.close(); // The call is over.
     }
@@ -38,6 +44,7 @@ async function describe() {
         renotify: true,
         requireInteraction: true,
       },
+      current.id,
     ];
   }
   const { calls, newMissed } = await ask('/api/v1/calls?missed=true');

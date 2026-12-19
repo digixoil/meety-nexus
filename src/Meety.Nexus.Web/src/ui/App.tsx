@@ -47,7 +47,8 @@ export function App({ client, extraSettings }: { client: Client; extraSettings?:
   const { theme, shown, choose } = useTheme();
   useEffect(() => client.start(), [client]);
 
-  const unanswered = call?.role === 'recipient' && ['connecting', 'ringing'].includes(call.state);
+  const unanswered =
+    call?.role === 'recipient' && ['connecting', 'notified', 'ringing'].includes(call.state);
   const { becomesMeeting } = client;
   const calling = unanswered && !doubtful && !becomesMeeting;
   const missed = history.unseen > 0 ? `(${history.unseen}) ` : '';
@@ -163,7 +164,9 @@ function Workspace({
   const controls = useCallControls(client);
 
   // The call is on the page now, in the details or in the corner: that is what the report says.
-  const incoming = call?.role === 'recipient' && call.state === 'connecting' && !doubtful;
+  // Also after the system has shown it: the caller learns that the app rings now.
+  const incoming =
+    call?.role === 'recipient' && ['connecting', 'notified'].includes(call.state) && !doubtful;
   const incomingId = incoming ? call.id : null;
   useEffect(() => (incomingId ? client.present(incomingId) : undefined), [client, incomingId]);
 

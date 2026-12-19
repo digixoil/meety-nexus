@@ -21,6 +21,7 @@ import type {
 
 const states: readonly CallState[] = [
   'connecting',
+  'notified',
   'ringing',
   'provisioning',
   'ready',

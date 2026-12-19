@@ -26,6 +26,7 @@ export const sizeText = (bytes: number) =>
 
 export const stateTexts: Record<CallState, string> = {
   connecting: 'Connecting',
+  notified: 'Notified',
   ringing: 'Ringing',
   provisioning: 'Preparing the meeting',
   ready: 'Meeting ready',

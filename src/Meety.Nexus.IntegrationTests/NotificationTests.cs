@@ -113,6 +113,23 @@ public sealed class NotificationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task NotifiedDevice_ShowsTheCallerNotified_UntilTheAppRings_AndIsNotWokenAgain()
+    {
+        await using Scene scene = await SceneAsync(new TokenProvider());
+        await scene.Bob.PutAsync($"{Path}/test-token", new { registration = new { token = "bob" } });
+        NotificationService notifications = scene.Server.Services.GetRequiredService<NotificationService>();
+        Guid call = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+
+        Assert.Equal("notified", (await scene.Bob.ActAsync(call, "notified")).Body.GetProperty("call").GetProperty("state").GetString());
+        Assert.Equal("notified", (await scene.Alice.GetAsync("/api/v1/calls/current")).Body.GetProperty("current").GetProperty("state").GetString());
+        scene.Clock.Forward(TimeSpan.FromSeconds(30)); // Beyond the 20 s of connecting.
+        Assert.Empty(await notifications.WakesAsync(10, CancellationToken.None));
+
+        Assert.Equal("ringing", (await scene.Bob.ActAsync(call, "ringing")).Body.GetProperty("call").GetProperty("state").GetString());
+        Assert.Equal("ringing", (await scene.Bob.ActAsync(call, "notified")).Body.GetProperty("call").GetProperty("state").GetString());
+    }
+
+    [Fact]
     public async Task MissedCall_WakesOnceMore_AndNotForADeclinedOrSeenOne()
     {
         TokenProvider tokens = new();

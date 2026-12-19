@@ -129,6 +129,7 @@ public static class CallEndpoints
         foreach ((string path, CallAction action, string summary) in (ReadOnlySpan<(string, CallAction, string)>)
             [
                 ("ringing", CallAction.ReportRinging, "Say that this device has begun to present the call"),
+                ("notified", CallAction.ReportNotified, "Say that the system of this device shows the call while the app is closed"),
                 ("accept", CallAction.Accept, "Accept on this device"), ("decline", CallAction.Decline, "Decline for all devices"),
                 ("cancel", CallAction.Cancel, "Cancel an own call"), ("hang-up", CallAction.HangUp, "End the call, but not the meeting"),
             ])

@@ -90,7 +90,7 @@ public sealed partial class CallService(
                 await SaveAsync(work, call, next).ConfigureAwait(false);
             }
 
-            if (action is CallAction.ReportRinging && verdict is not Verdict.Refused)
+            if (action is CallAction.ReportRinging or CallAction.ReportNotified && verdict is not Verdict.Refused)
             {
                 await SaveReportAsync(work, call.Id, device.DeviceId).ConfigureAwait(false);
             }
@@ -429,7 +429,7 @@ public sealed partial class CallService(
                     Progress(current), CallAction.HangUp, current.CallerId == me ? CallRole.Caller : CallRole.Recipient, device.DeviceId, work.Change.Now, options.Value);
                 await SaveAsync(work, current, ended).ConfigureAwait(false);
             }
-            else if (current.CallerId == order.Recipient && current.Type == order.Type && current.State is (CallState.Connecting or CallState.Ringing))
+            else if (current.CallerId == order.Recipient && current.Type == order.Type && current.State is (CallState.Connecting or CallState.Notified or CallState.Ringing))
             {
                 // Both call each other: the second call answers the first.
                 (CallProgress accepted, _) = CallRules.Apply(Progress(current), CallAction.Accept, CallRole.Recipient, device.DeviceId, work.Change.Now, options.Value);

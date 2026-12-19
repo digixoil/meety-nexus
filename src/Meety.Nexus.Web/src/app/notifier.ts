@@ -22,7 +22,7 @@ export class Notifier {
     this.#ringing = ringing;
     const incoming =
       call?.role === 'recipient' &&
-      ['connecting', 'ringing'].includes(call.state) &&
+      ['connecting', 'notified', 'ringing'].includes(call.state) &&
       call.id !== silenced &&
       !this.#platform.becomesMeeting
         ? call
