@@ -6,6 +6,15 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Notifications for closed browsers: with `NEXUS_WEB_PUSH=true` and a key, users can let a device be woken for calls
+  while Nexus is closed, also Chrome on Android and Nexus on the Home Screen of an iPhone or iPad. Each device
+  decides under **Settings**. The wake is empty: the push service learns no name, call or link. Off by default; the
+  Desktop program keeps its own connection and needs none of it. One new table; see
+  [Notifications](doc/deployment.md#notifications).
+- `GET`, `PUT` and `DELETE /api/v1/devices/current/notifications/…` for clients, the same for every provider.
+
 ### Fixed
 
 - Planning took whatever the device made of a time that the clock skips or shows twice: 02:30 on the day the clock

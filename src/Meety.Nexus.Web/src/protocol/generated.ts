@@ -151,6 +151,8 @@ export interface JoinAnswer {
   url: string;
 }
 
+export type JsonElement = unknown;
+
 /** For clients that show the conversation themselves, with one of LiveKit's SDKs. */
 export interface MediaCredentialsAnswer {
   /** Where the SDK connects to. */
@@ -182,6 +184,20 @@ export interface MeetingRequest {
   mailMe?: boolean;
   /** Mail the link to these addresses: if the server allows it (`features.invitations`), at most 10 with the own one. */
   invite?: null | string[];
+}
+
+export interface NotificationProviderAnswer {
+  /** Stable; it goes into the path to register. */
+  id: string;
+  /** What the client needs to register, for example `applicationServerKey` for `web-push`. */
+  options: Record<string, string>;
+  /** This device has a registration. */
+  registered: boolean;
+}
+
+export interface NotificationsAnswer {
+  /** The providers that the operator has switched on; often none. */
+  providers: NotificationProviderAnswer[];
 }
 
 /** It has no revision, because it says nothing about the current call. */
@@ -294,6 +310,11 @@ export interface RefusedAnswer {
   current: null | CallAnswer;
   /** As in ActionAnswer. */
   call: null | CallAnswer;
+}
+
+export interface RegisterRequest {
+  /** In the provider's format; for `web-push` the browser's `PushSubscription` as JSON. */
+  registration: JsonElement;
 }
 
 export interface RenameDeviceRequest {

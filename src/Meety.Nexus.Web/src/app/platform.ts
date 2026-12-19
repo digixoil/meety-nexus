@@ -37,6 +37,18 @@ export interface ShownCall {
   silent: boolean;
 }
 
+/** A push service of the browser's maker that wakes Nexus while no page is open. */
+export interface Push {
+  /** `homeScreen`: only after Nexus has been added to the Home Screen, as on iPhone and iPad.
+   * `blocked`: the person has blocked notifications from Nexus. */
+  readonly state: 'possible' | 'homeScreen' | 'blocked';
+  /** The subscription of this browser, and the key it was made with. */
+  current(): Promise<{ subscription: unknown; key: string | null } | null>;
+  /** Call this directly in a click: it may ask for permission. Rejects if the person refuses. */
+  subscribe(key: string): Promise<unknown>;
+  unsubscribe(): Promise<void>;
+}
+
 /** What the client needs from the place it runs in. */
 export interface Platform {
   /** A suggestion; the person can change it. */
@@ -64,6 +76,8 @@ export interface Platform {
   leave(): void;
   readonly sound: Sound;
   readonly notifications: Notifications;
+  /** Missing where there is none, or where the program keeps its own connection. */
+  readonly push?: Push;
   /** Runs `work` while no other page of this browser runs something with the same name. Waits for
    * that until `signal` ends it. */
   alone(name: string, signal: AbortSignal, work: () => Promise<void>): Promise<void>;

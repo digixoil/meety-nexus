@@ -50,6 +50,9 @@ spec:
             - name: Nexus__Mail__Password
               valueFrom:
                 secretKeyRef: { name: meety-nexus-secrets, key: mail-password, optional: true }
+            - name: Nexus__Notifications__WebPush__PrivateKey
+              valueFrom:
+                secretKeyRef: { name: meety-nexus-secrets, key: web-push-private-key, optional: true }
             # The server makes the folder itself, open to nobody else. Whoever can use the socket in it may
             # administer Nexus.
             - name: Nexus__Admin__SocketPath

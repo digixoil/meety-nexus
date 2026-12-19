@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { version as uiVersion } from '@meety-labs/ui';
-import type { Call, HistoryState, OwnDevice, PastCall } from '../app';
+import type { Call, HistoryState, OwnDevice, PastCall, WakeState } from '../app';
 import { CallPanel } from './CallCard';
 import { DevicesView } from './Devices';
 import { HistoryView } from './History';
@@ -145,6 +145,41 @@ test('settings: theme, ringing and version', () => {
   expect(screen.getByText('This browser blocks notifications from Nexus.')).toBeInTheDocument();
   expect(screen.getByText('0.4.1')).toBeInTheDocument();
   expect(screen.getByText(uiVersion)).toBeInTheDocument();
+});
+
+test('settings: waking this device for calls, only where it is possible', () => {
+  const onWakes = vi.fn();
+  const view = (wakes: WakeState) => (
+    <SettingsView
+      theme="system"
+      onTheme={noop}
+      ringing={{ sound: true, tone: 'classic' }}
+      canChange
+      onRinging={noop}
+      onPreview={noop}
+      notifications="granted"
+      onAllowNotifications={noop}
+      wakes={wakes}
+      onWakes={onWakes}
+      problem=""
+      userName="Alice"
+      version="0.4.6"
+    />
+  );
+  const { rerender } = render(view('impossible'));
+  const name = 'Notify me about calls on this device';
+  expect(screen.queryByRole('switch', { name })).not.toBeInTheDocument();
+
+  rerender(view('off'));
+  fireEvent.click(screen.getByRole('switch', { name }));
+  expect(onWakes).toHaveBeenCalledWith(true);
+  rerender(view('on'));
+  fireEvent.click(screen.getByRole('switch', { name }));
+  expect(onWakes).toHaveBeenLastCalledWith(false);
+
+  rerender(view('homeScreen'));
+  expect(screen.getByRole('switch', { name })).toBeDisabled();
+  expect(screen.getByText(/Add Nexus to the Home Screen first/)).toBeInTheDocument();
 });
 
 test('sign in: the offered code is filled in, and sent only on request', () => {

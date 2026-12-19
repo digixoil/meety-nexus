@@ -77,6 +77,20 @@ any address, from your mail server. What limits it:
 A user can still annoy strangers within these limits. Switch it on if you trust your users, and disable a user who
 misuses it.
 
+### Notifications
+
+Off until you set `NEXUS_WEB_PUSH=true`. Then a user can let the push service of their browser's maker
+(Google, Mozilla, Apple, Microsoft) wake a closed browser for calls.
+
+- **The wake is empty.** It carries no name, no call and no link. The browser shows "Someone is calling you",
+  and the page asks Nexus what has happened. The push service learns only when a device of your server is woken.
+- Nexus keeps only the address of the subscription, encrypted with the key of the links. Signing out a device
+  removes it.
+- It sends only to the push services above, over HTTPS, never to an address in your own network, and follows no
+  redirect. A subscription that another user's device has is refused.
+- Every wake is signed with `NEXUS_WEB_PUSH_PRIVATE_KEY`. Whoever has the key can send wakes to your users'
+  browsers, empty ones only. Keep it secret, and make a new one if it gets out.
+
 ## What you have to do
 
 1. **Keep Nexus Admin closed.** `NEXUS_ADMIN_BIND` stays `127.0.0.1`. If it needs
@@ -157,6 +171,7 @@ Nexus stores what it needs for calls, in the PostgreSQL of your installation:
 | Picture, if there is one. Everybody who is signed in can see it | The same |
 | Codes sent by e-mail: a hash, and the address | Until used, at most about an hour |
 | Devices: name, when it signed in, last contact (to the hour) | Until the device is signed out |
+| Push subscription of a device, if the user turned notifications on: its address, encrypted | Until turned off or the device is signed out |
 | Personal list and settings | Until the user changes or is deleted |
 | Calls: who, whom, when, audio or video, how it ended | 30 days (`NEXUS_HISTORY_DAYS`). If both have cleared the call from their history, the names are removed earlier |
 | Administrators: name, a hash of the password, sessions | Until the administrator is removed; sessions at most 12 hours |
@@ -182,7 +197,8 @@ of Nexus. The Traefik of this installation writes no access log; another proxy m
 
 **Nothing is sent to others.** The pages use no foreign fonts, scripts or
 counters, and Nexus sends nothing to its makers. It talks only to your database, your
-Meety, and a receiver for logs if you name one. Traefik asks Let's Encrypt for certificates; their names
+Meety, a receiver for logs if you name one, and, with [notifications](#notifications), the push services
+of the browsers, with empty wakes. Traefik asks Let's Encrypt for certificates; their names
 then appear in a public list.
 
 **Deleting a user** removes the name, devices, list and settings at once. Others keep

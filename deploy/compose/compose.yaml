@@ -32,6 +32,10 @@ services:
       Nexus__Meetings__InviteOthers: ${NEXUS_INVITATIONS:-false}
       Nexus__Meetings__InvitationsPerDay: ${NEXUS_INVITATIONS_PER_DAY:-50}
       Nexus__Pictures__Gravatar: ${NEXUS_GRAVATAR:-false}
+      # Wakes closed browsers for calls through the push services of their makers: off until switched on.
+      Nexus__Notifications__WebPush__Enabled: ${NEXUS_WEB_PUSH:-false}
+      Nexus__Notifications__WebPush__PrivateKey: ${NEXUS_WEB_PUSH_PRIVATE_KEY:-}
+      Nexus__Notifications__WebPush__Subject: ${NEXUS_WEB_PUSH_SUBJECT:-}
       # Mail: off as long as no server is named.
       Nexus__Mail__Host: ${NEXUS_SMTP_HOST:-}
       Nexus__Mail__Port: ${NEXUS_SMTP_PORT:-}

@@ -17,6 +17,7 @@ import {
   type Person,
   type Ringing,
   type RingTone,
+  type WakeState,
 } from '../app';
 import { Account } from './Account';
 import { themes, type Theme } from './theme';
@@ -32,6 +33,13 @@ const notificationTexts: Record<Notifications['permission'], string> = {
   impossible: 'This browser has none.',
 };
 
+const wakeTexts: Partial<Record<WakeState, string>> = {
+  off: 'Even when Nexus is closed.',
+  on: 'Even when Nexus is closed.',
+  homeScreen: 'Add Nexus to the Home Screen first: Share, then Add to Home Screen.',
+  blocked: 'This browser blocks notifications from Nexus.',
+};
+
 /** The settings. Shows only what it is given; the changes go out through the callbacks. */
 export function SettingsView({
   theme,
@@ -42,6 +50,8 @@ export function SettingsView({
   onPreview,
   notifications,
   onAllowNotifications,
+  wakes = 'impossible',
+  onWakes = () => undefined,
   problem,
   userName,
   version,
@@ -59,6 +69,10 @@ export function SettingsView({
   onPreview: (tone: RingTone) => void;
   notifications: Notifications['permission'];
   onAllowNotifications: () => void;
+  /** Whether the server wakes this device for calls while Nexus is closed. */
+  wakes?: WakeState;
+  /** Called inside the click, so that the browser may ask for permission. */
+  onWakes?: (on: boolean) => void;
   problem: string;
   userName: string | null;
   /** The version of the Nexus server; empty until it is known. */
@@ -142,6 +156,21 @@ export function SettingsView({
               )
             }
           />
+          {wakes !== 'impossible' && (
+            <ItemRow
+              title="Notify me about calls on this device"
+              labelFor="wakes"
+              meta={wakeTexts[wakes]}
+              trailing={
+                <Switch
+                  id="wakes"
+                  checked={wakes === 'on'}
+                  disabled={wakes === 'homeScreen' || wakes === 'blocked'}
+                  onChange={({ target }) => onWakes(target.checked)}
+                />
+              }
+            />
+          )}
           <ErrorMessage>{problem}</ErrorMessage>
         </section>
       )}
@@ -175,6 +204,7 @@ export function SettingsPage({
   own,
   ringing,
   notifications,
+  wakes,
   connected,
   theme,
   chooseTheme,
@@ -185,6 +215,7 @@ export function SettingsPage({
   own: OwnAccount | null;
   ringing: Ringing | null;
   notifications: Notifications['permission'];
+  wakes?: WakeState;
   connected: boolean;
   theme: Theme;
   chooseTheme: (theme: Theme) => void;
@@ -212,6 +243,8 @@ export function SettingsPage({
       onPreview={(tone) => void client.previewTone(tone)}
       notifications={notifications}
       onAllowNotifications={() => void client.allowNotifications()}
+      wakes={wakes}
+      onWakes={(on) => void run(() => (on ? client.turnOnWakes() : client.turnOffWakes()))}
       problem={problem}
       userName={user?.displayName ?? null}
       version={version}

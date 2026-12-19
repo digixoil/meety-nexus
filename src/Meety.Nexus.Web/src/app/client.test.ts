@@ -1,4 +1,4 @@
-import { Api, type PastCall } from '../protocol';
+import { Api, WakeApi, type PastCall } from '../protocol';
 import { call, FakeServer, ownAccount, page, past, settle } from '../test/fakeServer';
 import { FakeBrowser, FakeNotifications, fakePlatform, FakeSound } from '../test/platform';
 import { Client } from './client';
@@ -101,6 +101,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     ringing: { sound: true, tone: 'classic' },
     silenced: null,
     notifications: 'default',
+    wakes: 'impossible',
     soundBlocked: false,
   });
 });
@@ -193,6 +194,7 @@ test('a device that was removed forgets everything', async () => {
     ringing: null,
     silenced: null,
     notifications: 'default',
+    wakes: 'impossible',
     soundBlocked: false,
   });
 });
@@ -874,4 +876,53 @@ test('a server before 0.4.4 has nothing to decide, and is not asked again and ag
   await vi.advanceTimersByTimeAsync(60_000);
   expect(client.getState()).toMatchObject({ account: 'signedIn', own: null, online: new Set() });
   expect(await client.signsInByEmail(new AbortController().signal)).toBe(false);
+});
+
+test('a browser with push is registered after the start and drops it when signing out; others are not asked', async () => {
+  expect(client.getState().wakes).toBe('impossible'); // The fake platform has no push, like the desktop program.
+  stop();
+  const asked: string[] = [];
+  const unsubscribed = vi.fn(() => Promise.resolve());
+  const wakeFetch: typeof fetch = (input, init) => {
+    asked.push(`${init?.method ?? 'GET'} ${String(input)}`);
+    return Promise.resolve(
+      init?.method !== 'GET'
+        ? new Response(null, { status: 204 })
+        : new Response(
+            JSON.stringify({
+              providers: [
+                { id: 'web-push', options: { applicationServerKey: 'BKey' }, registered: true },
+              ],
+            }),
+          ),
+    );
+  };
+  server = new FakeServer();
+  const push = {
+    state: 'possible' as const,
+    current: () =>
+      Promise.resolve({ subscription: { endpoint: 'https://fcm.googleapis.com/x' }, key: 'BKey' }),
+    subscribe: () => Promise.reject(new Error('Not wanted here.')),
+    unsubscribe: unsubscribed,
+  };
+  client = new Client(
+    new Api({ fetch: server.fetch }),
+    fakePlatform({ push }),
+    () => 0.5,
+    new WakeApi(wakeFetch),
+  );
+  stop = client.start();
+  await connect();
+  await settle();
+  expect(client.getState().wakes).toBe('on');
+  expect(asked).toEqual([
+    'GET /api/v1/devices/current/notifications',
+    'PUT /api/v1/devices/current/notifications/web-push',
+  ]);
+
+  const out = client.signOut();
+  expect(await server.answer(null, 204)).toBe('/devices/current');
+  await out;
+  expect(unsubscribed).toHaveBeenCalledOnce();
+  expect(client.getState().wakes).toBe('impossible');
 });

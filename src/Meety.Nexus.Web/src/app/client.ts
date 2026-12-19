@@ -12,6 +12,7 @@ import {
   type OwnAccount,
   type OwnDevice,
   type Person,
+  WakeApi,
 } from '../protocol';
 import { History, noHistory, type HistoryState } from './history';
 import { Noticed } from './noticed';
@@ -19,6 +20,7 @@ import { Notifier } from './notifier';
 import type { Notifications, Platform, RingTone } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
+import { Wakes, type WakeState } from './wakes';
 import { Watched } from './watched';
 import { pause, repeat, untilVisible } from './work';
 
@@ -56,6 +58,8 @@ export interface ClientState {
   soundBlocked: boolean;
   /** Whether the system may show incoming calls. */
   notifications: Notifications['permission'];
+  /** Whether the server wakes this browser for calls while no page is open. */
+  wakes: WakeState;
 }
 
 const startAttempts = 3;
@@ -80,6 +84,7 @@ const nobody: ClientState = {
   silenced: null,
   soundBlocked: false,
   notifications: 'impossible',
+  wakes: 'impossible',
 };
 
 /** What a person does with Nexus on this device. It knows neither the page nor its views. */
@@ -108,8 +113,15 @@ export class Client {
   readonly #noticed = new Noticed();
   readonly #ringer: Ringer;
   readonly #notifier: Notifier;
+  readonly #wakes: Wakes;
 
-  constructor(api: Api, platform: Platform, random: () => number = Math.random) {
+  /** @param wakeApi Only where the platform has `push`. */
+  constructor(
+    api: Api,
+    platform: Platform,
+    random: () => number = Math.random,
+    wakeApi: WakeApi | undefined = platform.push && new WakeApi(),
+  ) {
     this.#api = api;
     this.#platform = platform;
     this.#random = random;
@@ -143,6 +155,9 @@ export class Client {
       this.#update({ ringing }, this.#life.signal);
       this.#ring();
     });
+    this.#wakes = new Wakes(wakeApi, platform.push, (wakes) =>
+      this.#update({ wakes }, this.#life.signal),
+    );
   }
 
   get deviceName() {
@@ -374,6 +389,11 @@ export class Client {
   /** Call this directly in a click. */
   allowNotifications = () => this.#platform.notifications.ask();
 
+  /** Call this directly in a click: it may ask for permission. */
+  turnOnWakes = () => this.#wakes.turnOn();
+
+  turnOffWakes = () => this.#wakes.turnOff();
+
   /** Call this directly in the click: it also opens the page that becomes the meeting. */
   call = (userId: string, type: CallType) => this.#withMeetingPage(() => this.#call(userId, type));
 
@@ -460,9 +480,13 @@ export class Client {
     this.#update({ account: 'signedIn', user }, signal);
     session.subscribe(() => this.#follow(session, signal));
     session.start();
+    void repeat(session.signal, this.#random, () => this.#wakes.follow(session.signal)).catch(
+      () => undefined, // Without it the browser is not woken; everything else works.
+    );
   }
 
   #signedOut(signal: AbortSignal) {
+    this.#wakes.forget();
     this.#session = null;
     this.#joining = null;
     this.#forgetUser();

@@ -278,6 +278,32 @@ docker compose up -d --wait
 - What an open sign-in by e-mail means: [Security](security.md#sign-in-by-e-mail). All settings:
   [Configuration](configuration.md#mail).
 
+## Notifications
+
+Nexus rings while its page is open. With notifications on, it can also wake a closed browser, and Chrome on
+Android or Nexus on the Home Screen of an iPhone, through the push service of the browser's maker. Each user
+turns it on per device under **Settings**. In `.env`:
+
+```bash
+NEXUS_WEB_PUSH=true
+NEXUS_WEB_PUSH_PRIVATE_KEY=…   # see below
+NEXUS_WEB_PUSH_SUBJECT=mailto:you@example.com
+```
+
+Make the key once and keep it with your other secrets:
+
+```bash
+openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n'
+```
+
+- It needs HTTPS, and Nexus must reach the internet on port 443: `fcm.googleapis.com` (Chrome, Edge on Android),
+  `*.push.services.mozilla.com` (Firefox), `web.push.apple.com` (Safari), `*.notify.windows.com` (Edge on Windows).
+  Nexus uses no proxy for it.
+- `NEXUS_WEB_PUSH=false` stops it at once. The subscriptions stay until you switch it on again.
+- A new key works only after each browser has subscribed again: users open Nexus once.
+- The Desktop program needs none of this: it keeps its own connection.
+- What the push services learn: [Security](security.md#notifications).
+
 ## Another reverse proxy
 
 Any proxy works if it does three things:

@@ -32,6 +32,7 @@ that it uses only what it may.
 | `Calls` | States and rules of calls, deadlines |
 | `Meetings` | Getting a meeting from Meety, checking and encrypting its link |
 | `Mail` | Giving mails to the mail server |
+| `Notifications` | Waking devices that do not listen, through providers such as Web Push |
 | `Events` | Open event streams of the devices |
 | `ClientApi` | Requests of communication clients, sign-in of devices |
 | `Administration` | Administrators and their sessions, what they do with users, codes and devices, audit records, the state of the installation, help after an incident |
@@ -403,6 +404,29 @@ A reverse proxy must pass events on at once. Use HTTP/2 there, because
 browsers allow only about six connections per server otherwise.
 
 The times are part of this protocol and therefore not settings.
+
+## Notifications
+
+A device that does not listen can be woken. A **provider** (`INotificationProvider`) is one way to do it; Web
+Push is the first. Everything else is shared:
+
+- **One table**, `notification_bindings`: device, provider, format, generation and the encrypted registration in
+  the provider's own format. A new provider needs neither a migration nor a new route.
+- **Three routes** under `/devices/current/notifications`, with the provider in the path.
+- **One worker**, which only reads calls. Calls know nothing of it (a test of the folders checks that). Every
+  second, and after every change, it looks for calls that ring for longer than 2 seconds, and wakes the
+  recipient's devices that have not reported `ringing`: a listening page does so within that time. It wakes each
+  registration once per call, while the call rings, with at most 8 at once and 3 tries.
+- What has been sent is kept **in memory**. After a restart a device can be woken a second time for a call. The
+  wake is empty, so that costs nothing, and the table stays small.
+- A registration that the provider calls **gone** is removed, unless the device has replaced it meanwhile (its
+  generation has grown). A provider that calls itself **broken** (wrong settings) is not used until the next
+  start, and says so once in the log.
+
+Web Push sends `POST` with an empty body, `TTL` (the seconds that the call still rings), `Urgency: high` and a
+VAPID signature (ES256) for the origin of the push service. It answers 201; 404 and 410 mean gone, 429 and 5xx
+later, 400, 401 and 413 broken. The page's service worker `push-worker.js` shows "Someone is calling you" unless
+a page of Nexus is visible, and a click opens or focuses Nexus, which asks for the current state.
 
 ## Descriptions of the APIs
 

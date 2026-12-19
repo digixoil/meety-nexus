@@ -4,11 +4,13 @@ export {
   ringTones,
   type Notifications,
   type Platform,
+  type Push,
   type RingTone,
   type ShownCall,
   type Sound,
 } from './platform';
 export type { Ringing } from './settings';
+export type { WakeState } from './wakes';
 export {
   ApiError,
   isOver,

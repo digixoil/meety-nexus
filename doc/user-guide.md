@@ -117,7 +117,17 @@ is enough.
 - Under **Settings**, **Ringing**, you choose the tone, or switch the sound off
   for all your devices.
 - A phone stops pages in the background soon after you turn off the screen. Nexus
-  then cannot ring there.
+  then cannot ring there, unless notifications are on.
+
+### When Nexus is closed
+
+If your administrator has set it up, **Settings** shows **Notify me about calls on this device**. Turn it on
+on each device that should learn of calls while Nexus is closed, and allow notifications. A call then shows
+"Someone is calling you"; tap it to open Nexus and answer.
+
+- On an iPhone or iPad, add Nexus to the Home Screen first (**Share**, **Add to Home Screen**), and turn it on
+  there.
+- Signing out turns it off on that device.
 
 ## Your calls
 

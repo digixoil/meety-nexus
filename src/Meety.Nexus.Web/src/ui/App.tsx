@@ -293,6 +293,7 @@ function Workspace({
               own={own}
               ringing={ringing}
               notifications={state.notifications}
+              wakes={state.wakes}
               connected={connected}
               theme={theme}
               chooseTheme={chooseTheme}

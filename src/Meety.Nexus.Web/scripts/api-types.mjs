@@ -11,6 +11,9 @@ const target = new URL('../src/protocol/generated.ts', import.meta.url);
 const simple = { string: 'string', integer: 'number', boolean: 'boolean', null: 'null' };
 
 function typeOf(schema) {
+  if (Object.keys(schema).every((key) => key === 'description')) {
+    return 'unknown'; // Any JSON, for example in the format of a provider.
+  }
   if (schema.$ref) {
     return schema.$ref.split('/').at(-1);
   }

@@ -57,6 +57,9 @@ flowchart LR
 | `NEXUS_INVITATIONS_PER_DAY` | `50` | Mails to others per user in 24 hours. Only mails that were queued count |
 | `NEXUS_GRAVATAR` | `false` | Users can take over their picture from gravatar.com. Needs mail. [What Gravatar learns](security.md#privacy) |
 | `NEXUS_EMAIL_SIGN_IN` | `false` | Users can sign in with a code sent to their confirmed address. Needs mail. [What that means](security.md#sign-in-by-e-mail) |
+| `NEXUS_WEB_PUSH` | `false` | Users can let a closed browser be woken for calls. [How to set it up](deployment.md#notifications), [what that means](security.md#notifications) |
+| `NEXUS_WEB_PUSH_PRIVATE_KEY` 🔑 | Required with `NEXUS_WEB_PUSH` | The P-256 key that signs the wakes, as Base64 of PKCS #8 DER. A new key makes every browser subscribe again |
+| `NEXUS_WEB_PUSH_SUBJECT` | `NEXUS_URL` | A `mailto:` or `https:` address where the push services can reach you |
 
 ### Mail
 

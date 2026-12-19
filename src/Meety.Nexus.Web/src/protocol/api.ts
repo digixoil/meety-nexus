@@ -432,7 +432,7 @@ function parse(text: string): unknown {
   }
 }
 
-async function problem(response: Response) {
+export async function problem(response: Response) {
   const body = (await response.json().catch(() => ({}))) as { type?: string };
   return errorFrom(response, body.type);
 }
