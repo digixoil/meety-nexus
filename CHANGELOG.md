@@ -6,6 +6,19 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-19
+
+Notifications for closed browsers, and the corrections of a review of 0.4.5. Tested with Meety 0.4.3 and
+PostgreSQL 18.
+
+**This release changes the tables, so make a backup first.** Going back to 0.4.5 needs it. That also concerns
+installations that follow `0.4` or `latest`.
+
+Updating from 0.4.5: make the [backup](doc/deployment.md#update), then set `NEXUS_VERSION=0.4.6`. No setting has to
+change, and every Meety 0.4.x works. Notifications stay off until you set `NEXUS_WEB_PUSH=true` with a key. **Before you
+do, update the Desktop program to 0.1.7**: earlier versions lose track of a call to a phone that only shows the
+notification. Open pages of Nexus say that they should be reloaded.
+
 ### Added
 
 - Notifications for closed browsers, also Chrome on Android and Nexus on the Home Screen of an iPhone or iPad: with
@@ -347,7 +360,8 @@ Tested with Meety 0.3.2 and PostgreSQL 18. How to begin:
 - The `arm64` image has not been tried on such a machine yet. It has the same
   application files as the one for `amd64`.
 
-[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.5...HEAD
+[Unreleased]: https://github.com/russlank/meety-nexus/compare/v0.4.6...HEAD
+[0.4.6]: https://github.com/russlank/meety-nexus/compare/v0.4.5...v0.4.6
 [0.4.5]: https://github.com/russlank/meety-nexus/compare/v0.4.4...v0.4.5
 [0.4.4]: https://github.com/russlank/meety-nexus/compare/v0.4.3...v0.4.4
 [0.4.3]: https://github.com/russlank/meety-nexus/compare/v0.4.2...v0.4.3

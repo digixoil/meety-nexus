@@ -66,7 +66,7 @@ You need Docker. This starts Nexus, PostgreSQL, Meety and LiveKit on your
 computer:
 
 ```bash
-git clone --branch v0.4.5 --depth 1 https://github.com/russlank/meety-nexus.git
+git clone --branch v0.4.6 --depth 1 https://github.com/russlank/meety-nexus.git
 cd meety-nexus/deploy/compose
 ./setup.sh local
 docker compose up -d --wait
