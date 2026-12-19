@@ -8,6 +8,10 @@ namespace Meety.Nexus.Server.Storage.Migrations
     /// <inheritdoc />
     public partial class NotificationBindings : Migration
     {
+        // Fields, not array arguments: the image build does not see the .editorconfig that exempts migrations.
+        private static readonly string[] DeviceAndProvider = ["device_id", "provider"];
+        private static readonly string[] ProviderAndFingerprint = ["provider", "fingerprint"];
+
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
@@ -38,13 +42,13 @@ namespace Meety.Nexus.Server.Storage.Migrations
             migrationBuilder.CreateIndex(
                 name: "IX_notification_bindings_device_id_provider",
                 table: "notification_bindings",
-                columns: new[] { "device_id", "provider" },
+                columns: DeviceAndProvider,
                 unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_notification_bindings_provider_fingerprint",
                 table: "notification_bindings",
-                columns: new[] { "provider", "fingerprint" },
+                columns: ProviderAndFingerprint,
                 unique: true);
         }
 
