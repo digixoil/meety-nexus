@@ -597,6 +597,27 @@ test('a planned meeting: mailed to the user and others, with its times', async (
   expect(screen.getByRole('button', { name: 'Plan' })).toBeInTheDocument();
 });
 
+test('a time that the clock skips cannot be planned', async () => {
+  const env = (globalThis as unknown as { process: { env: Record<string, string | undefined> } })
+    .process.env;
+  const zone = env.TZ;
+  env.TZ = 'Europe/Stockholm';
+  try {
+    await connect();
+    await press('Plan');
+    fireEvent.change(screen.getByLabelText('Day'), { target: { value: '2027-03-28' } });
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '02:30' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '04:00' } });
+    expect(screen.getByText(/02:30 does not exist that day/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plan' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '23:00' } });
+    expect(screen.getByText('Ends the next day.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Plan' })).toBeEnabled();
+  } finally {
+    env.TZ = zone;
+  }
+});
+
 test('planning without mail where the server or the account has none', async () => {
   await connect();
   await press('Plan');

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button, ButtonLink, ErrorMessage, Switch, TextField } from '@meety-labs/ui';
 import type { Client, Meeting, OwnAccount } from '../app';
 import { Icon } from './icons';
-import { addresses, periodText, planTimes } from './planning';
+import { addresses, periodText, planProblemText, planTimes } from './planning';
 import { useAction } from './useAction';
 
 const today = () => {
@@ -41,7 +41,10 @@ export function NewMeeting({
     });
 
   if (planning) {
-    const times = planTimes(day, from, to);
+    const plan = planTimes(day, from, to);
+    const times = plan && 'startsAt' in plan ? plan : null;
+    const nextDay =
+      times && new Date(times.startsAt).getDate() !== new Date(times.endsAt).getDate();
     return (
       <form
         className="callpanel"
@@ -91,8 +94,9 @@ export function NewMeeting({
             onChange={({ target }) => setOthers(target.value)}
           />
         )}
+        {nextDay && <p className="note">Ends the next day.</p>}
         <p className="note">The link works from 15 minutes before. It cannot be withdrawn.</p>
-        <ErrorMessage>{problem}</ErrorMessage>
+        <ErrorMessage>{plan && 'problem' in plan ? planProblemText(plan) : problem}</ErrorMessage>
         <div className="actions">
           <Button type="submit" variant="primary" disabled={!connected || busy || !times}>
             {busy ? 'Planning…' : 'Plan'}

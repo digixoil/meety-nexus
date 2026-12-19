@@ -10,20 +10,61 @@ export function localIso(date: Date) {
   );
 }
 
+export type Plan =
+  | { startsAt: string; endsAt: string }
+  /** The time does not exist that day (the clock goes forward) or exists twice (it goes back). It is
+   * refused rather than guessed, as Meety does on its own page. */
+  | { problem: 'skipped' | 'repeated'; time: string };
+
+/** Clock shifts are 30 or 60 minutes. */
+const shifts = [-60, -30, 30, 60].map((minutes) => minutes * 60_000);
+
+/** The instant at which this device's clock shows the wall time, or why there is not exactly one. */
+function wallTime(year: number, month: number, day: number, hours: number, minutes: number) {
+  const at = new Date(year, month - 1, day, hours, minutes);
+  const shows = (date: Date) =>
+    date.getFullYear() === at.getFullYear() &&
+    date.getMonth() === at.getMonth() &&
+    date.getDate() === at.getDate() &&
+    date.getHours() === hours &&
+    date.getMinutes() === minutes;
+  if (at.getHours() !== hours || at.getMinutes() !== minutes) {
+    return 'skipped' as const;
+  }
+  if (shifts.some((shift) => shows(new Date(at.getTime() + shift)))) {
+    return 'repeated' as const;
+  }
+  return at;
+}
+
 /** From the fields of the form: a day and two clock times. An end before the start is on the next day. */
-export function planTimes(day: string, from: string, to: string) {
+export function planTimes(day: string, from: string, to: string): Plan | null {
   const [year = 0, month = 0, date = 0] = day.split('-').map(Number);
   if (!year || !month || !date || !/^\d\d:\d\d$/.test(from) || !/^\d\d:\d\d$/.test(to)) {
     return null;
   }
-  const at = (time: string, later = 0) => {
-    const [hours = 0, minutes = 0] = time.split(':').map(Number);
-    return new Date(year, month - 1, date + later, hours, minutes);
-  };
-  const start = at(from);
-  const end = at(to, to <= from ? 1 : 0);
+  const clock = (time: string) => time.split(':').map(Number) as [number, number];
+  const start = wallTime(year, month, date, ...clock(from));
+  const end = wallTime(year, month, date + (to <= from ? 1 : 0), ...clock(to));
+  if (typeof start === 'string') {
+    return { problem: start, time: from };
+  }
+  if (typeof end === 'string') {
+    return { problem: end, time: to };
+  }
   return { startsAt: localIso(start), endsAt: localIso(end) };
 }
+
+export const planProblemText = ({
+  problem,
+  time,
+}: {
+  problem: 'skipped' | 'repeated';
+  time: string;
+}) =>
+  problem === 'skipped'
+    ? `${time} does not exist that day: the clock goes forward. Choose another time.`
+    : `${time} comes twice that day: the clock goes back. Choose another time.`;
 
 /** Addresses separated by commas, semicolons or spaces. */
 export const addresses = (text: string) =>
@@ -35,11 +76,11 @@ export const addresses = (text: string) =>
 export function periodText(startsAt: string, endsAt: string) {
   const start = new Date(startsAt);
   const end = new Date(endsAt);
-  const day = start.toLocaleDateString(undefined, {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-  });
+  const day = (date: Date) =>
+    date.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
   const clock = (date: Date) => date.toLocaleTimeString(undefined, { timeStyle: 'short' });
-  return `${day}, ${clock(start)}–${clock(end)}`;
+  if (start.toDateString() === end.toDateString()) {
+    return `${day(start)}, ${clock(start)}–${clock(end)}`;
+  }
+  return `${day(start)}, ${clock(start)} – ${day(end)}, ${clock(end)}`;
 }
