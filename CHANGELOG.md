@@ -15,6 +15,9 @@ All notable changes are recorded here. The format follows
 - Inviting more others at once than `NEXUS_INVITATIONS_PER_DAY` allows ended in an error of the server. It is refused
   as `invalid-meeting` now. Only mails that were queued count: a refused request (a full queue, wrong times) costs
   nothing.
+- After a planned meeting, the next plan started with the guests of the last one. It starts without them now; a plan
+  that the server refuses keeps what was typed. **Cancel** waits for an answer, because the server may still mail the
+  meeting, and the result says that the mail is queued rather than sent.
 
 ## [0.4.5] - 2026-12-18
 

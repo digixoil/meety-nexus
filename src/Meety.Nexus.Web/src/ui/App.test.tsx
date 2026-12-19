@@ -578,6 +578,8 @@ test('a planned meeting: mailed to the user and others, with its times', async (
     target: { value: 'bob@example.com; carol@example.com' },
   });
   await press('Plan');
+  // The server may still create and mail it: the form stays until the answer.
+  expect(screen.getByRole('button', { name: 'Cancel' })).toBeDisabled();
   const { content } = server.requests[0] ?? {};
   expect(content).toMatchObject({ mailMe: true, invite: ['bob@example.com', 'carol@example.com'] });
   const { startsAt, endsAt } = content as { startsAt: string; endsAt: string };
@@ -586,15 +588,31 @@ test('a planned meeting: mailed to the user and others, with its times', async (
   await answer({ type: 'urn:meety-nexus:invalid-meeting' }, 400);
   expect(screen.getByText('At most 12 hours, 90 days ahead and 10 addresses.')).toBeInTheDocument();
   await press('Plan');
+  // A refused plan keeps what was typed.
+  expect(server.requests[0]?.content).toEqual(content);
   await answer(
     { url: link, startsAt, endsAt, mailedTo: ['alice@example.com', 'bob@example.com'] },
     201,
   );
   expect(screen.getByText(/^Planned: /)).toBeInTheDocument();
-  expect(screen.getByText('Mailed to alice@example.com, bob@example.com.')).toBeInTheDocument();
+  expect(
+    screen.getByText('Mail queued for alice@example.com, bob@example.com.'),
+  ).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Open' })).toHaveAttribute('href', link);
   await press('Close');
-  expect(screen.getByRole('button', { name: 'Plan' })).toBeInTheDocument();
+  // The next meeting starts without the guests of the last one.
+  await press('Plan');
+  expect(screen.getByLabelText('Invite by e-mail')).toHaveValue('');
+  expect(screen.getByLabelText('Mail me the link')).not.toBeChecked();
+  fireEvent.change(screen.getByLabelText('Invite by e-mail'), {
+    target: { value: 'dan@example.com' },
+  });
+  await press('Cancel');
+  await press('Plan');
+  expect(screen.getByLabelText('Invite by e-mail')).toHaveValue('');
+  await press('Plan');
+  expect(server.requests[0]?.content).toMatchObject({ mailMe: false });
+  expect(server.requests[0]?.content).not.toHaveProperty('invite');
 });
 
 test('a time that the clock skips cannot be planned', async () => {

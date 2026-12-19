@@ -33,11 +33,18 @@ export function NewMeeting({
   const canMailMe = own.features.email && own.email !== null;
   const canInvite = own.features.invitations;
 
+  /** Who is invited belongs to one meeting: the next plan starts without them. Times stay as a draft. */
+  const forgetGuests = () => {
+    setMailMe(false);
+    setOthers('');
+  };
+
   const create = (order: Parameters<Client['createMeeting']>[0]) =>
     void run(async () => {
       setCopied(null);
       setMeeting(await client.createMeeting(order));
       setPlanning(false);
+      forgetGuests(); // only after success: a refused plan keeps what was typed
     });
 
   if (planning) {
@@ -101,7 +108,15 @@ export function NewMeeting({
           <Button type="submit" variant="primary" disabled={!connected || busy || !times}>
             {busy ? 'Planning…' : 'Plan'}
           </Button>
-          <Button type="button" onClick={() => setPlanning(false)}>
+          {/* While planning, the server may still create the meeting and mail it. */}
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setPlanning(false);
+              forgetGuests();
+            }}
+          >
             Cancel
           </Button>
         </div>
@@ -139,7 +154,9 @@ export function NewMeeting({
         {startsAt && endsAt ? `Planned: ${periodText(startsAt, endsAt)}` : 'The meeting is ready'}
       </p>
       <p className="note">Whoever has the link can enter.</p>
-      {mailedTo && mailedTo.length > 0 && <p className="note">Mailed to {mailedTo.join(', ')}.</p>}
+      {mailedTo && mailedTo.length > 0 && (
+        <p className="note">Mail queued for {mailedTo.join(', ')}.</p>
+      )}
       <ErrorMessage>{copied === false ? 'The link could not be copied.' : ''}</ErrorMessage>
       <div className="actions">
         <ButtonLink
