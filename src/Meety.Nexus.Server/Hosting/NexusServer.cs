@@ -7,6 +7,7 @@ using Meety.Nexus.Server.Diagnostics;
 using Meety.Nexus.Server.Events;
 using Meety.Nexus.Server.Mail;
 using Meety.Nexus.Server.Meetings;
+using Meety.Nexus.Server.Notifications;
 using Meety.Nexus.Server.Storage;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.Extensions.Options;
@@ -61,6 +62,7 @@ public static partial class NexusServer
                     _ = app.Services.GetRequiredService<IOptions<MailOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<EmailOptions>>().Value;
                     _ = app.Services.GetRequiredService<IOptions<PictureOptions>>().Value;
+                    _ = app.Services.GetRequiredService<IOptions<WebPushOptions>>().Value;
                 }
             }
             catch (OptionsValidationException refused)
@@ -176,6 +178,7 @@ public static partial class NexusServer
         builder.Services.AddClientApiDescription();
         builder.Services.AddAdminApiDescription();
         builder.Services.AddMeetings(); // After the sign-in, which adds the framework's data protection too.
+        builder.Services.AddNotifications(builder.Configuration);
         builder.Services.AddAuthorization();
         builder.Services.AddRequestLimits();
         builder.Services.AddClientLimits();

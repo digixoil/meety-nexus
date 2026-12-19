@@ -1,0 +1,195 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Meety.Nexus.Server.Accounts;
+using Meety.Nexus.Server.Calls;
+using Meety.Nexus.Server.Storage;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+
+namespace Meety.Nexus.Server.Notifications;
+
+public enum Registering
+{
+    Saved,
+    UnknownProvider,
+    Invalid,
+
+    /// <summary>Another user's device has the same destination.</summary>
+    Taken,
+}
+
+/// <summary>A device that can be woken for a call that is still unanswered.</summary>
+internal sealed record Wake(Guid CallId, DateTimeOffset Deadline, Guid BindingId, string Provider, int Format, long Generation, string Registration);
+
+/// <summary>Which devices a provider can wake. Every change by a device is checked like any other change of
+/// the device's user.</summary>
+public sealed class NotificationService(
+    Changes changes, IDbContextFactory<NexusDbContext> contexts, NotificationProviders providers, IDataProtectionProvider protection, TimeProvider time)
+{
+    /// <summary>What a provider keeps, before encryption.</summary>
+    public const int MaxStoredLength = 4_096;
+
+    /// <summary>A device that listens says within this time that it rings, and is not woken: otherwise
+    /// an open page would show the call twice.</summary>
+    internal static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
+
+    private const string Purpose = "Meety.Nexus.Notifications";
+
+    /// <returns>The providers for which this device has a registration.</returns>
+    public async Task<string[]> RegisteredAsync(SignedInDevice device, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            return await database.NotificationBindings.Where(row => row.DeviceId == device.DeviceId)
+                .OrderBy(row => row.Provider).Select(row => row.Provider).ToArrayAsync(cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Saves the registration of this device for the provider, in place of an earlier one. The same
+    /// registration again changes nothing. A destination that another device of the same user had moves here.</summary>
+    public async Task<Registering> SaveAsync(SignedInDevice device, string providerId, JsonElement registration, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        if (providers.Find(providerId) is not { } provider)
+        {
+            return Registering.UnknownProvider;
+        }
+
+        if (provider.Read(registration) is not { } read || read.Stored.Length > MaxStoredLength)
+        {
+            return Registering.Invalid;
+        }
+
+        byte[] fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes($"{provider.Id}\n{read.Destination}"));
+        string encrypted = For(provider.Id).Protect(read.Stored);
+        Guid me = device.User.Id;
+        try
+        {
+            return await changes.RunAsync([me], async change =>
+            {
+                await change.RequireSignedInAsync(device).ConfigureAwait(false);
+                NexusDbContext database = change.Database;
+                var holder = await database.NotificationBindings.Where(row => row.Provider == provider.Id && row.Fingerprint == fingerprint)
+                    .Join(database.Devices, row => row.DeviceId, row => row.Id, (binding, owner) => new { Binding = binding, owner.UserId })
+                    .SingleOrDefaultAsync(CancellationToken.None).ConfigureAwait(false);
+                if (holder is { } other && other.Binding.DeviceId != device.DeviceId)
+                {
+                    if (other.UserId != me)
+                    {
+                        return Registering.Taken;
+                    }
+
+                    database.NotificationBindings.Remove(other.Binding);
+                    await database.SaveChangesAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+
+                NotificationBinding? present = await database.NotificationBindings
+                    .SingleOrDefaultAsync(row => row.DeviceId == device.DeviceId && row.Provider == provider.Id, CancellationToken.None).ConfigureAwait(false);
+                if (present is null)
+                {
+                    database.NotificationBindings.Add(new NotificationBinding
+                    {
+                        Id = Guid.NewGuid(),
+                        DeviceId = device.DeviceId,
+                        Provider = provider.Id,
+                        Format = provider.Format,
+                        Generation = 1,
+                        Registration = encrypted,
+                        Fingerprint = fingerprint,
+                        CreatedAt = change.Now,
+                    });
+                }
+                else if (!present.Fingerprint.AsSpan().SequenceEqual(fingerprint) || present.Format != provider.Format
+                    || Unprotect(provider.Id, present.Registration) != read.Stored)
+                {
+                    present.Format = provider.Format;
+                    present.Generation++;
+                    present.Registration = encrypted;
+                    present.Fingerprint = fingerprint;
+                    present.CreatedAt = change.Now;
+                }
+
+                return Registering.Saved;
+            }, cancellationToken).ConfigureAwait(false);
+        }
+        catch (DbUpdateException exception) when (exception.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        {
+            // Another device has registered the same destination at the same moment.
+            return Registering.Taken;
+        }
+    }
+
+    /// <summary>Also for a provider that is switched off or unknown, so that a device can always clean up.</summary>
+    public Task RemoveAsync(SignedInDevice device, string providerId, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        return changes.RunAsync([device.User.Id], async change =>
+        {
+            await change.RequireSignedInAsync(device).ConfigureAwait(false);
+            return await change.Database.NotificationBindings.Where(row => row.DeviceId == device.DeviceId && row.Provider == providerId)
+                .ExecuteDeleteAsync(CancellationToken.None).ConfigureAwait(false);
+        }, cancellationToken);
+    }
+
+    /// <summary>The devices that can be woken now for a call that rings: the recipient's devices with a
+    /// registration of a working provider that have not said within <see cref="Grace"/> that they ring.</summary>
+    internal async Task<List<Wake>> WakesAsync(int limit, CancellationToken cancellationToken)
+    {
+        string[] working = providers.Working();
+        if (working.Length == 0)
+        {
+            return [];
+        }
+
+        NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
+        await using (database.ConfigureAwait(false))
+        {
+            DateTimeOffset now = time.GetUtcNow();
+            DateTimeOffset began = now - Grace;
+            var rows = await (
+                from call in database.Calls
+                where (call.State == CallState.Connecting || call.State == CallState.Ringing) && call.Deadline > now && call.CreatedAt <= began
+                join device in database.Devices on call.RecipientId equals device.UserId
+                join binding in database.NotificationBindings on device.Id equals binding.DeviceId
+                where working.Contains(binding.Provider)
+                    && !database.RingingReports.Any(report => report.CallId == call.Id && report.DeviceId == device.Id)
+                orderby call.CreatedAt
+                select new { CallId = call.Id, Deadline = call.Deadline!.Value, binding.Id, binding.Provider, binding.Format, binding.Generation, binding.Registration })
+                .Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+            List<Wake> wakes = [];
+            foreach (var row in rows)
+            {
+                if (providers.Find(row.Provider) is { } provider && row.Format == provider.Format
+                    && Unprotect(row.Provider, row.Registration) is { } registration)
+                {
+                    wakes.Add(new Wake(row.CallId, row.Deadline, row.Id, row.Provider, row.Format, row.Generation, registration));
+                }
+            }
+
+            return wakes;
+        }
+    }
+
+    /// <summary>Removes the registration, unless the device has replaced it since.</summary>
+    internal Task ForgetAsync(Wake wake, Ownership ownership, CancellationToken cancellationToken) =>
+        changes.RunAsync([], change => change.Database.NotificationBindings.Where(row => row.Id == wake.BindingId && row.Generation == wake.Generation)
+            .ExecuteDeleteAsync(CancellationToken.None), cancellationToken, ownership);
+
+    private string? Unprotect(string provider, string registration)
+    {
+        try
+        {
+            return For(provider).Unprotect(registration);
+        }
+        catch (CryptographicException)
+        {
+            return null; // The keys were lost. The device registers again when it starts.
+        }
+    }
+
+    private IDataProtector For(string provider) => protection.CreateProtector(Purpose, provider);
+}

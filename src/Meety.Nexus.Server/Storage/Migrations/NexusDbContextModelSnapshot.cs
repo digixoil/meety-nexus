@@ -439,6 +439,56 @@ namespace Meety.Nexus.Server.Storage.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.NotificationBinding", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("DeviceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_id");
+
+                    b.Property<byte[]>("Fingerprint")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("fingerprint");
+
+                    b.Property<int>("Format")
+                        .HasColumnType("integer")
+                        .HasColumnName("format");
+
+                    b.Property<long>("Generation")
+                        .HasColumnType("bigint")
+                        .HasColumnName("generation");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("Registration")
+                        .IsRequired()
+                        .HasMaxLength(8192)
+                        .HasColumnType("character varying(8192)")
+                        .HasColumnName("registration");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceId", "Provider")
+                        .IsUnique();
+
+                    b.HasIndex("Provider", "Fingerprint")
+                        .IsUnique();
+
+                    b.ToTable("notification_bindings", (string)null);
+                });
+
             modelBuilder.Entity("Meety.Nexus.Server.Storage.Picture", b =>
                 {
                     b.Property<Guid>("UserId")
@@ -718,6 +768,15 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasOne("Meety.Nexus.Server.Storage.User", null)
                         .WithOne()
                         .HasForeignKey("Meety.Nexus.Server.Storage.EnrolmentCode", "UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Meety.Nexus.Server.Storage.NotificationBinding", b =>
+                {
+                    b.HasOne("Meety.Nexus.Server.Storage.Device", null)
+                        .WithMany()
+                        .HasForeignKey("DeviceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

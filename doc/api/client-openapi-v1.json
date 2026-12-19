@@ -574,6 +574,190 @@
         ]
       }
     },
+    "/api/v1/devices/current/notifications": {
+      "get": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "summary": "The ways to wake this device",
+        "operationId": "Notifications",
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationsAnswer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
+    "/api/v1/devices/current/notifications/{provider}": {
+      "put": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "summary": "Wake this device for calls",
+        "description": "Replaces an earlier registration for the provider. The same registration again changes nothing.",
+        "operationId": "RegisterNotifications",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "NotificationEndpoints"
+        ],
+        "summary": "Stop waking this device",
+        "description": "Also for a provider that is switched off.",
+        "operationId": "RemoveNotifications",
+        "parameters": [
+          {
+            "name": "provider",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "Device": [ ]
+          }
+        ]
+      }
+    },
     "/api/v1/account": {
       "get": {
         "tags": [
@@ -3085,6 +3269,7 @@
           }
         }
       },
+      "JsonElement": { },
       "MediaCredentialsAnswer": {
         "required": [
           "serverUrl",
@@ -3183,6 +3368,46 @@
           }
         },
         "description": "All fields can be left out: a meeting now, mailed to nobody."
+      },
+      "NotificationProviderAnswer": {
+        "required": [
+          "id",
+          "options",
+          "registered"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Stable; it goes into the path to register."
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "What the client needs to register, for example `applicationServerKey` for `web-push`."
+          },
+          "registered": {
+            "type": "boolean",
+            "description": "This device has a registration."
+          }
+        }
+      },
+      "NotificationsAnswer": {
+        "required": [
+          "providers"
+        ],
+        "type": "object",
+        "properties": {
+          "providers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationProviderAnswer"
+            },
+            "description": "The providers that the operator has switched on; often none."
+          }
+        }
       },
       "OneCallAnswer": {
         "required": [
@@ -3527,6 +3752,18 @@
         },
         "description": "Something else was first. The problem says what is true now, like a success."
       },
+      "RegisterRequest": {
+        "required": [
+          "registration"
+        ],
+        "type": "object",
+        "properties": {
+          "registration": {
+            "description": "In the provider's format; for `web-push` the browser's `PushSubscription` as JSON.",
+            "$ref": "#/components/schemas/JsonElement"
+          }
+        }
+      },
       "RenameDeviceRequest": {
         "required": [
           "name"
@@ -3733,6 +3970,9 @@
     },
     {
       "name": "Meety.Nexus.IntegrationTests"
+    },
+    {
+      "name": "NotificationEndpoints"
     },
     {
       "name": "OwnAccountEndpoints"

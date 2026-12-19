@@ -492,11 +492,15 @@ are possible in many places and not repeated here; see [Problems](#problems).
 | `DELETE /devices/{id}` | → `204`. Signs out that device at once | `device-not-found` |
 | `DELETE /devices/current` | → `204`. Signs out this device | |
 | `POST /devices/codes` | → `201` `code`, `url`, `secondsLeft`: a code for another device of the same user | |
+| `GET /devices/current/notifications` | → `providers`: `id`, `options`, `registered`. The ways the operator has switched on to wake this device; often none | |
+| `PUT /devices/current/notifications/{provider}` | `registration` → `204`. Wake this device for calls | `provider-not-found`, `invalid-registration`, `registration-taken` |
+| `DELETE /devices/current/notifications/{provider}` | → `204`. Stop waking this device, also for a provider that is switched off | |
 
 - Signing out any device also withdraws the unused codes of the user.
 - `lastContactAt` can be up to an hour older than the truth. `connected` is exact.
 - After the last device has signed out, only an administrator can let the user
   back in. Say so before.
+- [Wakes](#wakes) reach a device that is not listening.
 
 ### The own account
 
@@ -709,6 +713,9 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `in-a-call` | 409 | The own user is in another call. Look at `current` |
 | `on-another-device` | 409 | Another device of the user has the call |
 | `request-id-reused` | 409 | The ID belongs to a start with other data. Choose a new one for each wish |
+| `provider-not-found` | 404 | The operator has not switched on this way of waking devices |
+| `invalid-registration` | 400 | The provider cannot use the registration |
+| `registration-taken` | 409 | A device of another user has the same registration. Make a new one, for example a new push subscription |
 | `history-changed` | 409 | Newer than what the user has seen. Fetch it again |
 | `invalid-settings` | 400 | A key or a value breaks the rules |
 | `foreign-origin` | 403 | The request comes from a web page at another address |
@@ -757,10 +764,37 @@ of Nexus, and malformed JSON gets a plain `400`.
 | Media credentials | 30 a minute, not adjustable | User |
 | Event streams | 10 at the same time | Device |
 
+## Wakes
+
+A device that is not listening can still learn of a call, if the operator has
+switched on a provider. The only one so far is `web-push`, for browsers.
+
+- A wake is **empty**. It says only "look now": the device opens the event
+  stream or asks `GET /calls/current`, like after any pause.
+- It comes once per call and device while the call rings, and not to a device
+  that has reported `ringing`. It can come twice after a restart of the server.
+- One registration belongs to one device. Signing out removes it.
+- `GET /devices/current/notifications` lists the providers. Register again
+  whenever the client starts: the same registration changes nothing, a new one
+  replaces the old one.
+
+For `web-push`, subscribe with `options.applicationServerKey` and send the
+`PushSubscription` as JSON:
+
+```http
+PUT /api/v1/devices/current/notifications/web-push
+{ "registration": { "endpoint": "https://fcm.googleapis.com/fcm/send/…", "keys": { "p256dh": "…", "auth": "…" } } }
+```
+
+Nexus keeps only the endpoint, and only of the push services of Chrome, Edge,
+Firefox and Safari. If the key in `options` is not the one of the subscription,
+subscribe again.
+
 ## Apps for phones
 
-**Nexus has no push messages yet.** A phone can be called only while the app holds
-its event stream. The system ends it soon after the app has left the screen.
+**Nexus has no push messages for apps yet.** A phone app can be called only while
+it holds its event stream. The system ends it soon after the app has left the
+screen. A browser on a phone can use [wakes](#wakes).
 
 ```mermaid
 stateDiagram-v2

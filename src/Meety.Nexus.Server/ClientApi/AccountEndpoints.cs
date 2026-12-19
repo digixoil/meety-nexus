@@ -56,6 +56,7 @@ public static class AccountEndpoints
             .WithName("SearchUsers").WithSummary("Find other users by a part of their name")
             .Produces<UsersAnswer>().ProducesProblem(StatusCodes.Status400BadRequest).ProducesProblem(StatusCodes.Status429TooManyRequests);
         signedIn.MapDeviceEndpoints();
+        signedIn.MapNotificationEndpoints();
         signedIn.MapOwnAccountEndpoints();
         signedIn.MapDirectoryEndpoints();
         signedIn.MapSettingsEndpoints();

@@ -32,6 +32,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
 
     public DbSet<RingingReport> RingingReports => Set<RingingReport>();
 
+    public DbSet<NotificationBinding> NotificationBindings => Set<NotificationBinding>();
+
     public DbSet<StartRequest> StartRequests => Set<StartRequest>();
 
     public DbSet<Administrator> Administrators => Set<Administrator>();
@@ -162,6 +164,17 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             report.HasKey(row => new { row.CallId, row.DeviceId });
             report.HasOne<Call>().WithMany().HasForeignKey(row => row.CallId).OnDelete(DeleteBehavior.Cascade);
             report.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<NotificationBinding>(binding =>
+        {
+            binding.ToTable("notification_bindings");
+            binding.Property(row => row.Id).ValueGeneratedNever();
+            binding.Property(row => row.Provider).HasMaxLength(NotificationBinding.MaxProviderLength);
+            binding.Property(row => row.Registration).HasMaxLength(NotificationBinding.MaxRegistrationLength);
+            binding.HasIndex(row => new { row.DeviceId, row.Provider }).IsUnique();
+            binding.HasIndex(row => new { row.Provider, row.Fingerprint }).IsUnique();
+            binding.HasOne<Device>().WithMany().HasForeignKey(row => row.DeviceId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<StartRequest>(request =>

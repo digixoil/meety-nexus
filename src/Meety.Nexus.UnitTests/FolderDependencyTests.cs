@@ -12,15 +12,16 @@ public sealed class FolderDependencyTests
     /// <summary>Folder and what it must not use. A new folder needs a line here.</summary>
     private static readonly Dictionary<string, string[]> Forbidden = new(StringComparer.Ordinal)
     {
-        ["Accounts"] = ["ClientApi", "AdminApi", "Administration"],
-        ["Calls"] = ["ClientApi", "AdminApi", "Administration", "Events", "Meetings"],
-        ["Events"] = ["ClientApi", "AdminApi", "Administration", "Calls"],
-        ["Meetings"] = ["ClientApi", "AdminApi", "Administration"],
-        ["Mail"] = ["Accounts", "Calls", "Events", "Meetings", "Storage", "ClientApi", "AdminApi", "Administration"],
+        ["Accounts"] = ["ClientApi", "AdminApi", "Administration", "Notifications"],
+        ["Calls"] = ["ClientApi", "AdminApi", "Administration", "Events", "Meetings", "Notifications"],
+        ["Events"] = ["ClientApi", "AdminApi", "Administration", "Calls", "Notifications"],
+        ["Meetings"] = ["ClientApi", "AdminApi", "Administration", "Notifications"],
+        ["Notifications"] = ["ClientApi", "AdminApi", "Administration", "Events", "Meetings", "Mail"],
+        ["Mail"] = ["Accounts", "Calls", "Events", "Meetings", "Notifications", "Storage", "ClientApi", "AdminApi", "Administration"],
         ["ClientApi"] = ["AdminApi", "Administration"],
         ["Administration"] = ["ClientApi"],
         ["AdminApi"] = ["ClientApi"],
-        ["Storage"] = ["Accounts", "Calls", "Events", "Meetings", "Mail", "ClientApi", "AdminApi", "Administration"],
+        ["Storage"] = ["Accounts", "Calls", "Events", "Meetings", "Mail", "Notifications", "ClientApi", "AdminApi", "Administration"],
         ["Diagnostics"] = ["ClientApi", "AdminApi", "Administration"],
         ["Hosting"] = [],
     };

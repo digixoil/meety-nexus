@@ -55,6 +55,9 @@ public static class Problems
     public const string InvalidMeeting = Prefix + "invalid-meeting";
     public const string EmailRequired = Prefix + "email-required";
     public const string RequestIdReused = Prefix + "request-id-reused";
+    public const string ProviderNotFound = Prefix + "provider-not-found";
+    public const string InvalidRegistration = Prefix + "invalid-registration";
+    public const string RegistrationTaken = Prefix + "registration-taken";
 
     public static ProblemHttpResult Create(int status, string type, string title) =>
         TypedResults.Problem(statusCode: status, type: type, title: title);
