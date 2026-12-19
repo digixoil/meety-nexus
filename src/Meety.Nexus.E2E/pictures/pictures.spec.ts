@@ -140,6 +140,7 @@ test('Pictures', async ({ browser }) => {
     buffer: await portrait(computer, '#d9efe6', '#0f766e', '#e7b48f', '#3a2417'),
   });
   await expect(computer.getByRole('button', { name: 'Remove picture' })).toBeVisible();
+  await expect(computer.getByLabel('Notify me about calls on this device')).toBeVisible();
   await computer.setViewportSize({ width: 900, height: 1080 }); // All of it, also the notifications.
   await take(computer, 'settings');
   await computer.setViewportSize({ width: 900, height: 640 });

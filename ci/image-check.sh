@@ -33,8 +33,12 @@ nexus() { ./nexus "$@"; }
 step "a new installation"
 ./setup.sh local
 sed -i 's/^COMPOSE_PROJECT_NAME=.*/COMPOSE_PROJECT_NAME=meety-nexus-check/' .env
-# The pictures show everything that can be switched on. No mail is sent for them.
-[ "${1:-}" != pictures ] || printf '%s\n' NEXUS_SMTP_HOST=mail.example.com NEXUS_SMTP_FROM=nexus@example.com NEXUS_EMAIL_SIGN_IN=true NEXUS_GRAVATAR=true >>.env
+# The pictures show everything that can be switched on. No mail and no wake is sent for them.
+if [ "${1:-}" = pictures ]; then
+  printf '%s\n' NEXUS_SMTP_HOST=mail.example.com NEXUS_SMTP_FROM=nexus@example.com NEXUS_EMAIL_SIGN_IN=true NEXUS_GRAVATAR=true \
+    NEXUS_WEB_PUSH=true NEXUS_WEB_PUSH_SUBJECT=mailto:nexus@example.com \
+    "NEXUS_WEB_PUSH_PRIVATE_KEY=$(openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt -outform DER | base64 | tr -d '\n')" >>.env
+fi
 start
 ./verify.sh || status=1
 
