@@ -10,8 +10,9 @@ All notable changes are recorded here. The format follows
 
 - Notifications for closed browsers: with `NEXUS_WEB_PUSH=true` and a key, users can let a device be woken for calls
   while Nexus is closed, also Chrome on Android and Nexus on the Home Screen of an iPhone or iPad. Each device
-  decides under **Settings**. The wake is empty: the push service learns no name, call or link. Off by default; the
-  Desktop program keeps its own connection and needs none of it. One new table; see
+  decides under **Settings**. The notification names the caller, and a call not answered shows as missed, with the
+  number on the icon of the installed app. The wake is empty: the push service learns no name, call or link; the
+  browser asks Nexus. Off by default; the Desktop program keeps its own connection and needs none of it. One new table; see
   [Notifications](doc/deployment.md#notifications).
 - `GET`, `PUT` and `DELETE /api/v1/devices/current/notifications/…` for clients, the same for every provider.
 

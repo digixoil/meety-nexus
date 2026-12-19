@@ -123,7 +123,9 @@ is enough.
 
 If your administrator has set it up, **Settings** shows **Notify me about calls on this device**. Turn it on
 on each device that should learn of calls while Nexus is closed, and allow notifications. A call then shows
-"Someone is calling you"; tap it to open Nexus and answer.
+"Alice Berg is calling"; tap it to open Nexus and answer. A call you did not answer shows "Missed call from
+Alice Berg", and Nexus on the Home Screen or installed on a computer shows the number of missed calls on its icon
+until you open **History**.
 
 - On an iPhone or iPad, add Nexus to the Home Screen first (**Share**, **Add to Home Screen**), and turn it on
   there.

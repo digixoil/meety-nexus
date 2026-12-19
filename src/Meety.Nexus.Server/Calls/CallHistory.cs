@@ -23,8 +23,11 @@ internal static class CallHistory
     public const int PageSize = 50;
 
     /// <summary>Somebody who hangs up after accepting also leaves a cancelled call behind, which is not missed.</summary>
-    public static IQueryable<Call> MissedBy(this IQueryable<Call> calls, Guid user) => calls.Where(call =>
-        call.RecipientId == user && !call.ClearedByRecipient && call.AcceptedAt == null
+    public static IQueryable<Call> MissedBy(this IQueryable<Call> calls, Guid user) => calls.Missed().Where(call => call.RecipientId == user);
+
+    /// <summary>Calls that their recipients have missed and not cleared, whoever they are.</summary>
+    public static IQueryable<Call> Missed(this IQueryable<Call> calls) => calls.Where(call =>
+        call.RecipientId != null && !call.ClearedByRecipient && call.AcceptedAt == null
         && (call.State == CallState.Missed || call.State == CallState.Unavailable || call.State == CallState.Busy || call.State == CallState.Cancelled));
 
     /// <summary>Without those that the user has cleared. The other person still sees them.</summary>

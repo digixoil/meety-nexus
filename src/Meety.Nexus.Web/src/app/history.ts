@@ -43,6 +43,8 @@ export class History {
   #wanted = 0;
   /** A refresh is fetching pages: it also fetches what "Show older" asks for meanwhile. */
   #refreshing = false;
+  /** What the icon of the app shows; unknown at first, as the service worker may have set it. */
+  #badge: number | null = null;
   /** How many places show the history now. Only they count as seen. */
   #looking = 0;
   readonly #lookers = new Set<() => void>();
@@ -227,6 +229,10 @@ export class History {
   }
 
   #update(change: Partial<HistoryState>) {
+    if (change.unseen !== undefined && change.unseen !== this.#badge) {
+      this.#badge = change.unseen;
+      this.#platform.badge?.(change.unseen);
+    }
     this.#state = { ...this.#state, ...change };
     this.#changed(this.#state);
   }

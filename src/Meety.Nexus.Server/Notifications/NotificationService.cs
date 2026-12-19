@@ -20,8 +20,10 @@ public enum Registering
     Taken,
 }
 
-/// <summary>A device that can be woken for a call that is still unanswered.</summary>
-internal sealed record Wake(Guid CallId, DateTimeOffset Deadline, Guid BindingId, string Provider, int Format, long Generation, string Registration);
+/// <summary>One registration to wake for one call. <c>Missed</c>: the call is over and the recipient has missed it;
+/// otherwise it rings.</summary>
+internal sealed record Wake(
+    Guid CallId, DateTimeOffset Deadline, Guid BindingId, string Provider, int Format, long Generation, string Registration, bool Missed = false);
 
 /// <summary>Which devices a provider can wake. Every change by a device is checked like any other change of
 /// the device's user.</summary>
@@ -34,6 +36,9 @@ public sealed class NotificationService(
     /// <summary>A device that listens says within this time that it rings, and is not woken: otherwise
     /// an open page would show the call twice.</summary>
     internal static readonly TimeSpan Grace = TimeSpan.FromSeconds(2);
+
+    /// <summary>A missed call is told about once, if a device can be reached within this time after its end.</summary>
+    internal static readonly TimeSpan MissedWindow = TimeSpan.FromMinutes(10);
 
     private const string Purpose = "Meety.Nexus.Notifications";
 
@@ -135,8 +140,10 @@ public sealed class NotificationService(
         }, cancellationToken);
     }
 
-    /// <summary>The devices that can be woken now for a call that rings: the recipient's devices with a
-    /// registration of a working provider that have not said within <see cref="Grace"/> that they ring.</summary>
+    /// <summary>The devices that can be woken now. For a call that rings: the recipient's devices with a
+    /// registration of a working provider that have not said within <see cref="Grace"/> that they ring. For a
+    /// call that the recipient has missed and not seen: all their devices with a registration, once, within
+    /// <see cref="MissedWindow"/>.</summary>
     internal async Task<List<Wake>> WakesAsync(int limit, CancellationToken cancellationToken)
     {
         string[] working = providers.Working();
@@ -158,15 +165,25 @@ public sealed class NotificationService(
                 where working.Contains(binding.Provider)
                     && !database.RingingReports.Any(report => report.CallId == call.Id && report.DeviceId == device.Id)
                 orderby call.CreatedAt
-                select new { CallId = call.Id, Deadline = call.Deadline!.Value, binding.Id, binding.Provider, binding.Format, binding.Generation, binding.Registration })
+                select new { CallId = call.Id, Deadline = call.Deadline!.Value, binding.Id, binding.Provider, binding.Format, binding.Generation, binding.Registration, Missed = false })
                 .Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+            DateTimeOffset since = now - MissedWindow;
+            rows.AddRange(await (
+                from call in database.Calls.Missed()
+                where call.EndedAt > since && !call.SeenByRecipient
+                join device in database.Devices on call.RecipientId equals device.UserId
+                join binding in database.NotificationBindings on device.Id equals binding.DeviceId
+                where working.Contains(binding.Provider)
+                orderby call.EndedAt
+                select new { CallId = call.Id, Deadline = call.EndedAt!.Value + MissedWindow, binding.Id, binding.Provider, binding.Format, binding.Generation, binding.Registration, Missed = true })
+                .Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false));
             List<Wake> wakes = [];
             foreach (var row in rows)
             {
                 if (providers.Find(row.Provider) is { } provider && row.Format == provider.Format
                     && Unprotect(row.Provider, row.Registration) is { } registration)
                 {
-                    wakes.Add(new Wake(row.CallId, row.Deadline, row.Id, row.Provider, row.Format, row.Generation, registration));
+                    wakes.Add(new Wake(row.CallId, row.Deadline, row.Id, row.Provider, row.Format, row.Generation, registration, row.Missed));
                 }
             }
 

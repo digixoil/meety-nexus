@@ -770,9 +770,13 @@ A device that is not listening can still learn of a call, if the operator has
 switched on a provider. The only one so far is `web-push`, for browsers.
 
 - A wake is **empty**. It says only "look now": the device opens the event
-  stream or asks `GET /calls/current`, like after any pause.
+  stream or asks `GET /calls/current`, like after any pause. If no call rings,
+  `GET /calls?missed=true` tells which call was missed. Show names only from these
+  answers.
 - It comes once per call and device while the call rings, and not to a device
-  that has reported `ringing`. It can come twice after a restart of the server.
+  that has reported `ringing`. It comes once more to every registered device when
+  the recipient has missed the call, unless they have seen it, within 10 minutes
+  of its end. It can come twice after a restart of the server.
 - One registration belongs to one device. Signing out removes it.
 - `GET /devices/current/notifications` lists the providers. Register again
   whenever the client starts: the same registration changes nothing, a new one

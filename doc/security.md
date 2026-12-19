@@ -82,8 +82,9 @@ misuses it.
 Off until you set `NEXUS_WEB_PUSH=true`. Then a user can let the push service of their browser's maker
 (Google, Mozilla, Apple, Microsoft) wake a closed browser for calls.
 
-- **The wake is empty.** It carries no name, no call and no link. The browser shows "Someone is calling you",
-  and the page asks Nexus what has happened. The push service learns only when a device of your server is woken.
+- **The wake is empty.** It carries no name, no call and no link. The browser's service worker asks Nexus with
+  the device's own cookie what has happened and shows the caller's name. The push service learns only when a
+  device of your server is woken.
 - Nexus keeps only the address of the subscription, encrypted with the key of the links. Signing out a device
   removes it.
 - It sends only to the push services above, over HTTPS, never to an address in your own network, and follows no

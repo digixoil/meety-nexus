@@ -16,6 +16,7 @@ let listeners: Set<() => void>;
 let online: () => void;
 let wake: () => void;
 let pages: string[];
+let badges: number[];
 let sound: FakeSound;
 let notifications: FakeNotifications;
 let browser: FakeBrowser;
@@ -25,12 +26,14 @@ const open = (becomesMeeting: boolean) => {
   visible = true;
   listeners = new Set();
   pages = [];
+  badges = [];
   sound = new FakeSound();
   notifications = new FakeNotifications();
   browser = new FakeBrowser();
   const platform = fakePlatform(
     {
       isVisible: () => visible,
+      badge: (count) => badges.push(count),
       onVisible: (listener) => {
         listeners.add(listener);
         return () => listeners.delete(listener);
@@ -532,6 +535,7 @@ describe('the history', () => {
     server.history = page(1, [past('a', true)], { newMissed: 1 });
     await connect();
     expect(history()).toMatchObject({ unseen: 1, fresh: new Set(['a']) });
+    expect(badges.at(-1)).toBe(1);
     const stopLooking = client.lookAtHistory();
     await settle();
     expect(server.requests).toHaveLength(0);
@@ -552,6 +556,7 @@ describe('the history', () => {
     ]);
     await news(2, null);
     expect(history()).toMatchObject({ unseen: 0, fresh: new Set(['a']) });
+    expect(badges.at(-1)).toBe(0);
 
     await comeBack();
     expect(history().fresh.size).toBe(0);

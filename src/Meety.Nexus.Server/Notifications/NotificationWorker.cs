@@ -30,8 +30,9 @@ public sealed class NotificationWakeUp : INotifier, IDisposable
     internal Task WaitAsync(TimeSpan atMost, CancellationToken cancellationToken) => _news.WaitAsync(atMost, cancellationToken);
 }
 
-/// <summary>Wakes the devices of a recipient that are not listening, once per call and registration, while
-/// the call still rings. It only reads calls; the calls do not know about it.
+/// <summary>Wakes the devices of a recipient that are not listening, once per call and registration while
+/// the call still rings, and once more if the recipient has missed it. It only reads calls; the calls do not
+/// know about it. The device asks Nexus which of the two it is.
 ///
 /// What has been sent is kept in memory only. If the server starts again while a call rings, a device can be
 /// woken a second time for it. The wake carries nothing, so that is harmless.</summary>
@@ -46,7 +47,7 @@ public sealed partial class NotificationWorker(
     private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(30);
 
-    private readonly Dictionary<(Guid Call, Guid Binding, long Generation), Attempt> _attempts = [];
+    private readonly Dictionary<(Guid Call, Guid Binding, long Generation, bool Missed), Attempt> _attempts = [];
     private readonly HashSet<Task> _running = [];
     private readonly Lock _lock = new();
     private bool _failing;
@@ -100,7 +101,7 @@ public sealed partial class NotificationWorker(
                         break;
                     }
 
-                    var key = (wake.CallId, wake.BindingId, wake.Generation);
+                    var key = (wake.CallId, wake.BindingId, wake.Generation, wake.Missed);
                     if (!_attempts.TryGetValue(key, out Attempt? attempt))
                     {
                         attempt = new Attempt(wake.Deadline);

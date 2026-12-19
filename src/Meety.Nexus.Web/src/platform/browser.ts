@@ -73,6 +73,14 @@ export const browser: Platform = {
   sound: new BrowserSound(),
   notifications: new BrowserNotifications(),
   push: browserPush(),
+  badge: (count) => {
+    // Only installed apps have an icon; elsewhere the browser ignores it or lacks it.
+    if ('setAppBadge' in navigator) {
+      void (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(
+        () => undefined,
+      );
+    }
+  },
   alone: async (name, signal, work) => {
     // Missing without HTTPS. Then every page rings, which is better than none.
     if (!('locks' in navigator)) {

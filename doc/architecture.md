@@ -416,7 +416,8 @@ Push is the first. Everything else is shared:
 - **One worker**, which only reads calls. Calls know nothing of it (a test of the folders checks that). Every
   second, and after every change, it looks for calls that ring for longer than 2 seconds, and wakes the
   recipient's devices that have not reported `ringing`: a listening page does so within that time. It wakes each
-  registration once per call, while the call rings, with at most 8 at once and 3 tries.
+  registration once per call, while the call rings, with at most 8 at once and 3 tries. When the recipient has
+  missed the call and not seen it, it wakes every registration once more, within 10 minutes of the end.
 - What has been sent is kept **in memory**. After a restart a device can be woken a second time for a call. The
   wake is empty, so that costs nothing, and the table stays small.
 - A registration that the provider calls **gone** is removed, unless the device has replaced it meanwhile (its
@@ -425,8 +426,11 @@ Push is the first. Everything else is shared:
 
 Web Push sends `POST` with an empty body, `TTL` (the seconds that the call still rings), `Urgency: high` and a
 VAPID signature (ES256) for the origin of the push service. It answers 201; 404 and 410 mean gone, 429 and 5xx
-later, 400, 401 and 413 broken. The page's service worker `push-worker.js` shows "Someone is calling you" unless
-a page of Nexus is visible, and a click opens or focuses Nexus, which asks for the current state.
+later, 400, 401 and 413 broken. The page's service worker `push-worker.js` does nothing while
+a page of Nexus is visible. Otherwise it asks `GET /calls/current` and `GET /calls?missed=true` with the device's
+cookie and shows "Alice is calling" or "Missed call from Alice"; it shows something for every wake, as browsers
+require. For a missed call it puts `newMissed` on the icon of the installed app (Badging API); the page keeps the
+icon in step with the history and clears it once the calls are seen. A click opens or focuses Nexus, which asks for the current state.
 
 ## Descriptions of the APIs
 

@@ -1,22 +1,67 @@
-// Shows that a call may be waiting while no page of Nexus is open. The wake carries nothing: the page
-// asks the server what has happened. Keep this file small; it is no part of the bundle.
+// Shows a call or a missed call while no page of Nexus is open. The wake carries nothing: this worker asks
+// Nexus itself, with the cookie of this browser, so names never pass through the push service. Keep this
+// file small; it is no part of the bundle.
 
-self.addEventListener('push', (event) => {
-  event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((pages) => {
-      if (pages.some((page) => page.visibilityState === 'visible')) {
-        return undefined; // The page shows the call itself.
-      }
-      return self.registration.showNotification('Nexus', {
-        body: 'Someone is calling you.',
+const ringing = ['connecting', 'ringing'];
+const kinds = { audio: 'Audio call', video: 'Video call' };
+
+self.addEventListener('push', (event) => event.waitUntil(show()));
+
+async function show() {
+  const pages = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  if (pages.some((page) => page.visibilityState === 'visible')) {
+    return; // The page shows the call itself.
+  }
+  const [title, options] = await describe().catch(() => [
+    'Nexus',
+    { body: 'Open Nexus to see your calls.', tag: 'nexus-call' },
+  ]);
+  await self.registration.showNotification(title, {
+    icon: '/branding/nexus-icon-192.png',
+    ...options,
+  });
+  if (options.tag !== 'nexus-call') {
+    for (const old of await self.registration.getNotifications({ tag: 'nexus-call' })) {
+      old.close(); // The call is over.
+    }
+  }
+}
+
+async function describe() {
+  const { current } = await ask('/api/v1/calls/current');
+  if (current && current.role === 'recipient' && ringing.includes(current.state)) {
+    return [
+      `${nameOf(current)} is calling`,
+      {
+        body: kinds[current.type] ?? 'Call',
         tag: 'nexus-call',
         renotify: true,
         requireInteraction: true,
-        icon: '/branding/nexus-icon-192.png',
-      });
-    }),
-  );
-});
+      },
+    ];
+  }
+  const { calls, newMissed } = await ask('/api/v1/calls?missed=true');
+  const missed = calls.find((call) => call.new);
+  if (missed) {
+    await self.navigator.setAppBadge?.(newMissed).catch(() => undefined);
+    return [
+      `Missed call from ${nameOf(missed)}`,
+      { body: kinds[missed.type] ?? 'Call', tag: 'nexus-missed', renotify: true },
+    ];
+  }
+  // Answered elsewhere or seen meanwhile. Browsers want something shown for every wake.
+  return ['Nexus', { body: 'No call is waiting.', tag: 'nexus-over' }];
+}
+
+async function ask(path) {
+  const answer = await fetch(path, { cache: 'no-store', credentials: 'same-origin' });
+  if (!answer.ok) {
+    throw new Error(`${answer.status}`);
+  }
+  return answer.json();
+}
+
+const nameOf = (call) => call.otherUser?.displayName || 'Someone';
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();

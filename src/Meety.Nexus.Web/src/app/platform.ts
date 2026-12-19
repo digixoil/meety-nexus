@@ -51,6 +51,8 @@ export interface Push {
 
 /** What the client needs from the place it runs in. */
 export interface Platform {
+  /** Shows a number on the icon of the installed app, or clears it with 0. Missing where there is no icon. */
+  badge?(count: number): void;
   /** A suggestion; the person can change it. */
   readonly deviceName: string;
   /** Whether somebody can see the page. */

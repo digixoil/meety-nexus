@@ -107,6 +107,32 @@ public sealed class NotificationTests(PostgresServer postgres)
         await scene.Bob.ActAsync(call, "ringing");
         Assert.Equal(["phone"], (await notifications.WakesAsync(10, CancellationToken.None)).Select(wake => wake.Registration));
         await scene.Alice.ActAsync(call, "cancel");
+        List<Wake> missed = await notifications.WakesAsync(10, CancellationToken.None);
+        Assert.Equal(["laptop", "phone"], missed.Select(wake => wake.Registration).Order());
+        Assert.All(missed, wake => Assert.True(wake.Missed));
+    }
+
+    [Fact]
+    public async Task MissedCall_WakesOnceMore_AndNotForADeclinedOrSeenOne()
+    {
+        TokenProvider tokens = new();
+        await using Scene scene = await SceneAsync(tokens);
+        await scene.Bob.PutAsync($"{Path}/test-token", new { registration = new { token = "bob" } });
+        NotificationService notifications = scene.Server.Services.GetRequiredService<NotificationService>();
+
+        Guid cancelled = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        await scene.Alice.ActAsync(cancelled, "cancel"); // Before the grace: no wake while it rang.
+        Assert.Equal("bob", (await tokens.NextAsync()).Registration);
+        Assert.InRange(tokens.Sent.Single().TimeToLive, TimeSpan.FromMinutes(9), NotificationService.MissedWindow);
+        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken); // Rounds of the worker.
+        Assert.Single(tokens.Sent);
+
+        Guid declined = (await scene.Carol.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        await scene.Bob.ActAsync(declined, "decline");
+        Assert.DoesNotContain(await notifications.WakesAsync(10, CancellationToken.None), wake => wake.CallId == declined);
+
+        long revision = (await scene.Bob.GetAsync("/api/v1/calls")).Body.GetProperty("revision").GetInt64();
+        Assert.Equal(HttpStatusCode.OK, (await scene.Bob.PostAsync("/api/v1/calls/seen", new { revision })).Status);
         Assert.Empty(await notifications.WakesAsync(10, CancellationToken.None));
     }
 
@@ -190,6 +216,7 @@ public sealed class NotificationTests(PostgresServer postgres)
         Assert.Equal((push.Url, "mailto:operator@example.test"), (claims.GetProperty("aud").GetString(), claims.GetProperty("sub").GetString()));
 
         await scene.Alice.ActAsync(first, "cancel");
+        Assert.Equal("/push/bob", (await push.NextAsync()).Path); // The missed call.
         push.Status = StatusCodes.Status410Gone;
         await scene.Carol.CallAsync(scene.Bob);
         await push.NextAsync();
