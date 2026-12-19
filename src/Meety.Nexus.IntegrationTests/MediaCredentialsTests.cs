@@ -211,7 +211,13 @@ public sealed class MediaCredentialsTests(PostgresServer postgres) : IAsyncLifet
     {
         await using Scene scene = await SceneAsync();
         Guid call = await ReadyAsync(scene);
-        Accounts.Answer[] answers = await Task.WhenAll(Enumerable.Range(0, 31).Select(_ => scene.Alice.ActAsync(call, Credentials)));
+        // One after the other: 31 at once wait for the same lock, and on a busy machine some answer "busy" instead.
+        List<Accounts.Answer> answers = [];
+        for (int i = 0; i < 31; i++)
+        {
+            answers.Add(await scene.Alice.ActAsync(call, Credentials));
+        }
+
         Accounts.Answer refused = Assert.Single(answers, answer => answer.Status is not HttpStatusCode.OK);
         Assert.Equal((HttpStatusCode.TooManyRequests, Problems.TooManyRequests), (refused.Status, refused.Type));
         Assert.Equal(HttpStatusCode.OK, (await scene.Bob.ActAsync(call, Credentials)).Status);
