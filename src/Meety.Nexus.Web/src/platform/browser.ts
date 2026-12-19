@@ -66,6 +66,7 @@ export const browser: Platform = {
     window.opener = null; // Meety gets no hold on Nexus.
     location.replace(link);
   },
+  reload: () => location.reload(),
   leave: () => {
     window.close();
     location.replace('/'); // For a page that the browser does not let close itself.

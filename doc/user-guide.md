@@ -133,6 +133,12 @@ until you open **History**.
   there.
 - Signing out turns it off on that device.
 
+### New versions
+
+Nexus in the browser, also on the Home Screen, is always the version of your server: every start loads it anew.
+A page that stays open shows **Nexus has been updated.** after your administrator has updated the server;
+**Reload** brings the new version. It does not reload by itself, so nothing that you are typing is lost.
+
 ## Your calls
 
 <img src="images/history.png" width="640" alt="The history with an outgoing, a missed and a declined call">

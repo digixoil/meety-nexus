@@ -149,7 +149,7 @@ function Workspace({
   chooseTheme: (theme: Theme) => void;
   extraSettings?: ReactNode;
 }) {
-  const { offeredCode, user, own, connected, call, doubtful, link, history } = state;
+  const { offeredCode, user, own, connected, newVersion, call, doubtful, link, history } = state;
   useEffect(() => client.watchOwn(), [client]);
   const { ringing, silenced, soundBlocked } = state;
   const [page, setPage] = useState<Page>('contacts');
@@ -203,6 +203,12 @@ function Workspace({
         <Banner tone="info">
           <Button onClick={() => void client.allowSound()}>Turn on sound</Button>
           Otherwise calls do not ring here.
+        </Banner>
+      )}
+      {newVersion && free && (
+        <Banner tone="info">
+          <Button onClick={client.reload}>Reload</Button>
+          Nexus has been updated.
         </Banner>
       )}
       {offeredCode && (

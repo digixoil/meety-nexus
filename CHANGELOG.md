@@ -16,6 +16,8 @@ All notable changes are recorded here. The format follows
   migration that admits it. The wake is empty: the push service learns no name, call or link; the
   browser asks Nexus. Off by default; the Desktop program keeps its own connection and needs none of it. One new table; see
   [Notifications](doc/deployment.md#notifications).
+- A page of Nexus that stays open, as an installed app on a phone does, says "Nexus has been updated." with
+  **Reload** after the server has been updated.
 - `GET`, `PUT` and `DELETE /api/v1/devices/current/notifications/…` for clients, the same for every provider.
 
 ### Fixed

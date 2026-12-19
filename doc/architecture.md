@@ -450,6 +450,12 @@ at most 4 seconds; otherwise it shows "Open Nexus to see your calls."
   seen; it writes every count of the history to the icon, and clears it on signing out. A click opens or focuses
   Nexus, which asks for the current state.
 
+**New versions.** The page is served with `no-cache` and its files are named by their content, so every start
+has the build of the server. A page that stays open asks `/version` after every new connection (an update
+restarts the server) and shows "Nexus has been updated." with **Reload** when the version or the commit has
+changed; only the browser does so, as the desktop program has its own client. A new service worker takes over at
+once: it serves no pages, so old and new cannot mix.
+
 **The switch on the server is the consent.** A subscription belongs to the browser, not to the person signed
 in: the client renews it only for a device that the server says is registered, so one left over from another
 sign-in never turns the switch on. Changes of the switch run one after the other.

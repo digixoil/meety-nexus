@@ -95,6 +95,7 @@ test('finds out whether the device is signed in, also if the server is away at f
     own: null,
     online: new Set(),
     connected: true,
+    newVersion: false,
     call: null,
     doubtful: false,
     link: null,
@@ -188,6 +189,7 @@ test('a device that was removed forgets everything', async () => {
     own: null,
     online: new Set(),
     connected: false,
+    newVersion: false,
     call: null,
     doubtful: false,
     link: null,
@@ -916,6 +918,29 @@ test('a server before 0.4.4 has nothing to decide, and is not asked again and ag
   await vi.advanceTimersByTimeAsync(60_000);
   expect(client.getState()).toMatchObject({ account: 'signedIn', own: null, online: new Set() });
   expect(await client.signsInByEmail(new AbortController().signal)).toBe(false);
+});
+
+test('a page that stays open learns of a new build of the server after the next connection', async () => {
+  stop();
+  server = new FakeServer();
+  server.build = { version: '0.4.6-dev', commit: 'a' };
+  client = new Client(
+    new Api({ fetch: server.fetch }),
+    fakePlatform({ reload: () => undefined }),
+    () => 0.5,
+  );
+  stop = client.start();
+  await connect();
+  await settle();
+  expect(client.getState().newVersion).toBe(false);
+
+  server.build = { version: '0.4.6-dev', commit: 'b' }; // Updated: the server has restarted.
+  server.streams.at(-1)?.end();
+  await vi.advanceTimersByTimeAsync(15_000); // The next attempt.
+  await server.event('sync');
+  await server.answer({ revision: 1, current: null });
+  await settle();
+  expect(client.getState().newVersion).toBe(true);
 });
 
 test('a browser with push is registered after the start and drops it when signing out; others are not asked', async () => {

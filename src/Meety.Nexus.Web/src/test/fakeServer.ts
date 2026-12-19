@@ -2,7 +2,8 @@ import type { CallData, CallState, Contact, HistoryPage, OwnAccount, PastCall } 
 
 /** A server in memory: each opened stream and each request waits until the test answers it. */
 export class FakeServer {
-  streams: { send: (text: string) => void; aborted: boolean }[] = [];
+  /** `end`: the server closes the stream, as when it restarts. */
+  streams: { send: (text: string) => void; end: () => void; aborted: boolean }[] = [];
   requests: {
     path: string;
     content: unknown;
@@ -23,6 +24,8 @@ export class FakeServer {
   online: string[] = [];
   byEmail = false;
   settings = { version: 0, settings: {} as Record<string, string> };
+  /** If set, `/version` answers at once with it; otherwise like any other request. */
+  build: { version: string; commit: string } | null = null;
 
   readonly fetch: typeof fetch = (input, init) => {
     const path = String(input).replace('/api/v1', '');
@@ -32,10 +35,15 @@ export class FakeServer {
       if (this.refuseStreams) {
         return Promise.resolve(this.refuseStreams());
       }
-      const stream: FakeServer['streams'][number] = { send: () => undefined, aborted: false };
+      const stream: FakeServer['streams'][number] = {
+        send: () => undefined,
+        end: () => undefined,
+        aborted: false,
+      };
       const body = new ReadableStream<Uint8Array>({
         start: (controller) => {
           stream.send = (text) => controller.enqueue(new TextEncoder().encode(text));
+          stream.end = () => controller.close();
         },
       });
       init?.signal?.addEventListener('abort', () => (stream.aborted = true));
@@ -61,6 +69,9 @@ export class FakeServer {
     }
     if (init?.method === 'GET' && path === '/sign-in') {
       return Promise.resolve(answered(this.account && { byEmail: this.byEmail }));
+    }
+    if (path === '/version' && this.build) {
+      return Promise.resolve(new Response(JSON.stringify(this.build)));
     }
     if (init?.method === 'GET' && path === '/settings') {
       return Promise.resolve(new Response(JSON.stringify(this.settings)));

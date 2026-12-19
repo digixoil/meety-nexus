@@ -20,6 +20,7 @@ import { Notifier } from './notifier';
 import type { Notifications, Platform, RingTone } from './platform';
 import { Ringer } from './ringer';
 import { Settings, type Ringing } from './settings';
+import { Freshness } from './freshness';
 import { Wakes, type WakeState } from './wakes';
 import { Watched } from './watched';
 import { pause, repeat, untilVisible } from './work';
@@ -38,6 +39,8 @@ export interface ClientState {
   online: ReadonlySet<string>;
   /** Without it the person cannot be called. */
   connected: boolean;
+  /** The server has a newer build than this page: `reload` brings it. */
+  newVersion: boolean;
   /** The present call, or the last one until it is closed. */
   call: Call | null;
   /** The time of the call is over, or the computer has slept, and the server has not said yet what
@@ -74,6 +77,7 @@ const nobody: ClientState = {
   own: null,
   online: noOne,
   connected: false,
+  newVersion: false,
   call: null,
   doubtful: false,
   link: null,
@@ -114,6 +118,8 @@ export class Client {
   readonly #ringer: Ringer;
   readonly #notifier: Notifier;
   readonly #wakes: Wakes;
+  readonly #freshness: Freshness | null;
+  #wasConnected = false;
 
   /** @param wakeApi Only where the platform has `push`. */
   constructor(
@@ -158,7 +164,16 @@ export class Client {
     this.#wakes = new Wakes(wakeApi, platform.push, (wakes) =>
       this.#update({ wakes }, this.#life.signal),
     );
+    this.#freshness = platform.reload
+      ? new Freshness(
+          (signal) => api.build(signal),
+          () => this.#update({ newVersion: true }, this.#life.signal),
+        )
+      : null;
   }
+
+  /** Loads the newer build of the page. */
+  reload = () => this.#platform.reload?.();
 
   get deviceName() {
     return this.#platform.deviceName;
@@ -515,6 +530,10 @@ export class Client {
     const link = joinable === this.#joining ? this.#state.link : null;
     this.#slept &&= !upToDate;
     this.#update({ connected: connection === 'connected', call, link }, signal);
+    if (connection === 'connected' && !this.#wasConnected) {
+      void this.#freshness?.check(signal);
+    }
+    this.#wasConnected = connection === 'connected';
     this.#settings.follow(connection === 'connected' ? settingsVersion : null);
     this.#contacts.follow(connection === 'connected' ? revision : null);
     this.#devices.follow(connection === 'connected' ? revision : null);

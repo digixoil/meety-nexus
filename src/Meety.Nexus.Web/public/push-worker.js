@@ -13,6 +13,10 @@ const lookupTime = 4000;
 
 let queue = Promise.resolve();
 
+// A new version of this worker takes over at once: it serves no pages, so nothing can mix.
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
 self.addEventListener('push', (event) => {
   const work = queue.then(show, show);
   queue = work.catch(() => undefined);

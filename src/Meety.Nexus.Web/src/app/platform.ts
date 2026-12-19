@@ -79,6 +79,9 @@ export interface Platform {
   enter(link: string): void;
   /** Closes this page. */
   leave(): void;
+  /** Loads this page again, from the server. Missing where the client does not come from the server, as in
+   * the desktop program, which has updates of its own. */
+  reload?(): void;
   readonly sound: Sound;
   readonly notifications: Notifications;
   /** Missing where there is none, or where the program keeps its own connection. */

@@ -131,6 +131,19 @@ export class Api {
     return ((await response.json()) as { version: string }).version;
   }
 
+  /** The version and commit of the server: what tells one build from another, also between two `-dev` builds. */
+  async build(signal?: AbortSignal): Promise<string> {
+    const response = await this.#fetch(`${this.#baseUrl}/version`, {
+      signal: signal ?? null,
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      throw errorFrom(response);
+    }
+    const { version, commit } = (await response.json()) as { version: string; commit?: string };
+    return `${version}+${commit ?? ''}`;
+  }
+
   async me(signal?: AbortSignal): Promise<SignInAnswer> {
     return valid((await this.#json('GET', '/me', { signal })).body, isIdentity);
   }
