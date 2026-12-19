@@ -43,16 +43,19 @@ public enum DeliveryOutcome
     /// <summary>Perhaps later.</summary>
     Retry,
 
-    /// <summary>Not this time; the next call tries again.</summary>
+    /// <summary>Not this time, for this registration only; the next call tries again.</summary>
     Failed,
 
-    /// <summary>The provider cannot work, for example because of its settings. It is not used until the server
-    /// starts again.</summary>
+    /// <summary>The provider cannot work for anybody, for example because of its own settings. It is not used
+    /// until the server starts again. Only for a fault that is certain to be shared: a refusal by one
+    /// destination is <see cref="Failed"/>.</summary>
     Broken,
 }
 
-/// <summary>The outcome of a wake. <c>RetryAfter</c> only for <see cref="DeliveryOutcome.Retry"/>, if the service has said.</summary>
-public sealed record Delivery(DeliveryOutcome Outcome, TimeSpan? RetryAfter = null)
+/// <summary>The outcome of a wake. <c>RetryAfter</c> only for <see cref="DeliveryOutcome.Retry"/>, if the service has said:
+/// the worker waits at least so long. <c>Reason</c> for the log, without personal data, for example the
+/// service and its status.</summary>
+public sealed record Delivery(DeliveryOutcome Outcome, TimeSpan? RetryAfter = null, string? Reason = null)
 {
     public static Delivery Accepted { get; } = new(DeliveryOutcome.Accepted);
 }

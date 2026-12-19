@@ -42,7 +42,13 @@ public sealed partial class NotificationWorker(
 {
     private const int MaxAtATime = 8;
     private const int MaxTries = 3;
-    private const int MaxWakesPerRound = 200;
+    private const int PageSize = 200;
+
+    /// <summary>Pages of each kind per round. Live calls are looked at first, so missed ones cannot hold them up.</summary>
+    private const int MaxPages = 10;
+
+    /// <summary>Ringing first, then missed.</summary>
+    private static readonly bool[] Kinds = [false, true];
     private static readonly TimeSpan Round = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan FirstPause = TimeSpan.FromSeconds(2);
     private static readonly TimeSpan LongestPause = TimeSpan.FromSeconds(30);
@@ -85,47 +91,26 @@ public sealed partial class NotificationWorker(
 #pragma warning disable CA1031 // A database that is away must not end the worker.
         try
         {
-            List<Wake> wakes = await notifications.WakesAsync(MaxWakesPerRound, stoppingToken).ConfigureAwait(false);
             DateTimeOffset now = time.GetUtcNow();
             lock (_lock)
             {
-                foreach (var over in _attempts.Where(pair => pair.Value.Deadline <= now && !pair.Value.Running).Select(pair => pair.Key).ToList())
+                foreach (var over in _attempts.Where(pair => pair.Value.Keep <= now && !pair.Value.Running).Select(pair => pair.Key).ToList())
                 {
                     _attempts.Remove(over);
                 }
+            }
 
-                foreach (Wake wake in wakes)
+            foreach (bool missed in Kinds)
+            {
+                // Rows already sent or waiting are skipped; the pages go on until the free places are taken.
+                for (int page = 0; page < MaxPages && Free() > 0; page++)
                 {
-                    if (_running.Count >= MaxAtATime)
+                    WakePage found = await notifications.WakesAsync(missed, page * PageSize, PageSize, stoppingToken).ConfigureAwait(false);
+                    Start(found.Wakes, ownership, stoppingToken);
+                    if (!found.More)
                     {
                         break;
                     }
-
-                    var key = (wake.CallId, wake.BindingId, wake.Generation, wake.Missed);
-                    if (!_attempts.TryGetValue(key, out Attempt? attempt))
-                    {
-                        attempt = new Attempt(wake.Deadline);
-                        _attempts[key] = attempt;
-                    }
-
-                    if (attempt.Done || attempt.Running || attempt.NotBefore > now)
-                    {
-                        continue;
-                    }
-
-                    attempt.Running = true;
-                    attempt.Tries++;
-                    Task sending = SendAsync(wake, attempt, ownership, stoppingToken);
-                    _running.Add(sending);
-                    _ = sending.ContinueWith(
-                        done =>
-                        {
-                            lock (_lock)
-                            {
-                                _running.Remove(done);
-                            }
-                        },
-                        CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 }
             }
 
@@ -140,6 +125,57 @@ public sealed partial class NotificationWorker(
             }
         }
 #pragma warning restore CA1031
+    }
+
+    private int Free()
+    {
+        lock (_lock)
+        {
+            return MaxAtATime - _running.Count;
+        }
+    }
+
+    private void Start(List<Wake> wakes, Ownership ownership, CancellationToken stoppingToken)
+    {
+        DateTimeOffset now = time.GetUtcNow();
+        lock (_lock)
+        {
+            foreach (Wake wake in wakes)
+            {
+                if (_running.Count >= MaxAtATime)
+                {
+                    break;
+                }
+
+                var key = (wake.CallId, wake.BindingId, wake.Generation, wake.Missed);
+                if (!_attempts.TryGetValue(key, out Attempt? attempt))
+                {
+                    attempt = new Attempt();
+                    _attempts[key] = attempt;
+                }
+
+                // A report of another device can give the call more time; it is still the same call.
+                attempt.Keep = wake.Keep > attempt.Keep ? wake.Keep : attempt.Keep;
+                if (attempt.Done || attempt.Running || attempt.NotBefore > now)
+                {
+                    continue;
+                }
+
+                attempt.Running = true;
+                attempt.Tries++;
+                Task sending = SendAsync(wake, attempt, ownership, stoppingToken);
+                _running.Add(sending);
+                _ = sending.ContinueWith(
+                    done =>
+                    {
+                        lock (_lock)
+                        {
+                            _running.Remove(done);
+                        }
+                    },
+                    CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            }
+        }
     }
 
     private async Task SendAsync(Wake wake, Attempt attempt, Ownership ownership, CancellationToken stoppingToken)
@@ -171,7 +207,7 @@ public sealed partial class NotificationWorker(
             }
             else if (delivery.Outcome == DeliveryOutcome.Failed)
             {
-                Refused(logger, wake.Provider);
+                Refused(logger, wake.Provider, delivery.Reason ?? "no reason");
             }
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested || ownership.Lost.IsCancellationRequested)
@@ -189,10 +225,17 @@ public sealed partial class NotificationWorker(
             lock (_lock)
             {
                 attempt.Running = false;
-                if (delivery.Outcome == DeliveryOutcome.Retry && attempt.Tries < MaxTries)
+                // Nexus' own pause grows up to a limit; the service may ask for a longer one, never a shorter.
+                TimeSpan pause = TimeSpan.FromTicks(Math.Min(FirstPause.Ticks * attempt.Tries, LongestPause.Ticks));
+                if (delivery.RetryAfter > pause)
                 {
-                    TimeSpan pause = delivery.RetryAfter ?? FirstPause * attempt.Tries;
-                    attempt.NotBefore = time.GetUtcNow() + TimeSpan.FromTicks(Math.Clamp(pause.Ticks, FirstPause.Ticks, LongestPause.Ticks));
+                    pause = delivery.RetryAfter.Value;
+                }
+
+                DateTimeOffset next = time.GetUtcNow() + pause;
+                if (delivery.Outcome == DeliveryOutcome.Retry && attempt.Tries < MaxTries && next < wake.Deadline - TimeSpan.FromSeconds(1))
+                {
+                    attempt.NotBefore = next;
                 }
                 else
                 {
@@ -208,16 +251,17 @@ public sealed partial class NotificationWorker(
     [LoggerMessage(EventId = 6001, Level = LogLevel.Error, Message = "The provider of notifications {Provider} does not work until the server starts again. Check its settings.")]
     private static partial void ProviderBroken(ILogger logger, string provider);
 
-    [LoggerMessage(EventId = 6002, Level = LogLevel.Warning, Message = "The provider of notifications {Provider} has refused a wake")]
-    private static partial void Refused(ILogger logger, string provider);
+    [LoggerMessage(EventId = 6002, Level = LogLevel.Warning, Message = "The provider of notifications {Provider} has refused a wake: {Reason}")]
+    private static partial void Refused(ILogger logger, string provider, string reason);
 
     [LoggerMessage(EventId = 6003, Level = LogLevel.Warning, Message = "A wake through {Provider} was not sent")]
     private static partial void NotSent(ILogger logger, Exception exception, string provider);
 
     /// <summary>Of one registration for one call.</summary>
-    private sealed class Attempt(DateTimeOffset deadline)
+    private sealed class Attempt
     {
-        public DateTimeOffset Deadline { get; } = deadline;
+        /// <summary>Forgotten after this, when the call can no longer come back in the same role.</summary>
+        public DateTimeOffset Keep { get; set; }
 
         public int Tries { get; set; }
 

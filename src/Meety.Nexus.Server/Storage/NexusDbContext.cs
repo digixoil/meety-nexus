@@ -143,6 +143,8 @@ public sealed partial class NexusDbContext(DbContextOptions<NexusDbContext> opti
             call.Property(row => row.Failure).HasConversion(Word<CallFailure>()).HasMaxLength(MaxWordLength);
             call.Property(row => row.EndReason).HasConversion(Word<CallEndReason>()).HasMaxLength(MaxWordLength);
             call.HasIndex(row => row.Deadline).HasFilter("deadline IS NOT NULL");
+            // For the wakes about missed calls, which look at the last minutes every second.
+            call.HasIndex(row => row.EndedAt).HasFilter("ended_at IS NOT NULL");
             call.HasOne<User>().WithMany().HasForeignKey(row => row.CallerId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<User>().WithMany().HasForeignKey(row => row.RecipientId).OnDelete(DeleteBehavior.SetNull);
             call.HasOne<Device>().WithMany().HasForeignKey(row => row.CallingDeviceId).OnDelete(DeleteBehavior.SetNull);

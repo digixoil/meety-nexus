@@ -21,14 +21,22 @@ public enum Registering
 }
 
 /// <summary>One registration to wake for one call. <c>Missed</c>: the call is over and the recipient has missed it;
-/// otherwise it rings.</summary>
+/// otherwise it rings. <c>Deadline</c>: the wake is of no use after it. <c>Keep</c>: until then the call can
+/// still come back in the same role, so what has been sent for it must be remembered.</summary>
 internal sealed record Wake(
-    Guid CallId, DateTimeOffset Deadline, Guid BindingId, string Provider, int Format, long Generation, string Registration, bool Missed = false);
+    Guid CallId, DateTimeOffset Deadline, Guid BindingId, string Provider, int Format, long Generation, string Registration, bool Missed = false)
+{
+    public DateTimeOffset Keep { get; init; } = Deadline;
+}
+
+/// <summary>One page of the devices to wake. <c>More</c>: the next page may have some.</summary>
+internal sealed record WakePage(List<Wake> Wakes, bool More);
 
 /// <summary>Which devices a provider can wake. Every change by a device is checked like any other change of
 /// the device's user.</summary>
 public sealed class NotificationService(
-    Changes changes, IDbContextFactory<NexusDbContext> contexts, NotificationProviders providers, IDataProtectionProvider protection, TimeProvider time)
+    Changes changes, IDbContextFactory<NexusDbContext> contexts, NotificationProviders providers, IDataProtectionProvider protection, TimeProvider time,
+    Microsoft.Extensions.Options.IOptions<CallOptions> callOptions)
 {
     /// <summary>What a provider keeps, before encryption.</summary>
     public const int MaxStoredLength = 4_096;
@@ -140,56 +148,88 @@ public sealed class NotificationService(
         }, cancellationToken);
     }
 
-    /// <summary>The devices that can be woken now. For a call that rings: the recipient's devices with a
+    /// <summary>The first page of both kinds, for tests.</summary>
+    internal async Task<List<Wake>> WakesAsync(int limit, CancellationToken cancellationToken) =>
+        [.. (await WakesAsync(false, 0, limit, cancellationToken).ConfigureAwait(false)).Wakes,
+            .. (await WakesAsync(true, 0, limit, cancellationToken).ConfigureAwait(false)).Wakes];
+
+    /// <summary>The devices that can be woken now, oldest call first, in a fixed order so that pages follow each
+    /// other. For a call that rings (<paramref name="missed"/> false): the recipient's devices with a
     /// registration of a working provider that have not said within <see cref="Grace"/> that they ring. For a
-    /// call that the recipient has missed and not seen: all their devices with a registration, once, within
+    /// call that the recipient has missed and not seen: all their devices with a registration, within
     /// <see cref="MissedWindow"/>.</summary>
-    internal async Task<List<Wake>> WakesAsync(int limit, CancellationToken cancellationToken)
+    internal async Task<WakePage> WakesAsync(bool missed, int skip, int limit, CancellationToken cancellationToken)
     {
         string[] working = providers.Working();
         if (working.Length == 0)
         {
-            return [];
+            return new WakePage([], false);
         }
 
         NexusDbContext database = await contexts.CreateDbContextAsync(cancellationToken).ConfigureAwait(false);
         await using (database.ConfigureAwait(false))
         {
             DateTimeOffset now = time.GetUtcNow();
-            DateTimeOffset began = now - Grace;
-            var rows = await (
-                from call in database.Calls
-                where (call.State == CallState.Connecting || call.State == CallState.Notified || call.State == CallState.Ringing) && call.Deadline > now && call.CreatedAt <= began
-                join device in database.Devices on call.RecipientId equals device.UserId
-                join binding in database.NotificationBindings on device.Id equals binding.DeviceId
-                where working.Contains(binding.Provider)
-                    && !database.RingingReports.Any(report => report.CallId == call.Id && report.DeviceId == device.Id)
-                orderby call.CreatedAt
-                select new { CallId = call.Id, Deadline = call.Deadline!.Value, binding.Id, binding.Provider, binding.Format, binding.Generation, binding.Registration, Missed = false })
-                .Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
-            DateTimeOffset since = now - MissedWindow;
-            rows.AddRange(await (
-                from call in database.Calls.Missed()
-                where call.EndedAt > since && !call.SeenByRecipient
-                join device in database.Devices on call.RecipientId equals device.UserId
-                join binding in database.NotificationBindings on device.Id equals binding.DeviceId
-                where working.Contains(binding.Provider)
-                orderby call.EndedAt
-                select new { CallId = call.Id, Deadline = call.EndedAt!.Value + MissedWindow, binding.Id, binding.Provider, binding.Format, binding.Generation, binding.Registration, Missed = true })
-                .Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false));
+            var candidates = missed ? Missed(database, now - MissedWindow) : Ringing(database, now, now - Grace);
+            var rows = await candidates
+                .Where(row => working.Contains(row.Provider))
+                .OrderBy(row => row.At).ThenBy(row => row.CallId).ThenBy(row => row.Id)
+                .Skip(skip).Take(limit).ToListAsync(cancellationToken).ConfigureAwait(false);
+
+            // A call rings at most this long: connecting, and ringing from a report just before its end.
+            CallOptions times = callOptions.Value;
+            TimeSpan longest = TimeSpan.FromSeconds(times.ConnectingSeconds + times.RingingSeconds);
             List<Wake> wakes = [];
             foreach (var row in rows)
             {
                 if (providers.Find(row.Provider) is { } provider && row.Format == provider.Format
                     && Unprotect(row.Provider, row.Registration) is { } registration)
                 {
-                    wakes.Add(new Wake(row.CallId, row.Deadline, row.Id, row.Provider, row.Format, row.Generation, registration, row.Missed));
+                    wakes.Add(new Wake(row.CallId, row.Deadline, row.Id, row.Provider, row.Format, row.Generation, registration, missed)
+                    {
+                        Keep = missed ? row.Deadline : row.At + longest,
+                    });
                 }
             }
 
-            return wakes;
+            return new WakePage(wakes, rows.Count == limit);
         }
     }
+
+    private static IQueryable<Candidate> Ringing(NexusDbContext database, DateTimeOffset now, DateTimeOffset began) =>
+        from call in database.Calls
+        where (call.State == CallState.Connecting || call.State == CallState.Notified || call.State == CallState.Ringing) && call.Deadline > now && call.CreatedAt <= began
+        join device in database.Devices on call.RecipientId equals device.UserId
+        join binding in database.NotificationBindings on device.Id equals binding.DeviceId
+        where !database.RingingReports.Any(report => report.CallId == call.Id && report.DeviceId == device.Id)
+        select new Candidate
+        {
+            CallId = call.Id,
+            At = call.CreatedAt,
+            Deadline = call.Deadline!.Value,
+            Id = binding.Id,
+            Provider = binding.Provider,
+            Format = binding.Format,
+            Generation = binding.Generation,
+            Registration = binding.Registration,
+        };
+
+    private static IQueryable<Candidate> Missed(NexusDbContext database, DateTimeOffset since) =>
+        from call in database.Calls.Missed()
+        where call.EndedAt > since && !call.SeenByRecipient
+        join device in database.Devices on call.RecipientId equals device.UserId
+        join binding in database.NotificationBindings on device.Id equals binding.DeviceId
+        select new Candidate
+        {
+            CallId = call.Id,
+            At = call.EndedAt!.Value,
+            Deadline = call.EndedAt!.Value + MissedWindow,
+            Id = binding.Id,
+            Provider = binding.Provider,
+            Format = binding.Format,
+            Generation = binding.Generation,
+            Registration = binding.Registration,
+        };
 
     /// <summary>Removes the registration, unless the device has replaced it since.</summary>
     internal Task ForgetAsync(Wake wake, Ownership ownership, CancellationToken cancellationToken) =>
@@ -209,4 +249,25 @@ public sealed class NotificationService(
     }
 
     private IDataProtector For(string provider) => protection.CreateProtector(Purpose, provider);
+
+    /// <summary>A registration for a call. <c>At</c>: when the call began, or for a missed one, ended: the order of the pages.</summary>
+    private sealed class Candidate
+    {
+        public Guid CallId { get; init; }
+
+        public DateTimeOffset At { get; init; }
+
+        public DateTimeOffset Deadline { get; init; }
+
+        public Guid Id { get; init; }
+
+        public required string Provider { get; init; }
+
+        public int Format { get; init; }
+
+        public long Generation { get; init; }
+
+        public required string Registration { get; init; }
+    }
+
 }

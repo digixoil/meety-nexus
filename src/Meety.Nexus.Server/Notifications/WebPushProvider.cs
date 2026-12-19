@@ -79,13 +79,15 @@ public sealed class WebPushProvider : INotificationProvider, IDisposable
         request.Headers.TryAddWithoutValidation("Authorization", $"vapid t={Token(uri)}, k={_publicKey}");
         using HttpResponseMessage response = await _client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
         int status = (int)response.StatusCode;
+        string reason = $"{uri.IdnHost} answered {status}";
+        // A refusal concerns this subscription only: one bad request or one service must not stop the others.
+        // 403 also: the browser registers again with the current key.
         return status switch
         {
             >= 200 and < 300 => Delivery.Accepted,
             404 or 410 => new Delivery(DeliveryOutcome.Gone),
-            429 or >= 500 => new Delivery(DeliveryOutcome.Retry, RetryAfter(response)),
-            400 or 401 or 413 => new Delivery(DeliveryOutcome.Broken),
-            _ => new Delivery(DeliveryOutcome.Failed), // 403 also: the browser registers again with the current key.
+            429 or >= 500 => new Delivery(DeliveryOutcome.Retry, RetryAfter(response), reason),
+            _ => new Delivery(DeliveryOutcome.Failed, Reason: reason),
         };
     }
 

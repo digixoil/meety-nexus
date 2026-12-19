@@ -275,6 +275,9 @@ namespace Meety.Nexus.Server.Storage.Migrations
                     b.HasIndex("Deadline")
                         .HasFilter("deadline IS NOT NULL");
 
+                    b.HasIndex("EndedAt")
+                        .HasFilter("ended_at IS NOT NULL");
+
                     b.HasIndex("RecipientId");
 
                     b.ToTable("calls", null, t =>

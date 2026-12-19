@@ -130,6 +130,47 @@ public sealed class NotificationTests(PostgresServer postgres)
     }
 
     [Fact]
+    public async Task ReportOfAnotherDevice_GivesMoreTime_ButNoSecondWake()
+    {
+        TokenProvider tokens = new();
+        await using Scene scene = await SceneAsync(tokens);
+        Device phone = await scene.SecondDeviceAsync("bob", scene.Bob);
+        await scene.Bob.PutAsync($"{Path}/test-token", new { registration = new { token = "laptop" } });
+        await phone.PutAsync($"{Path}/test-token", new { registration = new { token = "phone" } });
+        Guid call = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        await tokens.NextAsync();
+        await tokens.NextAsync();
+
+        await phone.ActAsync(call, "notified"); // The call now lasts 45 s from here.
+        scene.Clock.Forward(TimeSpan.FromSeconds(25)); // Beyond the 20 s of connecting.
+        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken); // Rounds of the worker.
+        Assert.Equal(2, tokens.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Wakes_ComeInPages_InAFixedOrder()
+    {
+        await using Scene scene = await SceneAsync(new TokenProvider());
+        await scene.Bob.PutAsync($"{Path}/test-token", new { registration = new { token = "bob" } });
+        NotificationService notifications = scene.Server.Services.GetRequiredService<NotificationService>();
+        for (int i = 0; i < 3; i++)
+        {
+            Guid missed = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+            await scene.Alice.ActAsync(missed, "cancel");
+        }
+
+        List<WakePage> pages = [];
+        for (int skip = 0; skip < 3; skip++)
+        {
+            pages.Add(await notifications.WakesAsync(true, skip, 1, CancellationToken.None));
+        }
+
+        Assert.Equal(3, pages.SelectMany(page => page.Wakes).Select(wake => wake.CallId).Distinct().Count());
+        Assert.All(pages, page => Assert.True(page.More));
+        Assert.False((await notifications.WakesAsync(true, 3, 1, CancellationToken.None)).More);
+    }
+
+    [Fact]
     public async Task MissedCall_WakesOnceMore_AndNotForADeclinedOrSeenOne()
     {
         TokenProvider tokens = new();
@@ -195,16 +236,7 @@ public sealed class NotificationTests(PostgresServer postgres)
     public async Task WebPush_SendsAnEmptySignedWake_AndForgetsAGoneEndpoint()
     {
         await using FakePushService push = await FakePushService.StartAsync();
-        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        await using Scene scene = await Scene.CreateAsync(
-            await postgres.CreateDatabaseAsync(),
-            builder =>
-            {
-                RunningServer.WithoutBackgroundWork(builder);
-                builder.Services.PostConfigure<WebPushOptions>(options => options.AllowLocal = true);
-            },
-            ["--Nexus:Notifications:WebPush:Enabled=true", $"--Nexus:Notifications:WebPush:PrivateKey={Convert.ToBase64String(key.ExportPkcs8PrivateKey())}",
-                "--Nexus:Notifications:WebPush:Subject=mailto:operator@example.test"]);
+        await using Scene scene = await WebPushSceneAsync(push);
         JsonElement provider = (await scene.Bob.GetAsync(Path)).Body.GetProperty("providers").EnumerateArray().Single();
         Assert.Equal("web-push", provider.GetProperty("id").GetString());
         string publicKey = provider.GetProperty("options").GetProperty("applicationServerKey").GetString()!;
@@ -238,6 +270,64 @@ public sealed class NotificationTests(PostgresServer postgres)
         await scene.Carol.CallAsync(scene.Bob);
         await push.NextAsync();
         await UntilAsync(async () => await scene.CountAsync("notification_bindings") == 0);
+    }
+
+    [Fact]
+    public async Task WebPush_ARefusal_ConcernsOnlyThatSubscription()
+    {
+        await using FakePushService push = await FakePushService.StartAsync();
+        await using Scene scene = await WebPushSceneAsync(push);
+        push.StatusOf["/push/bob"] = StatusCodes.Status400BadRequest;
+        await scene.Bob.PutAsync($"{Path}/web-push", new { registration = new { endpoint = $"{push.Url}/push/bob" } });
+        await scene.Carol.PutAsync($"{Path}/web-push", new { registration = new { endpoint = $"{push.Url}/push/carol" } });
+
+        Guid refused = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        Assert.Equal("/push/bob", (await push.NextAsync()).Path);
+        await scene.Alice.ActAsync(refused, "cancel");
+        await scene.Alice.CallAsync(scene.Carol);
+        await UntilAsync(() => Task.FromResult(push.Wakes.Any(wake => wake.Path == "/push/carol")));
+        Assert.Contains("web-push", scene.Server.Services.GetRequiredService<NotificationProviders>().Working());
+        Assert.Equal(2, await scene.CountAsync("notification_bindings"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WebPush_WaitsAsLongAsTheServiceAsks(bool asDate)
+    {
+        await using FakePushService push = await FakePushService.StartAsync();
+        await using Scene scene = await WebPushSceneAsync(push);
+        await scene.Bob.PutAsync($"{Path}/web-push", new { registration = new { endpoint = $"{push.Url}/push/bob" } });
+        push.Status = StatusCodes.Status429TooManyRequests;
+        push.RetryAfter = asDate ? (scene.Clock.GetUtcNow() + TimeSpan.FromSeconds(120)).ToString("R") : "120";
+
+        // Cancelled at once: only the missed call is told, with 10 minutes to do so.
+        Guid call = (await scene.Alice.CallAsync(scene.Bob)).Body.GetProperty("call").GetProperty("id").GetGuid();
+        await scene.Alice.ActAsync(call, "cancel");
+        await push.NextAsync();
+        await Task.Delay(TimeSpan.FromSeconds(0.5), TestContext.Current.CancellationToken); // The worker reads the answer.
+        scene.Clock.Forward(TimeSpan.FromSeconds(40)); // Beyond the longest own pause of 30 s.
+        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken);
+        Assert.Single(push.Wakes);
+
+        push.Status = StatusCodes.Status201Created;
+        scene.Clock.Forward(TimeSpan.FromSeconds(85));
+        await push.NextAsync();
+        Assert.Equal(2, push.Wakes.Count);
+    }
+
+    private async Task<Scene> WebPushSceneAsync(FakePushService push)
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        return await Scene.CreateAsync(
+            await postgres.CreateDatabaseAsync(),
+            builder =>
+            {
+                RunningServer.WithoutBackgroundWork(builder);
+                builder.Services.PostConfigure<WebPushOptions>(options => options.AllowLocal = true);
+            },
+            ["--Nexus:Notifications:WebPush:Enabled=true", $"--Nexus:Notifications:WebPush:PrivateKey={Convert.ToBase64String(key.ExportPkcs8PrivateKey())}",
+                "--Nexus:Notifications:WebPush:Subject=mailto:operator@example.test"]);
     }
 
     private static object BoxRegistration(int box, string secret) =>
@@ -354,6 +444,11 @@ internal sealed class FakePushService : IAsyncDisposable
 
     public int Status { get; set; } = StatusCodes.Status201Created;
 
+    /// <summary>Overrides <see cref="Status"/> for one path.</summary>
+    public ConcurrentDictionary<string, int> StatusOf { get; } = [];
+
+    public string? RetryAfter { get; set; }
+
     public ConcurrentQueue<Received> Wakes { get; } = [];
 
     public static async Task<FakePushService> StartAsync()
@@ -370,7 +465,11 @@ internal sealed class FakePushService : IAsyncDisposable
                 context.Request.Path, body.ToArray(), context.Request.Headers.Authorization.ToString(),
                 context.Request.Headers["TTL"].ToString(), context.Request.Headers["Urgency"].ToString()));
             service._received.Release();
-            context.Response.StatusCode = service.Status;
+            context.Response.StatusCode = service.StatusOf.GetValueOrDefault(context.Request.Path.Value!, service.Status);
+            if (service.RetryAfter is { } after)
+            {
+                context.Response.Headers.RetryAfter = after;
+            }
         });
         await app.StartAsync(TestContext.Current.CancellationToken);
         return service;

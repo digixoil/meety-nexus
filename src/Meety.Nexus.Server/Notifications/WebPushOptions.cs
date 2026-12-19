@@ -54,7 +54,8 @@ public sealed class WebPushOptions
                 }
             }
 
-            if (key.ExportParameters(false).Curve.Oid.Value == ECCurve.NamedCurves.nistP256.Oid.Value)
+            // A public key alone would be read too, and fail only at the first wake.
+            if (key.ExportParameters(false).Curve.Oid.Value == ECCurve.NamedCurves.nistP256.Oid.Value && CanSign(key))
             {
                 return key;
             }
@@ -66,6 +67,19 @@ public sealed class WebPushOptions
 
         key.Dispose();
         return null;
+    }
+
+    private static bool CanSign(ECDsa key)
+    {
+        try
+        {
+            byte[] probe = [1];
+            return key.VerifyData(probe, key.SignData(probe, HashAlgorithmName.SHA256), HashAlgorithmName.SHA256);
+        }
+        catch (CryptographicException)
+        {
+            return false;
+        }
     }
 }
 

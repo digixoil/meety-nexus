@@ -46,6 +46,23 @@ public sealed class WebPushTests
         Assert.Null(provider.Read(JsonSerializer.SerializeToElement(new { endpoint = "https://fcm.googleapis.com/" + new string('a', 2_048) })));
     }
 
+    [Fact]
+    public void Key_MustBeAbleToSign_AndOfP256()
+    {
+        using ECDsa key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using ECDsa other = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        foreach (string usable in (string[])[Convert.ToBase64String(key.ExportPkcs8PrivateKey()), Convert.ToBase64String(key.ExportECPrivateKey()), key.ExportPkcs8PrivateKeyPem()])
+        {
+            using ECDsa? read = WebPushOptions.ReadKey(usable);
+            Assert.NotNull(read);
+        }
+
+        // A public key alone would only fail at the first wake.
+        Assert.Null(WebPushOptions.ReadKey(key.ExportSubjectPublicKeyInfoPem()));
+        Assert.Null(WebPushOptions.ReadKey(other.ExportPkcs8PrivateKeyPem()));
+        Assert.Null(WebPushOptions.ReadKey("not a key"));
+    }
+
     [Theory]
     [InlineData("8.8.8.8", true)]
     [InlineData("2001:4860:4860::8888", true)]
