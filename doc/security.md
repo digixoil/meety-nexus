@@ -69,7 +69,8 @@ Off until you set `NEXUS_INVITATIONS=true`. Then users can have Nexus mail the l
 any address, from your mail server. What limits it:
 
 - The text is fixed: the name of the user, the time and the link, with a calendar file. Users cannot add words.
-- At most 10 addresses a meeting, and 50 mails to others per user in 24 hours (`NEXUS_INVITATIONS_PER_DAY`).
+- At most 10 addresses a meeting, and 50 mails to others per user in 24 hours (`NEXUS_INVITATIONS_PER_DAY`). A refused
+  request does not count.
 - Nexus keeps neither the meeting nor the addresses. The audit does not list them either.
 - **A link cannot be withdrawn.** Whoever has it can enter from 15 minutes before the start until the end.
 

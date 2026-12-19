@@ -6,6 +6,16 @@ All notable changes are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Planning took whatever the device made of a time that the clock skips or shows twice: 02:30 on the day the clock
+  goes forward became 03:30. Both are refused now, as on Meety's own page. A meeting that ends the next day says so.
+- One long event stream kept a little memory for every piece it had read, until it ended. Programs that stay open,
+  such as the Desktop, grew slowly.
+- Inviting more others at once than `NEXUS_INVITATIONS_PER_DAY` allows ended in an error of the server. It is refused
+  as `invalid-meeting` now. Only mails that were queued count: a refused request (a full queue, wrong times) costs
+  nothing.
+
 ## [0.4.5] - 2026-12-18
 
 Meetings for later with their links by mail, and the corrections of a review of 0.4.4. Tested with Meety 0.4.3 and

@@ -105,7 +105,14 @@ public static class MeetingEndpoints
             return Invalid($"At most {InvitationLimits.PerMeeting} addresses.");
         }
 
-        if (others.Count > 0 && !limits.Allows(me.User.Id, others.Count))
+        if (others.Count > limits.PerDay)
+        {
+            return Invalid($"At most {limits.PerDay} addresses of others a day.");
+        }
+
+        // Kept only when the mails are queued: a request that fails below costs nothing.
+        using InvitationLimits.Reservation? allowance = others.Count > 0 ? limits.Reserve(me.User.Id, others.Count) : null;
+        if (others.Count > 0 && allowance is null)
         {
             return RequestLimits.TooMany(context, TimeSpan.FromHours(1));
         }
@@ -158,6 +165,8 @@ public static class MeetingEndpoints
             {
                 places[index].Send(messages.Invitation(recipients[index], me.User.DisplayName, link, request.StartsAt, request.EndsAt));
             }
+
+            allowance?.Keep();
 
             return TypedResults.Json(
                 new MeetingAnswer(link, request.StartsAt, request.EndsAt, mailing ? [.. recipients] : null), statusCode: StatusCodes.Status201Created);

@@ -138,12 +138,19 @@ public sealed class OwnMeetingTests(PostgresServer postgres)
         Assert.Equal((HttpStatusCode.BadRequest, Problems.InvalidEmail), Short(await scene.Bob.PostAsync("/api/v1/meetings", new { invite = (string[])["nobody"] })));
         string[] eleven = [.. Enumerable.Range(0, 11).Select(index => $"g{index}@example.test")];
         Assert.Equal((HttpStatusCode.BadRequest, Problems.InvalidMeeting), Short(await scene.Bob.PostAsync("/api/v1/meetings", new { invite = eleven })));
+        // More than a day allows, at once: a mistake, not a reason to wait.
+        string[] four = ["c@example.test", "d@example.test", "e@example.test", "f@example.test"];
+        Assert.Equal((HttpStatusCode.BadRequest, Problems.InvalidMeeting), Short(await scene.Carol.PostAsync("/api/v1/meetings", new { invite = four })));
         Assert.Equal(2, meety.Requests.Count);
 
-        // A full queue refuses before Meety is asked.
-        scene.Server.Services.GetRequiredService<Mailer>().MaxWaiting = 0;
-        Assert.Equal((HttpStatusCode.TooManyRequests, Problems.TooManyRequests), Short(await scene.Carol.PostAsync("/api/v1/meetings", new { invite = (string[])["c@example.test"] })));
+        // A full queue refuses before Meety is asked, and what was refused costs nothing.
+        Mailer mailer = scene.Server.Services.GetRequiredService<Mailer>();
+        mailer.MaxWaiting = 0;
+        Assert.Equal((HttpStatusCode.TooManyRequests, Problems.TooManyRequests), Short(await scene.Carol.PostAsync("/api/v1/meetings", new { invite = four[..3] })));
         Assert.Equal(2, meety.Requests.Count);
+        mailer.MaxWaiting = 500;
+        Assert.Equal(HttpStatusCode.Created, (await scene.Carol.PostAsync("/api/v1/meetings", new { invite = four[..3] })).Status);
+        Assert.Equal((HttpStatusCode.TooManyRequests, Problems.TooManyRequests), Short(await scene.Carol.PostAsync("/api/v1/meetings", new { invite = four[3..] })));
     }
 
     private const string Alice = "alice@example.test";

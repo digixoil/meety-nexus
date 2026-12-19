@@ -54,7 +54,7 @@ flowchart LR
 | `NEXUS_PRESENCE` | `true` | People who saved each other see whether the other one is connected. Each user can hide it |
 | `NEXUS_MEETINGS` | `true` | Users can create meetings without a call, and plan them if Meety can |
 | `NEXUS_INVITATIONS` | `false` | Users can mail planned meetings to others too. Needs mail. [What that means](security.md#invitations) |
-| `NEXUS_INVITATIONS_PER_DAY` | `50` | Mails to others per user in 24 hours |
+| `NEXUS_INVITATIONS_PER_DAY` | `50` | Mails to others per user in 24 hours. Only mails that were queued count |
 | `NEXUS_GRAVATAR` | `false` | Users can take over their picture from gravatar.com. Needs mail. [What Gravatar learns](security.md#privacy) |
 | `NEXUS_EMAIL_SIGN_IN` | `false` | Users can sign in with a code sent to their confirmed address. Needs mail. [What that means](security.md#sign-in-by-e-mail) |
 

@@ -720,7 +720,7 @@ Show people a text of your own. `traceId` helps the operator to find the request
 | `invalid-picture` | 400 | Not PNG or JPEG, or too large |
 | `picture-not-found` | 404 | None, or not this version any more |
 | `switched-off` | 403 | The operator has switched this off |
-| `invalid-meeting` | 400 | Times that do not fit together, or too many addresses |
+| `invalid-meeting` | 400 | Times that do not fit together, more than 10 addresses, or more addresses of others than a day allows |
 | `email-required` | 409 | Mail to the own address needs a confirmed address |
 | `no-free-meeting` | 503 | Meety has no place for another meeting. Try later |
 | `busy`, `unavailable` | 503 | Nothing was changed. Repeat after `Retry-After` |
