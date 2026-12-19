@@ -12,6 +12,7 @@ who runs the server.
 - [Your devices](#your-devices)
 - [Your account: picture, e-mail, who sees you](#your-account)
 - [Install Nexus](#install-nexus)
+- [New versions](#new-versions)
 - [When something does not work](#when-something-does-not-work)
 - [Light or dark](#light-or-dark)
 - [What others can see](#what-others-can-see)
@@ -109,7 +110,7 @@ another page than **Contacts** the call appears in the corner.
 ### So that you hear it
 
 Nexus rings only while its page is open in a browser. A tab in the background
-is enough.
+is enough. For a closed Nexus, see [below](#when-nexus-is-closed).
 
 - **Click once on the page** after opening it. Browsers do not allow sound
   before. If a button **Turn on sound** is there, press it.
@@ -132,12 +133,6 @@ until you open **History**.
 - On an iPhone or iPad, add Nexus to the Home Screen first (**Share**, **Add to Home Screen**), and turn it on
   there.
 - Signing out turns it off on that device.
-
-### New versions
-
-Nexus in the browser, also on the Home Screen, is always the version of your server: every start loads it anew.
-A page that stays open shows **Nexus has been updated.** after your administrator has updated the server;
-**Reload** brings the new version. It does not reload by itself, so nothing that you are typing is lost.
 
 ## Your calls
 
@@ -198,7 +193,7 @@ runs the server.
 
 ## Your account
 
-<img src="images/settings.png" width="640" alt="Settings: picture, e-mail address, showing when you are connected, theme, ringing and notifications">
+<img src="images/settings.png" width="640" alt="Settings: picture, e-mail address, showing when you are connected, theme, ringing, notifications and notifications while Nexus is closed">
 
 Under **Settings**, **Account**. Some of it is there only if the person who runs the server has
 switched it on.
@@ -231,11 +226,18 @@ Switch it off if your contacts should not see it. You still see them, and they c
 
 Chrome and Edge can install Nexus as an application: press the install symbol
 at the right of the address, or **Install Meety Nexus** in the browser's menu.
-Nexus then has its own window and an icon like other programs. It still rings
-only while its window is open.
+Nexus then has its own window and an icon like other programs. It rings only
+while its window is open; with [notifications for calls](#when-nexus-is-closed) it shows calls while it is
+closed, and the number of missed calls on its icon.
 
 Browsers may also allow sound in an installed application without a click
 first. If **Turn on sound** stays, click once in the window.
+
+## New versions
+
+Nexus in the browser, also on the Home Screen or installed, is always the version of your server: every start
+loads it anew. A page that stays open shows **Nexus has been updated.** after your administrator has updated the
+server; **Reload** brings the new version. It does not reload by itself, so nothing that you are typing is lost.
 
 ## When something does not work
 
@@ -247,6 +249,8 @@ first. If **Turn on sound** stays, click once in the window.
 | "Another user has this address" | Ask the person who runs the server |
 | It does not ring | Click on the page once, and look at **Settings**, **Ringing**. Is the computer's sound on? |
 | No notifications | The browser blocks them. Press the symbol beside the address to allow them |
+| No call shows while Nexus is closed | Is **Notify me about calls on this device** on, on that device? On an iPhone or iPad, turn it on in Nexus from the Home Screen. Battery saving can delay it |
+| No **Notify me about calls on this device** | The server does not offer it, or this browser cannot |
 | The meeting does not open | The browser blocks new tabs. Press **Open meeting**, and allow them for this page |
 | No sound or picture in the meeting | That part is Meety. See its [user guide](https://github.com/russlank/meety/blob/main/doc/user-guide.md) |
 | "No free meeting" | All meetings of the server are in use. Try again later |
@@ -268,6 +272,8 @@ This counts only for this browser.
 - The people who run the server see your name, e-mail address and picture, your devices, how many calls
   there were and who is in a call now. They cannot listen: Nexus does not carry sound
   or pictures.
+- With [notifications for calls](#when-nexus-is-closed), the push service of your browser's maker (Google,
+  Apple, Mozilla, Microsoft) learns when your device is woken, not by whom: the wake is empty.
 - What you say and show goes through Meety, not through Nexus. Nexus only asks
   Meety whether the meeting is still running, not who is in it.
 

@@ -12,11 +12,12 @@
 - No registration and no passwords: people sign in with a code from you, or by e-mail if you allow it.
 - All devices of a person ring; one accepts.
 - Personal directory with pictures, who of your contacts is connected, history with missed calls, ringing tones and notifications.
+- If you switch it on, a closed browser or phone shows calls and missed calls.
 - A new meeting with one press, and a link for guests without an account. Or one planned for later, with the
   link by mail and a calendar file.
 - Nexus Admin for the people who run it, with audit records.
 - A documented API for other clients, which can also show the conversation themselves.
-- Everything stays on your server, unless you switch on mail or Gravatar.
+- Everything stays on your server, unless you switch on mail, Gravatar or notifications for closed browsers.
 
 ## The image
 
