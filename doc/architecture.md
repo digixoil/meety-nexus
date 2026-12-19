@@ -418,20 +418,41 @@ Push is the first. Everything else is shared:
   recipient's devices that have not reported `ringing`: a listening page does so within that time. It wakes each
   registration once per call, while the call rings, with at most 8 at once and 3 tries. When the recipient has
   missed the call and not seen it, it wakes every registration once more, within 10 minutes of the end.
-- What has been sent is kept **in memory**. After a restart a device can be woken a second time for a call. The
-  wake is empty, so that costs nothing, and the table stays small.
+- It reads the candidates **in pages** of 200 in a fixed order (time, call, registration), ringing calls first,
+  and goes on (at most 10 pages each) until its 8 places are taken: rows that were sent already cannot hide
+  later ones.
+- What has been sent is kept **in memory**, for a ringing call as long as it can ring at all (connecting plus
+  ringing), so that a report of another device that gives the call more time causes no second wake. After a
+  restart a device can be woken a second time for a call. The wake is empty, so that costs nothing, and the
+  table stays small.
+- A pause before another try grows from 2 to 30 seconds; a longer `Retry-After` of the service counts. A try
+  that would come after the wake is of use is dropped.
 - A registration that the provider calls **gone** is removed, unless the device has replaced it meanwhile (its
-  generation has grown). A provider that calls itself **broken** (wrong settings) is not used until the next
-  start, and says so once in the log.
+  generation has grown). A **refusal** concerns that registration only, and is logged with its reason. Only a
+  fault that is certain to be shared (**broken**, for example its own settings) stops a provider until the next
+  start, and it says so once in the log.
 
 Web Push sends `POST` with an empty body, `TTL` (the seconds that the call still rings), `Urgency: high` and a
 VAPID signature (ES256) for the origin of the push service. It answers 201; 404 and 410 mean gone, 429 and 5xx
-later, 400, 401 and 413 broken. The page's service worker `push-worker.js` does nothing while
-a page of Nexus is visible. Otherwise it asks `GET /calls/current` and `GET /calls?missed=true` with the device's
-cookie and shows "Alice is calling" (then reports `notified`, so the caller sees "Notified…" and the call gets
-the time of ringing) or "Missed call from Alice"; it shows something for every wake, as browsers
-require. For a missed call it puts `newMissed` on the icon of the installed app (Badging API); the page keeps the
-icon in step with the history and clears it once the calls are seen. A click opens or focuses Nexus, which asks for the current state.
+later, any other status a refusal of this subscription. The startup refuses a key that cannot sign.
+
+The page's service worker `push-worker.js` shows something for **every** wake, at once: Safari withdraws the
+permission of a site whose wakes show nothing. It handles wakes one after the other, so a late answer cannot
+overtake a newer one, and asks `GET /calls/current` and `GET /calls?missed=true` with the device's cookie, for
+at most 4 seconds; otherwise it shows "Open Nexus to see your calls."
+
+- **A call that rings:** "Alice is calling", tagged with the id of the call, quietly beside a visible page. It
+  reports `notified`, so the caller sees "Notified…" and the call gets the time of ringing; if the answer says
+  that the call has moved on, the notification goes. A second wake for the same call replaces it quietly.
+- **A missed call:** the notifications of calls go, "Missed call from Alice" comes, and `newMissed` goes on the
+  icon of the installed app (Badging API).
+- **The page** closes what the worker showed of calls that no longer ring, and of missed calls once they are
+  seen; it writes every count of the history to the icon, and clears it on signing out. A click opens or focuses
+  Nexus, which asks for the current state.
+
+**The switch on the server is the consent.** A subscription belongs to the browser, not to the person signed
+in: the client renews it only for a device that the server says is registered, so one left over from another
+sign-in never turns the switch on. Changes of the switch run one after the other.
 
 ## Descriptions of the APIs
 

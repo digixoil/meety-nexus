@@ -27,6 +27,8 @@ export class Notifier {
       !this.#platform.becomesMeeting
         ? call
         : null;
+    // What the service worker showed while the page was closed is out of date now, unless it still rings.
+    void this.#platform.push?.settle(incoming?.id ?? null).catch(() => undefined);
     if (incoming?.id !== this.#shown?.call) {
       this.stop();
       if (incoming) {

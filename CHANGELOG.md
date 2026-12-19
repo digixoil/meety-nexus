@@ -20,6 +20,10 @@ All notable changes are recorded here. The format follows
 
 ### Fixed
 
+- The client accepts a call state that it does not know and treats it as "nothing to do", as the guide says;
+  before, it refused the whole answer.
+- "Show older" during a refresh that stops at five pages fetched nothing until a second click.
+- Invitation counts of users who send no more mails are forgotten after a day.
 - Planning took whatever the device made of a time that the clock skips or shows twice: 02:30 on the day the clock
   goes forward became 03:30. Both are refused now, as on Meety's own page. A meeting that ends the next day says so.
 - One long event stream kept a little memory for every piece it had read, until it ended. Programs that stay open,

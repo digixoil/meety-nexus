@@ -13,7 +13,23 @@ public sealed class InvitationLimits(IOptions<MeetingOptions> options, TimeProvi
 
     private static readonly TimeSpan Day = TimeSpan.FromDays(1);
 
+    /// <summary>How often the shares of all users are looked at, so that users who send nothing more are forgotten.</summary>
+    private static readonly TimeSpan Sweep = TimeSpan.FromHours(1);
+
     private readonly Dictionary<Guid, List<Share>> _sent = [];
+    private DateTimeOffset _swept = time.GetUtcNow();
+
+    /// <summary>For tests: the users with shares.</summary>
+    internal int Users
+    {
+        get
+        {
+            lock (_sent)
+            {
+                return _sent.Count;
+            }
+        }
+    }
 
     /// <summary>The limit per user and day.</summary>
     public int PerDay => options.Value.InvitationsPerDay;
@@ -26,6 +42,18 @@ public sealed class InvitationLimits(IOptions<MeetingOptions> options, TimeProvi
         DateTimeOffset now = time.GetUtcNow();
         lock (_sent)
         {
+            if (now - _swept >= Sweep)
+            {
+                _swept = now;
+                foreach ((Guid someone, List<Share> theirs) in _sent.ToList())
+                {
+                    if (theirs.RemoveAll(share => share.At <= now - Day) > 0 && theirs.Count == 0)
+                    {
+                        _sent.Remove(someone);
+                    }
+                }
+            }
+
             if (!_sent.TryGetValue(user, out List<Share>? shares))
             {
                 shares = [];

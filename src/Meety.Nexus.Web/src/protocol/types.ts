@@ -46,6 +46,15 @@ export interface ActionResult extends Situation {
   refused: string | null;
 }
 
-const open: readonly CallState[] = ['connecting', 'notified', 'ringing', 'provisioning', 'ready'];
+const final: readonly CallState[] = [
+  'busy',
+  'unavailable',
+  'missed',
+  'declined',
+  'cancelled',
+  'failed',
+  'ended',
+];
 
-export const isOver = (call: { state: CallState }) => !open.includes(call.state);
+/** A state that a newer server has added counts as still going: the client has nothing to do then. */
+export const isOver = (call: { state: CallState }) => final.includes(call.state);

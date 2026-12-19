@@ -9,7 +9,7 @@ const subscription = (name: string) => ({
 });
 
 let requests: string[];
-let answers: Record<string, () => Response>;
+let answers: Record<string, () => Response | Promise<Response>>;
 let states: WakeState[];
 let push: Push & {
   subscription: { subscription: unknown; key: string | null } | null;
@@ -61,6 +61,10 @@ beforeEach(() => {
       this.subscription = null;
       return Promise.resolve();
     },
+    settle(call) {
+      requests.push(`settle ${call}`);
+      return Promise.resolve();
+    },
   };
 });
 
@@ -83,6 +87,7 @@ test('names what the browser needs first', async () => {
 
 test('registers what the browser has whenever it starts, and forgets what the browser has lost', async () => {
   push.subscription = { subscription: subscription('old'), key };
+  answers['GET '] = () => offered(true);
   await wakes().follow(signal());
   expect(requests).toEqual([
     'GET ',
@@ -92,14 +97,37 @@ test('registers what the browser has whenever it starts, and forgets what the br
 
   requests = [];
   push.subscription = null;
-  answers['GET '] = () => offered(true);
   await wakes().follow(signal());
   expect(requests).toEqual(['GET ', 'DELETE /web-push']);
   expect(states.at(-1)).toBe('off');
 });
 
+test('a subscription left over from another sign-in does not turn the switch on', async () => {
+  // For example: signed out elsewhere while the page was closed, or unsubscribing failed.
+  push.subscription = { subscription: subscription('old'), key };
+  await wakes().follow(signal());
+  expect([requests, states]).toEqual([['GET '], ['off']]);
+});
+
+test('a later decision wins over one that is still on its way', async () => {
+  const one = wakes();
+  await one.follow(signal());
+  let answer: () => void = () => undefined;
+  answers['PUT /web-push'] = () =>
+    new Promise((resolve) => (answer = () => resolve(new Response(null, { status: 204 }))));
+  const on = one.turnOn();
+  const off = one.turnOff(); // While the registration is still on its way.
+  await new Promise((resolve) => setTimeout(resolve));
+  expect(requests.at(-1)).toMatch(/^PUT/);
+  answer();
+  await Promise.all([on, off]);
+  expect(requests.slice(-2)).toEqual(['DELETE /web-push', 'unsubscribe']);
+  expect(states.at(-1)).toBe('off');
+});
+
 test('subscribes again after the server has a new key, or when another user has the subscription', async () => {
   push.subscription = { subscription: subscription('old'), key: 'BOld' };
+  answers['GET '] = () => offered(true);
   await wakes().follow(signal());
   expect(requests).toEqual([
     'GET ',
@@ -149,7 +177,8 @@ test('a failing server keeps the switch off and says why', async () => {
   expect(states.at(-1)).toBe('off');
 });
 
-test('signing out drops the subscription of this browser', () => {
+test('signing out drops the subscription of this browser and what it shows of calls', async () => {
   wakes().forget();
-  expect([requests, states]).toEqual([['unsubscribe'], ['impossible']]);
+  await new Promise((resolve) => setTimeout(resolve));
+  expect([requests, states]).toEqual([['settle null', 'unsubscribe'], ['impossible']]);
 });

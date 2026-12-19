@@ -1,6 +1,6 @@
 import type { Platform } from '../app';
 import { BrowserNotifications } from './notifications';
-import { browserPush } from './push';
+import { browserPush, closeShown } from './push';
 import { BrowserSound } from './sound';
 
 /** Marks the page that waits for a meeting. */
@@ -79,6 +79,9 @@ export const browser: Platform = {
       void (count > 0 ? navigator.setAppBadge(count) : navigator.clearAppBadge()).catch(
         () => undefined,
       );
+    }
+    if (count === 0 && window.isSecureContext) {
+      void closeShown((tag) => tag === 'nexus-missed').catch(() => undefined);
     }
   },
   alone: async (name, signal, work) => {

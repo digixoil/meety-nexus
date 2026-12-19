@@ -43,8 +43,8 @@ export class History {
   #wanted = 0;
   /** A refresh is fetching pages: it also fetches what "Show older" asks for meanwhile. */
   #refreshing = false;
-  /** What the icon of the app shows; unknown at first, as the service worker may have set it. */
-  #badge: number | null = null;
+  /** "Show older" was asked for during a refresh, which may stop before it has fetched them. */
+  #olderAsked = false;
   /** How many places show the history now. Only they count as seen. */
   #looking = 0;
   readonly #lookers = new Set<() => void>();
@@ -89,7 +89,13 @@ export class History {
       if (signal.aborted) {
         return;
       }
+      const wanted = this.#wanted;
+      const olderAsked = this.#olderAsked;
+      this.#olderAsked = false;
       this.#show(page);
+      if (olderAsked && page.more && page.calls.length < wanted) {
+        void this.older().catch(() => undefined); // The refresh stopped at its limit of pages.
+      }
       if (page.newMissed === 0) {
         return;
       }
@@ -124,6 +130,7 @@ export class History {
     this.#loading.abort();
     this.#generation++;
     this.#refreshing = false;
+    this.#olderAsked = false;
   }
 
   /** For another user. */
@@ -133,6 +140,7 @@ export class History {
     this.#revision = null;
     this.#told.clear();
     this.#state = noHistory;
+    this.#platform.badge?.(0);
   }
 
   /** The user has come back to the page: what they saw the last time is not new any more. */
@@ -158,7 +166,8 @@ export class History {
     }
     this.#wanted = calls.length + 1;
     if (this.#refreshing) {
-      return; // its answer would be replaced; the refresh fetches them
+      this.#olderAsked = true; // Its answer would be replaced; the refresh fetches them, or older() after it.
+      return;
     }
     const generation = this.#generation;
     const page = await this.#api.history({ missedOnly, before });
@@ -229,8 +238,8 @@ export class History {
   }
 
   #update(change: Partial<HistoryState>) {
-    if (change.unseen !== undefined && change.unseen !== this.#badge) {
-      this.#badge = change.unseen;
+    // Always: the service worker may have changed the icon while this page slept.
+    if (change.unseen !== undefined) {
       this.#platform.badge?.(change.unseen);
     }
     this.#state = { ...this.#state, ...change };

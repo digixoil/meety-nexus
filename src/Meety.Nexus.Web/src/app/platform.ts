@@ -47,11 +47,14 @@ export interface Push {
   /** Call this directly in a click: it may ask for permission. Rejects if the person refuses. */
   subscribe(key: string): Promise<unknown>;
   unsubscribe(): Promise<void>;
+  /** Closes what the service worker shows of calls, except of `call`, which still rings. */
+  settle(call: string | null): Promise<void>;
 }
 
 /** What the client needs from the place it runs in. */
 export interface Platform {
-  /** Shows a number on the icon of the installed app, or clears it with 0. Missing where there is no icon. */
+  /** Shows the number of missed calls on the icon of the installed app; with 0 it clears the icon and
+   * what the service worker shows of missed calls. */
   badge?(count: number): void;
   /** A suggestion; the person can change it. */
   readonly deviceName: string;

@@ -788,7 +788,8 @@ switched on a provider. The only one so far is `web-push`, for browsers.
   that has reported `ringing`. It comes once more to every registered device when
   the recipient has missed the call, unless they have seen it, within 10 minutes
   of its end. It can come twice after a restart of the server.
-- One registration belongs to one device. Signing out removes it.
+- One registration belongs to one device. Signing out removes it. A subscription that the browser still has is
+  no consent: register it again only if `registered` is `true` for this device, or after the person's choice.
 - `GET /devices/current/notifications` lists the providers. Register again
   whenever the client starts: the same registration changes nothing, a new one
   replaces the old one.

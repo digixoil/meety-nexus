@@ -58,6 +58,8 @@ export function stateText(call: Call) {
         : 'The meeting could not be created';
     case 'ended':
       return 'Call ended';
+    default:
+      return 'Waiting…'; // A state of a newer server.
   }
 }
 

@@ -21,6 +21,16 @@ public sealed class InvitationLimitsTests
     }
 
     [Fact]
+    public void UsersWhoSendNothingMore_AreForgotten()
+    {
+        _limits.Reserve(_alice, 2)!.Keep();
+        Assert.Equal(1, _limits.Users);
+        _clock.Now += TimeSpan.FromDays(1);
+        _limits.Reserve(Guid.NewGuid(), 1)!.Keep(); // Somebody else: Alice's day is over.
+        Assert.Equal(1, _limits.Users);
+    }
+
+    [Fact]
     public void WhatIsKept_Counts_ForADay()
     {
         using (InvitationLimits.Reservation? two = _limits.Reserve(_alice, 2))

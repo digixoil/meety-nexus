@@ -301,7 +301,10 @@ openssl ecparam -name prime256v1 -genkey -noout | openssl pkcs8 -topk8 -nocrypt 
   Nexus uses no proxy for it.
 - `NEXUS_WEB_PUSH=false` stops it at once. The subscriptions stay until you switch it on again.
 - A new key works only after each browser has subscribed again: users open Nexus once.
-- The Desktop program needs none of this: it keeps its own connection.
+- The Desktop program needs none of this: it keeps its own connection. But a call to a phone that only shows the
+  notification is in the state `notified`, which Desktop 0.1.6 and earlier do not know: they lose track of such a
+  call. **Update the Desktop program first**, to a version built with the client 0.4.6 or later, and let users
+  reload open pages of Nexus.
 - What the push services learn: [Security](security.md#notifications).
 
 ## Another reverse proxy

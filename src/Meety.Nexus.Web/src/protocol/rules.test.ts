@@ -1,7 +1,7 @@
 import { Api } from './api';
 import { CallOnScreen } from './callOnScreen';
 import { EventText } from './eventText';
-import type { Call, CallState } from './types';
+import { type Call, type CallState, isOver } from './types';
 import { waitAfter } from './waits';
 
 const call = (id: string, state: CallState, version: number): Call => ({
@@ -53,6 +53,22 @@ test('joining gives the link, or what is true now', async () => {
   });
   await expect(answer(404, { type: 'urn:y' }).join('1')).rejects.toMatchObject({ status: 404 });
   expect(requests[0]).toEqual(['POST', '/api/v1/calls/1/join', null]);
+});
+
+test('a state of a newer server is accepted and means nothing to do, not an ended call', async () => {
+  const api = new Api({
+    fetch: () =>
+      Promise.resolve(
+        Response.json({
+          revision: 3,
+          settingsVersion: 0,
+          current: { ...callData('1'), state: 'somethingNew' },
+        }),
+      ),
+  });
+  const { current } = await api.current();
+  expect(current?.state).toBe('somethingNew');
+  expect(current && isOver(current)).toBe(false);
 });
 
 describe('event text', () => {

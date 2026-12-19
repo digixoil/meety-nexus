@@ -19,20 +19,10 @@ import type {
  * published description. Generated types alone check nothing. Fields that this version does not
  * know are welcome: the server may add some. */
 
-const states: readonly CallState[] = [
-  'connecting',
-  'notified',
-  'ringing',
-  'provisioning',
-  'ready',
-  'busy',
-  'unavailable',
-  'missed',
-  'declined',
-  'cancelled',
-  'failed',
-  'ended',
-];
+/** A state that this version does not know is welcome too: a newer server may add one. The client
+ * treats it as "nothing to do" instead of refusing the whole answer. */
+const isState = (value: unknown): value is CallState =>
+  typeof value === 'string' && value.length > 0 && value.length <= 32;
 
 export const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -145,7 +135,7 @@ export function isCall(value: unknown): value is CallAnswer {
     isCounter(value.version) &&
     isOneOf(value.type, ['audio', 'video']) &&
     isOneOf(value.role, ['caller', 'recipient']) &&
-    isOneOf(value.state, states) &&
+    isState(value.state) &&
     typeof value.onThisDevice === 'boolean' &&
     isObject(otherUser) &&
     isId(otherUser.id) &&
@@ -166,7 +156,7 @@ const isPastCall = (value: unknown): value is PastCallAnswer => {
     isId(value.id) &&
     isOneOf(value.type, ['audio', 'video']) &&
     isOneOf(value.role, ['caller', 'recipient']) &&
-    isOneOf(value.state, states) &&
+    isState(value.state) &&
     typeof value.missed === 'boolean' &&
     typeof value.new === 'boolean' &&
     typeof value.startedAt === 'string' &&

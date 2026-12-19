@@ -573,6 +573,20 @@ describe('the history', () => {
     expect(server.requests).toHaveLength(0);
   });
 
+  test('the icon follows every count of the server, also one that this page had already', async () => {
+    // Meanwhile the service worker may have put a missed call on it, which another device has seen.
+    server.history = page(1, []);
+    await connect();
+    server.history = page(2, []);
+    await news(2, null);
+    expect(badges.filter((count) => count === 0).length).toBeGreaterThanOrEqual(2);
+
+    const out = client.signOut();
+    expect(await server.answer(null, 204)).toBe('/devices/current');
+    await out;
+    expect(badges.at(-1)).toBe(0);
+  });
+
   /** A server with these calls, newest first, in pages of two. */
   const pages = (revision: number, calls: PastCall[]) => (path: string) => {
     const before = new URLSearchParams(path.split('?')[1]).get('before');
@@ -683,6 +697,27 @@ describe('the history', () => {
     expect([ids(), history().more]).toEqual([all.slice(0, 10).map(({ id }) => id), true]);
     await client.olderCalls();
     expect(ids()).toHaveLength(12);
+  });
+
+  test('"Show older" during a refresh that stops at five pages still brings the next page', async () => {
+    const all = 'abcdefghijklmnop'
+      .split('')
+      .reverse()
+      .map((id) => named(id, 'Bob'));
+    server.history = pages(1, all);
+    await connect();
+    for (let i = 0; i < 6; i++) {
+      await client.olderCalls();
+    }
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const later = pages(2, all);
+    server.history = (path) => (path === '/calls' ? held.then(() => later(path)) : later(path));
+    await news(2, null);
+    await client.olderCalls(); // One click while the refresh waits.
+    release();
+    await settle();
+    expect([ids(), history().more]).toEqual([all.slice(0, 12).map(({ id }) => id), true]);
   });
 
   test('pages that do not move on, or come from another revision, end the paging', async () => {
@@ -909,6 +944,7 @@ test('a browser with push is registered after the start and drops it when signin
       Promise.resolve({ subscription: { endpoint: 'https://fcm.googleapis.com/x' }, key: 'BKey' }),
     subscribe: () => Promise.reject(new Error('Not wanted here.')),
     unsubscribe: unsubscribed,
+    settle: vi.fn(() => Promise.resolve()),
   };
   client = new Client(
     new Api({ fetch: server.fetch }),
@@ -928,6 +964,8 @@ test('a browser with push is registered after the start and drops it when signin
   const out = client.signOut();
   expect(await server.answer(null, 204)).toBe('/devices/current');
   await out;
+  await settle();
   expect(unsubscribed).toHaveBeenCalledOnce();
+  expect(push.settle).toHaveBeenLastCalledWith(null); // What the service worker shows goes too.
   expect(client.getState().wakes).toBe('impossible');
 });
