@@ -18,6 +18,9 @@ All notable changes are recorded here. The format follows
 - After a planned meeting, the next plan started with the guests of the last one. It starts without them now; a plan
   that the server refuses keeps what was typed. **Cancel** waits for an answer, because the server may still mail the
   meeting, and the result says that the mail is queued rather than sent.
+- **Show older** during a refresh of the history lost what it had loaded when the refresh ended. The refresh loads it
+  now. A refresh fetches at most five pages again (250 calls) instead of everything on the screen, one page after the
+  other; older calls can be loaded again. Paging also stops on a page that brings nothing new.
 
 ## [0.4.5] - 2026-12-18
 

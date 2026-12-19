@@ -14,6 +14,9 @@ export interface HistoryState {
   fresh: ReadonlySet<string>;
 }
 
+/** A refresh fetches at most so many pages again; older calls can be loaded again by hand. */
+const refreshedPages = 5;
+
 export const noHistory: HistoryState = {
   missedOnly: false,
   calls: null,
@@ -36,6 +39,10 @@ export class History {
   #loading = new AbortController();
   /** Counts up with every refresh: an answer for an older one is out of date. */
   #generation = 0;
+  /** How many calls the user wants to see: those on the screen, and one more after "Show older". */
+  #wanted = 0;
+  /** A refresh is fetching pages: it also fetches what "Show older" asks for meanwhile. */
+  #refreshing = false;
   /** How many places show the history now. Only they count as seen. */
   #looking = 0;
   readonly #lookers = new Set<() => void>();
@@ -71,7 +78,12 @@ export class History {
     const { signal } = (this.#loading = new AbortController());
     const { missedOnly } = this.#state;
     void repeat(signal, this.#random, async () => {
-      const page = await this.#visible(missedOnly, signal);
+      this.#refreshing = true;
+      const page = await this.#visible(missedOnly, signal).finally(() => {
+        if (!signal.aborted) {
+          this.#refreshing = false;
+        }
+      });
       if (signal.aborted) {
         return;
       }
@@ -109,11 +121,13 @@ export class History {
   stop() {
     this.#loading.abort();
     this.#generation++;
+    this.#refreshing = false;
   }
 
   /** For another user. */
   forget() {
     this.stop();
+    this.#wanted = 0;
     this.#revision = null;
     this.#told.clear();
     this.#state = noHistory;
@@ -128,6 +142,7 @@ export class History {
 
   filter(missedOnly: boolean) {
     if (missedOnly !== this.#state.missedOnly) {
+      this.#wanted = 0;
       this.#update({ missedOnly, calls: null, more: false });
       this.refresh();
     }
@@ -139,6 +154,10 @@ export class History {
     if (!before) {
       return;
     }
+    this.#wanted = calls.length + 1;
+    if (this.#refreshing) {
+      return; // its answer would be replaced; the refresh fetches them
+    }
     const generation = this.#generation;
     const page = await this.#api.history({ missedOnly, before });
     const now = this.#state;
@@ -147,7 +166,11 @@ export class History {
       now.missedOnly === missedOnly &&
       now.calls?.at(-1)?.id === before
     ) {
-      this.#update({ calls: [...now.calls, ...page.calls], more: page.more });
+      const known = new Set(now.calls.map(({ id }) => id));
+      const added = page.calls.filter(({ id }) => !known.has(id));
+      // A page that brings nothing new would bring nothing new again.
+      this.#update({ calls: [...now.calls, ...added], more: page.more && added.length > 0 });
+      this.#wanted = now.calls.length + added.length;
     }
   }
 
@@ -166,16 +189,24 @@ export class History {
     }
   }
 
-  /** The newest calls, and as many older ones as are on the screen now. Those are fetched again too,
-   * because names, accounts and what is kept may have changed. */
+  /** The newest calls, and as many older ones as the user wants to see, up to `refreshedPages`. Those
+   * are fetched again too, because names, accounts and what is kept may have changed. */
   async #visible(missedOnly: boolean, signal: AbortSignal): Promise<HistoryPage> {
-    const shown = this.#state.calls?.length ?? 0;
+    this.#wanted = Math.max(this.#wanted, this.#state.calls?.length ?? 0);
     const page = await this.#api.history({ missedOnly }, signal);
+    const known = new Set(page.calls.map(({ id }) => id));
     let { calls, more } = page;
-    while (more && calls.length < shown && !signal.aborted) {
+    // `#wanted` is read again each time: "Show older" may ask for more meanwhile.
+    for (let pages = 1; more && calls.length < this.#wanted && pages < refreshedPages; pages++) {
       const older = await this.#api.history({ missedOnly, before: calls.at(-1)?.id }, signal);
-      calls = [...calls, ...older.calls.filter((call) => !calls.some(({ id }) => id === call.id))];
-      more = older.more && older.calls.length > 0;
+      const added = older.calls.filter(({ id }) => !known.has(id));
+      // Changed meanwhile, and the news brings another refresh; or a page that does not move on.
+      if (signal.aborted || older.revision !== page.revision || added.length === 0) {
+        break;
+      }
+      added.forEach(({ id }) => known.add(id));
+      calls = [...calls, ...added];
+      more = older.more;
     }
     return { ...page, calls, more };
   }
@@ -183,6 +214,7 @@ export class History {
   #show(page: HistoryPage) {
     const { fresh } = this.#state;
     this.#revision = page.revision;
+    this.#wanted = page.calls.length;
     this.#update({
       calls: page.calls,
       more: page.more,

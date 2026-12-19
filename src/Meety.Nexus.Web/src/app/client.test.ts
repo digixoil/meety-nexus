@@ -641,6 +641,60 @@ describe('the history', () => {
     expect([ids(), history().more]).toEqual([['b'], true]);
   });
 
+  test('"Show older" during a refresh: the refresh brings them, and they stay', async () => {
+    const all = ['f', 'e', 'd', 'c', 'b', 'a'].map((id) => named(id, 'Bob'));
+    server.history = pages(1, all);
+    await connect();
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const later = pages(2, all);
+    server.history = (path) => (path === '/calls' ? held.then(() => later(path)) : later(path));
+    await news(2, null); // the refresh waits for its first page
+    await client.olderCalls();
+    expect(server.histories.at(-1)).toBe('/calls'); // asked nothing of its own
+    release();
+    await settle();
+    expect([ids(), history().more]).toEqual([['f', 'e', 'd', 'c'], true]);
+    expect(server.histories.slice(-2)).toEqual(['/calls', '/calls?before=e']);
+  });
+
+  test('a refresh fetches at most five pages again, and the rest can be loaded again', async () => {
+    const all = 'abcdefghijklmnop'
+      .split('')
+      .reverse()
+      .map((id) => named(id, 'Bob'));
+    server.history = pages(1, all);
+    await connect();
+    for (let i = 0; i < 6; i++) {
+      await client.olderCalls();
+    }
+    expect(ids()).toHaveLength(14);
+    const before = server.histories.length;
+    server.history = pages(2, all);
+    await news(2, null);
+    expect(server.histories.length - before).toBe(5);
+    expect([ids(), history().more]).toEqual([all.slice(0, 10).map(({ id }) => id), true]);
+    await client.olderCalls();
+    expect(ids()).toHaveLength(12);
+  });
+
+  test('pages that do not move on, or come from another revision, end the paging', async () => {
+    const first = [named('b', 'Bob'), named('a', 'Bob')];
+    server.history = (path) =>
+      page(1, path === '/calls' ? first : [named('a', 'Bob')], { more: true });
+    await connect();
+    await client.olderCalls();
+    expect([ids(), history().more]).toEqual([['b', 'a'], false]);
+
+    // On a refresh with two rows wanted and one page of one row: the older page is of another revision.
+    server.history = (path) =>
+      path === '/calls'
+        ? page(2, [named('b', 'Bob')], { more: true })
+        : page(3, [named('a', 'Renamed')], { more: false });
+    await news(2, null);
+    expect([ids(), history().more]).toEqual([['b'], true]);
+  });
+
   test('an answer about all calls does not land among the missed ones', async () => {
     server.history = page(1, [past('b')], { more: true });
     await connect();
